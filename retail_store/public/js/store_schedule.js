@@ -1,7 +1,7 @@
 frappe.ui.form.on('Store Schedule', {
   setup(frm) {
     frm.set_query('employee', () => ({
-      filters: [['Employee Info', 'employee_status', '=', 'Active']],
+      filters: [['Store Employee Info', 'employee_status', '=', 'Active']],
     }));
   },
 
@@ -102,7 +102,7 @@ frappe.ui.form.on('Store Schedule', {
         retail_schedule_apply_color(frm);
         return;
       }
-      frappe.db.get_value('Outlets', frm.doc.outlet_name, 'outlet_color').then((r) => {
+      frappe.db.get_value('Store Outlets', frm.doc.outlet_name, 'outlet_color').then((r) => {
         const c = (r && r.message && r.message.outlet_color) || '';
         retail_schedule_set_if_changed(frm, 'outlet_color', c);
         retail_schedule_apply_color(frm);
