@@ -66,7 +66,10 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
 2. Create an **Address** and a **Branch** for each store, then create each
    **Outlets** record. Check **Show in Shift Schedule** on the outlets that
    should appear in \`/manage-shifts\`. Add outlet hours and duties as needed.
-   The External POS ID is optional.
+   The External POS ID is optional. Choose the outlet's **Warehouse** so its
+   stock is tied to the store: one warehouse per outlet, and not a group
+   warehouse. Only a System Manager or Store Manager can change it, and they
+   also need an ERPNext role that can read warehouses, such as \`Stock User\`.
 3. Create any additional **Store Roles**. The app installs \`Sales Associate\`.
 4. Create **Payroll Periods** for the company, covering the current and
    following periods.

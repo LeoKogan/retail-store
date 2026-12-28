@@ -213,6 +213,11 @@ doctype_js = {
     "Store Schedule": "public/js/store_schedule.js",
 }
 
+# Show the linked outlet on the ERPNext Warehouse form.
+override_doctype_dashboards = {
+    "Warehouse": "retail_store.retail_store.doctype.store_outlets.store_outlets.warehouse_dashboard",
+}
+
 # POS (/app/point-of-sale). Nothing in erpnext core is edited.
 #
 # * pos_loader.js   lets the files below patch ERPNext's POS classes before

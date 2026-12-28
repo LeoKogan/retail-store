@@ -55,7 +55,7 @@ Import in this order. Later files link to records created by earlier files.
 | `04_supplier.csv` | Supplier | Fictional wholesale supplier |
 | `05_address.csv` | Address | Store shop addresses and the supplier billing address |
 | `06_contact.csv` | Contact | Supplier contact with email, phone, and Supplier link |
-| `07_store_outlets.csv` | Store Outlets | Hours, hard targets, and duties as child rows |
+| `07_store_outlets.csv` | Store Outlets | One warehouse per outlet, with hours, hard targets, and duties as child rows |
 | `08_store_roles.csv` | Store Roles | Shift roles used by schedules and timesheets |
 | `09_user.csv` | User | Staff login `employee@example.com` |
 | `10_payroll_period.csv` | Payroll Period | Needed by schedules, timesheets, targets, and commissions |

@@ -6,3 +6,4 @@ retail_store.patches.v0_5.rename_retail_automation
 [post_model_sync]
 retail_store.patches.v0_4.remove_cashier_close_merge_store_roles
 retail_store.patches.v0_5.rename_commission_rate
+retail_store.patches.v0_6.link_outlets_to_warehouses
