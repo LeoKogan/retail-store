@@ -205,7 +205,11 @@ doc_events = {
         "after_insert": "retail_store.install.mark_new_company",
         "on_update": "retail_store.install.setup_new_company",
     },
+    "Leave Application": {
+        "validate": "retail_store.staff.validate_web_form_employee",
+    },
     "Employee Checkin": {
+        "validate": "retail_store.staff.validate_web_form_employee",
         "after_insert": "retail_store.retail_store.events.employee_checkin.after_insert",
     },
     "Loyalty Point Entry": {

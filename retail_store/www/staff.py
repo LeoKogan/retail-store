@@ -3,6 +3,8 @@ from html import escape
 
 import frappe
 
+from retail_store.staff import is_staff
+
 # Title, route, short hint
 STAFF_CARDS = [
 	("My Shifts", "/manage-shifts", "Your schedule"),
@@ -14,19 +16,6 @@ STAFF_CARDS = [
 	("My Account", "/me", "Account & portal home"),
 ]
 
-STAFF_ROLES = {
-	"System Manager",
-	"HR Manager",
-	"HR User",
-	"Employee",
-	"Employee Self Service",
-	"Sales Associate",
-	"Store Manager",
-	"Sales Store Manager",
-	"Sales Manager",
-}
-
-
 def get_context(context):
 	user = frappe.session.user
 	if user == "Guest":
@@ -34,8 +23,7 @@ def get_context(context):
 		raise frappe.Redirect
 
 	roles = set(frappe.get_roles(user))
-	is_staff = user == "Administrator" or bool(roles.intersection(STAFF_ROLES))
-	if not is_staff:
+	if not is_staff(user):
 		raise frappe.PermissionError(frappe._("The staff portal is only available to staff."))
 
 	context.no_cache = 1
@@ -65,7 +53,7 @@ def get_context(context):
 		context.portal_role = "Manager"
 	elif roles.intersection({"HR Manager", "HR User"}):
 		context.portal_role = "HR"
-	elif "Sales Associate" in roles:
+	elif roles.intersection({"Sales Associate", "Store Associate"}):
 		context.portal_role = "Associate"
 	else:
 		context.portal_role = "Staff"

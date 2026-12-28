@@ -1423,7 +1423,7 @@
    "doctype": "DocPerm"
   },
   {
-   "role": "All",
+   "role": "Desk User",
    "if_owner": 0,
    "permlevel": 0,
    "select": 0,
@@ -1536,7 +1536,7 @@
  "actions": [],
  "links": [],
  "states": [],
- "modified": "2026-12-28 22:00:00.000000",
+ "modified": "2026-12-28 23:20:00.000000",
  "field_order": [
   "outlet_name",
   "color",
