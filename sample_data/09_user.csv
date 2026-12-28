@@ -1,0 +1,3 @@
+ID,Email,First Name,Last Name,Enabled,Send Welcome Email,User Type,Time Zone,Role (Roles Assigned)
+employee@example.com,employee@example.com,Test,Employee,1,0,System User,America/Edmonton,Employee
+,,,,,,,,Sales Associate

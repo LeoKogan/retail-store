@@ -90,6 +90,9 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
    Without an SMS gateway, Retail skips these messages.
 10. Ensure the scheduler is enabled. Create **Store Schedule** shifts and
     **Sales Targets** as needed.
+11. To load fictional store, staff, and wholesale records, import the CSV files
+    in [`sample_data/`](sample_data/README.md) with **Data Import**, in the
+    order listed there.
 
 ## Register cash counts
 
