@@ -42,6 +42,11 @@ def get_context(context):
 	context.show_sidebar = False
 
 	cards = list(STAFF_CARDS)
+
+	# Only show POS link if user can create Sales Invoice
+	if not frappe.has_permission("Sales Invoice", "create"):
+		cards = [(t, r, h) for (t, r, h) in cards if r != "/app/point-of-sale"]
+
 	if frappe.db.exists("Web Page", {"route": "labels", "published": 1}):
 		cards.insert(-1, ("Labels", "/labels", "Label Creator"))
 	elif frappe.db.exists("Web Page", {"route": "label-creator", "published": 1}):
