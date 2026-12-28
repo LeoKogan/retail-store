@@ -286,3 +286,8 @@ standard_portal_menu_items = [
         "role": "Employee"
     }
 ]
+
+# Help menu link for donations
+help_menu = [
+	{"label": "Support on Ko-fi", "url": "https://ko-fi.com/leonardokogan", "target": "_blank"},
+]
