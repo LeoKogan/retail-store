@@ -91,7 +91,7 @@ class FreshSiteTest(unittest.TestCase):
 		self.f = make_frappe()
 		self.patcher = mock.patch.dict(sys.modules, {"frappe": self.f, "frappe.utils": self.f.utils})
 		self.patcher.start()
-		self.modules = ["retail.loyalty", "retail.www.staff", "retail.retail.events.employee_checkin"]
+		self.modules = ["retail_store.loyalty", "retail_store.www.staff", "retail_store.retail_store.events.employee_checkin"]
 		for m in self.modules:
 			sys.modules.pop(m, None)
 
