@@ -1,0 +1,6 @@
+ID,Description,Status,Priority,Category,Due Date,Allocated To,Reference Type,Reference Name
+TODO-SAMPLE-01,Open the register and count the cash float,Closed,High,Opening,2026-12-23,employee@example.com,Employee,TEST-EMP-001
+TODO-SAMPLE-02,Restock greeting cards and stationery,Closed,Medium,Mid-shift,2026-12-24,employee@example.com,Employee,TEST-EMP-001
+TODO-SAMPLE-03,Count wholesale inventory and list items to reorder,Open,High,Extra,2027-01-06,employee@example.com,Employee,TEST-EMP-001
+TODO-SAMPLE-04,Receive the next wholesale delivery,Open,Medium,Mid-shift,2027-01-07,employee@example.com,Employee,TEST-EMP-001
+TODO-SAMPLE-05,Clean display cabinets and close the register,Open,Low,Closing,2027-01-09,employee@example.com,Employee,TEST-EMP-001

@@ -1,0 +1,5 @@
+ID,Address Title,Address Type,Address Line 1,City/Town,State/Province,Country,Postal Code,Email Address,Phone,Preferred Billing Address,Link Document Type (Links),Link Name (Links)
+Test CFM West-Shop,Test CFM West,Shop,100 Test Street,Calgary,Alberta,Canada,T2X 0X0,,,0,Company,CRAFTED
+Test CFM South-Shop,Test CFM South,Shop,100 Test Street,Calgary,Alberta,Canada,T2X 0X0,,,0,Company,CRAFTED
+Test Lake Bonavista-Shop,Test Lake Bonavista,Shop,100 Test Street,Calgary,Alberta,Canada,T2X 0X0,,,0,Company,CRAFTED
+Prairie Craft Wholesale-Billing,Prairie Craft Wholesale,Billing,120 Test Street,Calgary,Alberta,Canada,T2X 0X0,wholesale@example.com,+1-555-0105,1,Supplier,Prairie Craft Wholesale
