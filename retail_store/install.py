@@ -5,6 +5,8 @@ import os
 
 import frappe
 
+RETAIL_WAREHOUSE_GROUP = "Retail"
+
 
 def _read(*parts):
     with open(frappe.get_app_path("retail_store", *parts), encoding="utf-8") as f:
@@ -20,6 +22,70 @@ def ensure_roles():
 
 def before_install():
     ensure_roles()
+
+
+def after_install():
+    company = frappe.db.get_single_value("Global Defaults", "default_company")
+    if not company:
+        companies = frappe.get_all("Company", pluck="name", limit=2)
+        # No company yet: setup_new_company does this later. Several: a person has to choose.
+        if len(companies) != 1:
+            return
+        company = companies[0]
+    ensure_retail_warehouse_group(company)
+
+
+def mark_new_company(doc, method=None):
+    """Company after_insert. ERPNext adds the company's warehouses later, in on_update."""
+    doc.flags.retail_new_company = True
+
+
+def setup_new_company(doc, method=None):
+    """Company on_update: cover sites where Retail Store was installed before the first company."""
+    if not doc.flags.pop("retail_new_company", None) or frappe.db.count("Company") != 1:
+        return
+    ensure_retail_warehouse_group(doc.name)
+
+
+def ensure_retail_warehouse_group(company):
+    """Add the group that store warehouses go in, and select it in Retail Store Settings.
+
+    The store warehouses themselves are created by the user.
+    """
+    if frappe.db.get_single_value("Retail Store Settings", "outlet_warehouse_group"):
+        return
+
+    existing = frappe.db.get_value(
+        "Warehouse",
+        {"warehouse_name": RETAIL_WAREHOUSE_GROUP, "company": company},
+        ["name", "is_group"],
+        as_dict=True,
+    )
+    if existing:
+        # A normal warehouse with this name can hold stock, so leave it alone.
+        group = existing.name if existing.is_group else None
+    else:
+        root = frappe.db.get_value(
+            "Warehouse", {"company": company, "is_group": 1, "parent_warehouse": ["is", "not set"]}, "name"
+        )
+        if not root:
+            return
+        group = (
+            frappe.get_doc(
+                {
+                    "doctype": "Warehouse",
+                    "warehouse_name": RETAIL_WAREHOUSE_GROUP,
+                    "company": company,
+                    "is_group": 1,
+                    "parent_warehouse": root,
+                }
+            )
+            .insert(ignore_permissions=True)
+            .name
+        )
+
+    if group:
+        frappe.db.set_single_value("Retail Store Settings", "outlet_warehouse_group", group)
 
 
 def before_migrate():

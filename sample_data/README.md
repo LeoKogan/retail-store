@@ -13,10 +13,10 @@ The CSVs assume:
 | Setting | Sample value | If your site differs |
 | --- | --- | --- |
 | Company | `CRAFTED` | Replace `CRAFTED` in every CSV |
-| Company abbreviation | `CGS` | Replace `CGS` in warehouse names (`CFM West - CGS`, `All Warehouses - CGS`, …) |
+| Company abbreviation | `CGS` | Replace `CGS` in warehouse names (`CFM West - CGS`, `Retail - CGS`, …) |
 | Currency | `CAD` | Replace `CAD` if needed |
 | Time zone | `America/Edmonton` | Optional; used on the sample User |
-| Parent warehouse | `All Warehouses - CGS` | Created by the setup wizard |
+| Parent warehouse | `Retail - CGS` | Created when Retail Store is installed. If it is missing, add a group warehouse named `Retail` under `All Warehouses` |
 | Price lists | `Standard Buying`, `Standard Selling` | Created by the setup wizard |
 | UOM | `Nos` | Created by the setup wizard |
 | Gender | `Prefer not to say` | Created with ERPNext |
@@ -49,7 +49,7 @@ Import in this order. Later files link to records created by earlier files.
 
 | File | DocType | Notes |
 | --- | --- | --- |
-| `01_warehouse.csv` | Warehouse | The `Outlets - CGS` group under `All Warehouses - CGS`, with three store warehouses in it |
+| `01_warehouse.csv` | Warehouse | Three store warehouses in the `Retail - CGS` group |
 | `02_branch.csv` | Branch | `CFMW`, `CFMS`, `WHLB` |
 | `03_supplier_group.csv` | Supplier Group | `Wholesale` under `All Supplier Groups` |
 | `04_supplier.csv` | Supplier | Fictional wholesale supplier |
@@ -90,7 +90,7 @@ Download a blank template from Data Import if you want to compare headers on you
 ## After import
 
 1. Set the default Company to `CRAFTED` (or your company) in Global Defaults.
-2. In **Retail Store Settings**, set **Outlet Warehouse Group** to `Outlets - CGS`.
+2. In **Retail Store Settings**, check that **Outlet Warehouse Group** is `Retail - CGS`.
 3. Create a POS Profile if you want to test the register (warehouse, price list, Cash mode of payment).
 4. Open `/staff`, `/manage-shifts`, `/clock`, `/my-tasks`, and `/sales-goals` as the sample employee or as Administrator.
 

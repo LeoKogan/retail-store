@@ -70,10 +70,12 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
    stock is tied to the store: one warehouse per outlet, and not a group
    warehouse. Only a System Manager or Store Manager can change it, and they
    also need an ERPNext role that can read warehouses, such as \`Stock User\`.
-   To keep store warehouses apart from others, such as Goods In Transit, create
-   a group warehouse (for example \`Outlets\`), set it as the **Parent
-   Warehouse** of each store warehouse, and choose it in **Retail Store
-   Settings**. Outlets can then only use warehouses from that group.
+   Installing the app adds an empty **Retail** group under \`All Warehouses\`
+   and selects it in **Retail Store Settings**. Create one warehouse per store
+   with **Retail** as its **Parent Warehouse** before you create the outlets.
+   Outlets can only use warehouses from that group, which keeps places like
+   Goods In Transit out of the list. If the site has several companies and no
+   default company, create the group and select it yourself.
 3. Create any additional **Store Roles**. The app installs \`Sales Associate\`.
 4. Create **Payroll Periods** for the company, covering the current and
    following periods.

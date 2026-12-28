@@ -13,13 +13,13 @@
    "fieldtype": "Link",
    "label": "Outlet Warehouse Group",
    "options": "Warehouse",
-   "description": "The group warehouse that holds your store warehouses, for example Outlets. An outlet can then only use a warehouse inside this group, at any level. Leave blank to allow every warehouse."
+   "description": "The group warehouse that holds your store warehouses, normally Retail. An outlet can then only use a warehouse inside this group, at any level. Leave blank to allow every warehouse."
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-28 22:30:00.000000",
+ "modified": "2026-12-28 22:45:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Store",
  "name": "Retail Store Settings",

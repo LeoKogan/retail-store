@@ -201,6 +201,10 @@ role_home_page = {
 
 # Loyalty: earn points on the PRE-TAX amount. See retail_store/loyalty.py.
 doc_events = {
+    "Company": {
+        "after_insert": "retail_store.install.mark_new_company",
+        "on_update": "retail_store.install.setup_new_company",
+    },
     "Employee Checkin": {
         "after_insert": "retail_store.retail_store.events.employee_checkin.after_insert",
     },
@@ -257,6 +261,7 @@ page_js = {
 }
 
 before_install = "retail_store.install.before_install"
+after_install = "retail_store.install.after_install"
 before_migrate = "retail_store.install.before_migrate"
 after_sync = "retail_store.install.after_sync"
 after_migrate = "retail_store.install.after_migrate"

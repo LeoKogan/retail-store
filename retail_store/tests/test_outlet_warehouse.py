@@ -26,7 +26,7 @@ class OutletWarehouseTest(unittest.TestCase):
 		document = types.ModuleType("frappe.model.document")
 		document.Document = type("Document", (), {})
 		nestedset = types.ModuleType("frappe.utils.nestedset")
-		nestedset.get_ancestors_of = lambda doctype, name: ["Outlets - C", "All - C"] if name == "West - C" else ["All - C"]
+		nestedset.get_ancestors_of = lambda doctype, name: ["Retail - C", "All - C"] if name == "West - C" else ["All - C"]
 		f.db.get_single_value.return_value = None
 		self.f = f
 		patcher = mock.patch.dict(
@@ -70,7 +70,7 @@ class OutletWarehouseTest(unittest.TestCase):
 		self.outlet("West - C").validate()
 
 	def test_outlet_group_limits_the_choice(self):
-		self.f.db.get_single_value.return_value = "Outlets - C"
+		self.f.db.get_single_value.return_value = "Retail - C"
 		self.f.db.get_value.side_effect = [0, None]
 		self.outlet("West - C").validate()
 		self.f.db.get_value.side_effect = [0, None]
