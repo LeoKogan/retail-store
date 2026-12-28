@@ -87,8 +87,10 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
    installed; new employees get one automatically.
    Keep **Create User Permission** ticked on each Employee. Without it, the
    standard Frappe HR rights let anyone with the \`Employee\` role read other
-   people's employee, check-in and leave records. Only managers and HR can add a
-   check-in for someone else, so a time clock device's user needs \`HR User\`.
+   people's employee, check-in and leave records. Nobody can add, change or
+   delete a check-in for someone else without \`HR User\` or \`HR Manager\`.
+   Give \`HR User\` to store managers who correct check-ins, and to the user of
+   a time clock device.
 6. Create a **POS Profile** with a warehouse, price list and Modes of Payment,
    including a Cash mode. Add Items and taxes. Check the default Customer
    Group and Territory in **Selling Settings**.

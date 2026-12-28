@@ -210,6 +210,7 @@ doc_events = {
     },
     "Employee Checkin": {
         "validate": "retail_store.staff.validate_checkin_employee",
+        "on_trash": "retail_store.staff.validate_checkin_employee",
         "after_insert": "retail_store.retail_store.events.employee_checkin.after_insert",
     },
     "Loyalty Point Entry": {

@@ -42,7 +42,7 @@ def check_staff_access():
 
 
 def validate_checkin_employee(doc, method=None):
-	"""Only managers can add or change a check-in for someone else."""
+	"""Employee Checkin validate and on_trash: only managers can touch someone else's check-in."""
 	require_own_employee(doc)
 
 
@@ -55,5 +55,12 @@ def validate_web_form_employee(doc, method=None):
 def require_own_employee(doc):
 	if has_any_role(MANAGER_ROLES):
 		return
-	if not doc.employee or frappe.db.get_value("Employee", doc.employee, "user_id") != frappe.session.user:
-		raise frappe.PermissionError(_("You can only do this for yourself."))
+
+	employees = {doc.employee}
+	if not doc.is_new():
+		# Changing the employee must not be a way to take over a colleague's record.
+		employees.add(frappe.db.get_value(doc.doctype, doc.name, "employee"))
+
+	for employee in employees:
+		if not employee or frappe.db.get_value("Employee", employee, "user_id") != frappe.session.user:
+			raise frappe.PermissionError(_("You can only do this for yourself."))

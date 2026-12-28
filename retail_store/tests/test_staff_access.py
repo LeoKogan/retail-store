@@ -37,7 +37,7 @@ class StaffAccessTest(unittest.TestCase):
 		self.staff.check_staff_access()
 
 	def test_web_form_only_for_own_employee(self):
-		doc = types.SimpleNamespace(employee="EMP-1")
+		doc = types.SimpleNamespace(employee="EMP-1", is_new=lambda: True)
 		self.f.get_roles.return_value = ["Employee"]
 		self.f.db.get_value.return_value = "other@example.com"
 		with self.assertRaises(self.f.PermissionError):
@@ -47,13 +47,30 @@ class StaffAccessTest(unittest.TestCase):
 
 	def test_checkin_for_others_needs_a_manager(self):
 		self.f.flags.in_web_form = False
-		doc = types.SimpleNamespace(employee="EMP-1")
+		doc = types.SimpleNamespace(employee="EMP-1", is_new=lambda: True)
 		self.f.db.get_value.return_value = "other@example.com"
 		self.f.get_roles.return_value = ["Employee", "Store Associate", "Consignor Manager"]
 		with self.assertRaises(self.f.PermissionError):
 			self.staff.validate_checkin_employee(doc)
 		self.f.get_roles.return_value = ["Store Manager"]
 		self.staff.validate_checkin_employee(doc)
+
+	def test_a_colleagues_checkin_cannot_be_taken_over(self):
+		self.f.flags.in_web_form = False
+		doc = types.SimpleNamespace(
+			doctype="Employee Checkin", name="CHK-1", employee="MINE", is_new=lambda: False
+		)
+		self.f.get_roles.return_value = ["Employee"]
+		users = {"MINE": "me@example.com", "THEIRS": "other@example.com"}
+		for saved, allowed in (("THEIRS", False), ("MINE", True)):
+			self.f.db.get_value = lambda dt, name, field, saved=saved: (
+				saved if dt == "Employee Checkin" else users[name]
+			)
+			if allowed:
+				self.staff.validate_checkin_employee(doc)
+			else:
+				with self.assertRaises(self.f.PermissionError):
+					self.staff.validate_checkin_employee(doc)
 
 	def test_every_staff_page_checks_access(self):
 		with open(os.path.join(APP, "fixtures", "web_page.json"), encoding="utf-8") as f:
