@@ -847,5 +847,6 @@
   "section_break_cnnv",
   "time_logs",
   "amended_from"
- ]
+ ],
+ "icon": "fa fa-file-text"
 }

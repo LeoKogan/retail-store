@@ -525,5 +525,6 @@
   "expected_hours",
   "extra_hrs",
   "notes"
- ]
+ ],
+ "icon": "fa fa-list"
 }

@@ -48,7 +48,7 @@
  "default_view": null,
  "force_re_route_to_default_view": 0,
  "document_type": "",
- "icon": null,
+ "icon": "fa fa-id-card",
  "color": null,
  "show_preview_popup": 0,
  "show_name_in_global_search": 0,
