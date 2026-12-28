@@ -57,3 +57,15 @@ def get_context(context):
 	context.brand_html = escape(company) if company else "Retail"
 	context.full_name = frappe.utils.get_fullname(user) or user
 	context.staff_cards = [{"title": t, "route": r, "hint": h} for (t, r, h) in cards]
+
+	# Determine user's display role
+	if user == "Administrator" or "System Manager" in roles:
+		context.portal_role = "Admin"
+	elif roles.intersection({"Store Manager", "Sales Store Manager", "Sales Manager"}):
+		context.portal_role = "Manager"
+	elif roles.intersection({"HR Manager", "HR User"}):
+		context.portal_role = "HR"
+	elif "Sales Associate" in roles:
+		context.portal_role = "Associate"
+	else:
+		context.portal_role = "Staff"
