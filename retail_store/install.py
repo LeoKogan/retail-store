@@ -7,7 +7,7 @@ import frappe
 
 
 def _read(*parts):
-    with open(frappe.get_app_path("retail", *parts), encoding="utf-8") as f:
+    with open(frappe.get_app_path("retail_store", *parts), encoding="utf-8") as f:
         return json.load(f)
 
 
