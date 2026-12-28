@@ -1,0 +1,438 @@
+/**
+ * Retail store presentation for the standard ERPNext Point of Sale.
+ *
+ * Cashiers scan a barcode into the search bar and the item lands in the cart
+ * on the right. This file restyles /app/point-of-sale with a clean light
+ * canvas, a prominent scan bar, a wide right-hand sale panel, dark chrome and
+ * a prominent Pay button. It must not change POS behaviour.
+ *
+ * Scoped to body.retail-pos-ui so the rest of the desk is untouched.
+ * Rollback and grid toggle: see retail/hooks.py and pos_retail.js.
+ */
+
+body.retail-pos-ui {
+	--ls-green: #2fb344;
+	--ls-green-hover: #28a03c;
+	--ls-green-muted: #e8f8eb;
+	--ls-nav: #1f1f1f;
+	--ls-nav-text: #f4f4f4;
+	--ls-bg: #f2f3f5;
+	--ls-panel: #ffffff;
+	--ls-border: #e2e4e8;
+	--ls-text: #1a1a1a;
+	--ls-muted: #6b7280;
+	--ls-font: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+	--btn-primary: var(--ls-green);
+	background: var(--ls-bg) !important;
+	font-family: var(--ls-font);
+	color: var(--ls-text);
+}
+
+/* Dark left dock (Frappe v16 #desk-dock). CSS recolours the existing rail. */
+body.retail-pos-ui #desk-dock,
+body.retail-pos-ui #desk-dock.dock,
+body.retail-pos-ui .dock {
+	background: var(--ls-nav) !important;
+	color: var(--ls-nav-text) !important;
+	border-color: #111 !important;
+}
+
+body.retail-pos-ui #desk-dock .dock-item,
+body.retail-pos-ui #desk-dock .dock-item-icon,
+body.retail-pos-ui #desk-dock .dock-item-label,
+body.retail-pos-ui #desk-dock .dock-utilities,
+body.retail-pos-ui #desk-dock .shell-header {
+	color: var(--ls-nav-text) !important;
+}
+
+body.retail-pos-ui #desk-dock svg,
+body.retail-pos-ui #desk-dock svg *,
+body.retail-pos-ui #desk-dock use {
+	color: var(--ls-nav-text) !important;
+	stroke: var(--ls-nav-text) !important;
+}
+
+body.retail-pos-ui #desk-dock .dock-item:hover {
+	background: #2a2a2a !important;
+}
+
+body.retail-pos-ui #desk-dock .dock-item.active {
+	background: #3a3a3a !important;
+	color: #fff !important;
+}
+
+/* Legacy desk chrome, if a skin still uses these. */
+body.retail-pos-ui .navbar,
+body.retail-pos-ui header.navbar,
+body.retail-pos-ui .navbar-light,
+body.retail-pos-ui .body-sidebar,
+body.retail-pos-ui .desk-sidebar,
+body.retail-pos-ui .standard-sidebar,
+body.retail-pos-ui .sidebar-toggle-icon {
+	background: var(--ls-nav) !important;
+	color: var(--ls-nav-text) !important;
+	border-color: #111 !important;
+}
+
+body.retail-pos-ui .navbar .navbar-brand,
+body.retail-pos-ui .navbar a,
+body.retail-pos-ui .navbar .nav-link,
+body.retail-pos-ui .navbar .search-bar,
+body.retail-pos-ui #navbar-breadcrumbs a,
+body.retail-pos-ui #navbar-breadcrumbs li,
+body.retail-pos-ui .body-sidebar a,
+body.retail-pos-ui .body-sidebar .sidebar-item-label,
+body.retail-pos-ui .body-sidebar .item-anchor,
+body.retail-pos-ui .desk-sidebar a {
+	color: var(--ls-nav-text) !important;
+}
+
+body.retail-pos-ui .page-head,
+body.retail-pos-ui .page-head .page-title,
+body.retail-pos-ui .page-head h3,
+body.retail-pos-ui .page-container {
+	background: var(--ls-bg) !important;
+	border-color: var(--ls-border) !important;
+}
+
+body.retail-pos-ui .page-container {
+	padding-top: 0;
+}
+
+body.retail-pos-ui .layout-main-section,
+body.retail-pos-ui .layout-main-section-wrapper,
+body.retail-pos-ui .page-body,
+body.retail-pos-ui .page-content {
+	background: var(--ls-bg) !important;
+	box-shadow: none !important;
+	border: 0 !important;
+}
+
+/* Main POS grid: give the sale/cart panel more width (wide right
+   sale column is the visual focus). */
+body.retail-pos-ui .point-of-sale-app {
+	background: var(--ls-bg);
+	gap: 16px;
+	padding: 12px 16px 16px;
+	font-family: var(--ls-font);
+}
+
+body.retail-pos-ui .point-of-sale-app > .items-selector {
+	grid-column: span 5 / span 5 !important;
+	background: transparent;
+	box-shadow: none !important;
+	border: 0;
+	min-height: 0;
+	height: calc(100vh - 6.5rem) !important;
+	max-height: calc(100vh - 6.5rem) !important;
+}
+
+body.retail-pos-ui .point-of-sale-app > .customer-cart-container,
+body.retail-pos-ui .point-of-sale-app > .item-details-container {
+	grid-column: span 5 / span 5 !important;
+	height: calc(100vh - 6.5rem) !important;
+	max-height: calc(100vh - 6.5rem) !important;
+}
+
+/* Prominent full-width search / scan bar at the top of the left pane. */
+body.retail-pos-ui .point-of-sale-app > .items-selector > .filter-section {
+	display: flex !important;
+	grid-template-columns: none !important;
+	align-items: center;
+	gap: 12px;
+	background: var(--ls-panel) !important;
+	border: 1px solid var(--ls-border);
+	border-radius: 10px;
+	box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+	padding: 12px 16px;
+}
+
+body.retail-pos-ui .point-of-sale-app > .items-selector > .filter-section > .label {
+	display: none;
+}
+
+body.retail-pos-ui .point-of-sale-app > .items-selector > .filter-section > .search-field {
+	flex: 1 1 auto;
+	margin: 0 !important;
+	grid-column: auto !important;
+}
+
+body.retail-pos-ui .point-of-sale-app > .items-selector > .filter-section > .item-group-field {
+	display: none;
+}
+
+body.retail-pos-ui .items-selector .search-field input,
+body.retail-pos-ui .items-selector .search-field .form-control,
+body.retail-pos-ui .items-selector .search-field .awesomplete > input {
+	height: 48px !important;
+	min-height: 48px !important;
+	border: 1px solid #c9cdd4 !important;
+	border-radius: 8px !important;
+	background: #fff !important;
+	font-size: 16px !important;
+	padding: 8px 14px 8px 40px !important;
+	box-shadow: none !important;
+}
+
+body.retail-pos-ui .items-selector .search-field {
+	position: relative;
+}
+
+/* Magnifying-glass cue, like "Search for products". */
+body.retail-pos-ui .items-selector .search-field::before {
+	content: "";
+	position: absolute;
+	left: 14px;
+	top: 50%;
+	width: 16px;
+	height: 16px;
+	transform: translateY(-50%);
+	z-index: 2;
+	pointer-events: none;
+	background: no-repeat center / 16px 16px;
+	background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%236b7280' stroke-width='2' viewBox='0 0 24 24'><circle cx='11' cy='11' r='7'/><path d='M20 20l-3.5-3.5'/></svg>");
+}
+
+/* Product tile area is de-emphasized. Hidden by default (scan-first, no
+   Quick Keys) so the left pane is a clean scan canvas. When the cashier
+   types a search term, body.retail-pos-searching is set and the standard
+   ERPNext results list is shown there so partial matches can be clicked
+   into the cart. The always-on grid is still available via
+   body.retail-pos-show-grid / localStorage.retail_pos_show_grid=1. */
+body.retail-pos-ui:not(.retail-pos-show-grid):not(.retail-pos-searching) .point-of-sale-app > .items-selector > .items-container {
+	display: none !important;
+}
+
+body.retail-pos-ui:not(.retail-pos-show-grid):not(.retail-pos-searching) .point-of-sale-app > .items-selector {
+	height: auto !important;
+	max-height: none !important;
+	min-height: 0 !important;
+	position: relative;
+}
+
+body.retail-pos-ui:not(.retail-pos-show-grid):not(.retail-pos-searching) .point-of-sale-app > .items-selector::after {
+	content: "Scan a barcode or search to add an item";
+	display: block;
+	margin-top: 28vh;
+	text-align: center;
+	color: #9aa0a6;
+	font-size: 15px;
+	pointer-events: none;
+}
+
+/* Search results (and the optional always-on grid) use the same panel
+   treatment. Do not force display here: ERPNext switches between grid
+   tiles and a list layout (.hide-item-image). */
+body.retail-pos-ui.retail-pos-show-grid .items-selector > .items-container,
+body.retail-pos-ui.retail-pos-searching .items-selector > .items-container {
+	background: var(--ls-panel);
+	border: 1px solid var(--ls-border);
+	border-radius: 10px;
+	margin-top: 12px;
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+/* While searching, keep the left pane tall enough to scroll results.
+   The earlier "height: auto" shrink only applies when not searching. */
+body.retail-pos-ui.retail-pos-searching:not(.retail-pos-show-grid) .point-of-sale-app > .items-selector {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+/* Wide right-hand sale / cart panel. */
+body.retail-pos-ui .customer-cart-container {
+	background: var(--ls-panel);
+	border: 1px solid var(--ls-border);
+	border-radius: 12px;
+	box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+	overflow: hidden;
+	padding: 0 !important;
+}
+
+body.retail-pos-ui .customer-cart-container > .customer-section,
+body.retail-pos-ui .customer-cart-container > .cart-container,
+body.retail-pos-ui .customer-cart-container .abs-cart-container,
+body.retail-pos-ui .customer-cart-container .pos-card {
+	background: transparent !important;
+	box-shadow: none !important;
+	border: 0 !important;
+	border-radius: 0 !important;
+}
+
+/* Customer sits at the top of the cart. */
+body.retail-pos-ui .customer-cart-container > .customer-section {
+	padding: 12px 16px !important;
+	border-bottom: 1px solid var(--ls-border) !important;
+	overflow: visible !important;
+}
+
+body.retail-pos-ui .customer-section .customer-field input,
+body.retail-pos-ui .customer-section .customer-field .form-control,
+body.retail-pos-ui .customer-section .customer-field .awesomplete > input {
+	height: 40px !important;
+	border: 1px solid #c9cdd4 !important;
+	border-radius: 8px !important;
+	font-size: 14px !important;
+	background: #fff !important;
+}
+
+body.retail-pos-ui .customer-section .customer-display {
+	padding: 4px 0;
+}
+
+body.retail-pos-ui .customer-section .customer-name {
+	font-weight: 600;
+	color: var(--ls-text);
+}
+
+body.retail-pos-ui .cart-container,
+body.retail-pos-ui .abs-cart-container {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: 0 16px 16px !important;
+}
+
+body.retail-pos-ui .cart-label {
+	font-size: 13px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	color: var(--ls-muted);
+	padding: 12px 0 8px !important;
+}
+
+body.retail-pos-ui .cart-header {
+	border-bottom: 1px solid var(--ls-border);
+	color: var(--ls-muted);
+	font-size: 12px;
+	font-weight: 600;
+	text-transform: uppercase;
+	padding: 4px 0 8px !important;
+}
+
+body.retail-pos-ui .cart-items-section {
+	flex: 1 1 auto;
+	overflow: auto;
+}
+
+body.retail-pos-ui .cart-item-wrapper {
+	padding: 12px 0 !important;
+	align-items: flex-start;
+	border: 0;
+}
+
+body.retail-pos-ui .cart-item-wrapper .item-name {
+	font-weight: 600;
+	font-size: 14px;
+	color: var(--ls-text);
+	white-space: normal !important;
+}
+
+body.retail-pos-ui .cart-item-wrapper .item-qty {
+	font-weight: 600;
+}
+
+body.retail-pos-ui .cart-item-wrapper .item-rate {
+	font-weight: 700;
+	color: var(--ls-text);
+}
+
+body.retail-pos-ui .seperator {
+	border-color: var(--ls-border) !important;
+	margin-left: 0 !important;
+	margin-right: 0 !important;
+}
+
+body.retail-pos-ui .no-item-wrapper {
+	color: var(--ls-muted);
+	padding: 32px 8px;
+}
+
+/* Discount line, totals, then the big green Pay button. */
+body.retail-pos-ui .cart-totals-section {
+	border-top: 1px solid var(--ls-border);
+	padding-top: 12px !important;
+	margin-top: auto;
+}
+
+body.retail-pos-ui .add-discount-wrapper {
+	display: flex !important;
+	align-items: center;
+	color: var(--ls-green) !important;
+	font-weight: 600;
+	border: 1px dashed #bfe8c6;
+	border-radius: 8px;
+	padding: 8px 10px !important;
+	margin-bottom: 10px;
+	background: var(--ls-green-muted);
+}
+
+body.retail-pos-ui .item-qty-total-container,
+body.retail-pos-ui .net-total-container,
+body.retail-pos-ui .tax-row,
+body.retail-pos-ui .grand-total-container {
+	color: var(--ls-text);
+	padding: 4px 0 !important;
+	font-size: 14px;
+}
+
+body.retail-pos-ui .grand-total-container {
+	font-size: 16px !important;
+	font-weight: 700;
+	padding: 8px 0 12px !important;
+}
+
+/* Override the inline var(--btn-primary) highlight from pos_item_cart.js. */
+body.retail-pos-ui .customer-cart-container .checkout-btn,
+body.retail-pos-ui .cart-totals-section > .checkout-btn,
+body.retail-pos-ui .numpad-section > .checkout-btn {
+	background: var(--ls-green) !important;
+	color: #fff !important;
+	border: 0 !important;
+	border-radius: 10px !important;
+	min-height: 56px !important;
+	padding: 14px 16px !important;
+	margin-top: 8px !important;
+	font-size: 18px !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.01em;
+	box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
+	display: flex !important;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+}
+
+body.retail-pos-ui .customer-cart-container .checkout-btn:hover,
+body.retail-pos-ui .cart-totals-section > .checkout-btn:hover,
+body.retail-pos-ui .numpad-section > .checkout-btn:hover {
+	background: var(--ls-green-hover) !important;
+	color: #fff !important;
+}
+
+body.retail-pos-ui .edit-cart-btn {
+	border-radius: 10px !important;
+	min-height: 44px;
+	font-weight: 600 !important;
+}
+
+/* Payment pane: keep the same green primary action. */
+body.retail-pos-ui .payment-container .complete-btn,
+body.retail-pos-ui .payment-container .submit-btn,
+body.retail-pos-ui .pos-payment .primary-action {
+	background: var(--ls-green) !important;
+	color: #fff !important;
+	border-radius: 10px !important;
+	font-weight: 700 !important;
+}
+
+body.retail-pos-ui .item-details-container {
+	background: var(--ls-panel);
+	border: 1px solid var(--ls-border);
+	border-radius: 12px;
+	box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+}

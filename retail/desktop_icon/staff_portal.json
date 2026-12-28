@@ -1,0 +1,44 @@
+{
+ "name": "Staff Portal",
+ "docstatus": 0,
+ "idx": 0,
+ "label": "Staff Portal",
+ "icon_type": "Link",
+ "link_type": "External",
+ "link_to": null,
+ "parent_icon": null,
+ "sidebar": null,
+ "icon_image": null,
+ "standard": 1,
+ "app": "retail",
+ "icon": "users",
+ "logo_url": null,
+ "link": "/staff",
+ "hidden": 0,
+ "restrict_removal": 0,
+ "bg_color": "gray",
+ "doctype": "Desktop Icon",
+ "roles": [
+  {
+   "idx": 1,
+   "role": "Employee",
+   "doctype": "Has Role"
+  },
+  {
+   "idx": 2,
+   "role": "Sales Associate",
+   "doctype": "Has Role"
+  },
+  {
+   "idx": 3,
+   "role": "Store Manager",
+   "doctype": "Has Role"
+  },
+  {
+   "idx": 4,
+   "role": "System Manager",
+   "doctype": "Has Role"
+  }
+ ],
+ "modified": "2026-12-27 12:51:00.000000"
+}

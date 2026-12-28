@@ -1,0 +1,18 @@
+[build-system]
+requires = ["flit_core >=3.4,<4"]
+build-backend = "flit_core.buildapi"
+
+[project]
+name = "retail"
+version = "0.3.0"
+description = "Open-source retail store operations app for ERPNext v16: enhanced POS UI, register cash counts, quick customer creation, pre-tax loyalty, staff portal, shift scheduling, time clock, and sales goals."
+readme = "README.md"
+license = {text = "AGPL-3.0-or-later"}
+authors = [{name = "Leonardo Kogan"}]
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.bench.frappe-dependencies]
+frappe = ">=16.0.0,<17.0.0"
+erpnext = ">=16.0.0,<17.0.0"
+hrms = ">=16.0.0,<17.0.0"

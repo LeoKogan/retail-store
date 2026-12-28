@@ -1,0 +1,141 @@
+# Retail for ERPNext
+
+Retail is a free, open-source Frappe/ERPNext v16 app built specifically for
+**retail stores**. It adds store-floor operations on top of ERPNext and HRMS:
+a streamlined point of sale, register cash counts, loyalty points, and a staff
+portal for scheduling, attendance, tasks and sales goals. It works for a single
+store or multiple outlets and installs on a brand-new site with no existing
+business data.
+
+## Features
+
+### Point of sale
+- **Enhanced POS UI**: a clean layout for the standard ERPNext Point of Sale,
+  with barcode scanning and item search, and the cart on the right.
+- **Register cash counts**: open and close the register by counting bills and
+  coins. Closing uses a blind count, and managers receive an email alert when
+  the counted cash differs from the expected amount.
+- **Quick customer creation**: add a customer from the POS with a name and an
+  optional phone number or email.
+- **Pre-tax loyalty points**: customers earn loyalty points on the amount
+  before tax, with returns handled accordingly.
+
+### Staff and store management
+- **\`/staff\`**: staff portal landing page with links to employee tools.
+- **\`/clock\`**: time clock for clocking in and out and reviewing time, with
+  optional SMS confirmations and missed clock-in alerts.
+- **\`/manage-shifts\`**: shift scheduling by outlet, with publishing and
+  locking of past shifts.
+- **\`/my-shifts\`**: employees' own shifts, with calendar export.
+- **\`/my-tasks\`**: tasks assigned to the employee.
+- **\`/sales-goals\`**: sales targets and actual sales by outlet.
+- **Timesheets and commissions**: build timesheets from clock entries and
+  calculate employee commissions.
+- **Outlet duties**: generate daily employee duties from each outlet's
+  opening, mid-shift, closing and extra tasks.
+- Time-off requests through the staff portal.
+
+## Requirements
+
+- Frappe v16
+- ERPNext v16
+- HRMS v16 (Frappe HR)
+- Python 3.10 or later
+- Server Scripts enabled on the site (\`server_script_enabled = 1\`)
+
+## Installation
+
+Install Frappe, ERPNext and HRMS v16 on your bench and complete the ERPNext
+setup wizard for your site. Enable Server Scripts **before** installing Retail:
+
+\`\`\`bash
+bench --site <site> set-config server_script_enabled 1
+bench get-app https://github.com/LeoKogan/retail.git
+bench --site <site> install-app retail
+bench --site <site> migrate
+bench build --app retail
+\`\`\`
+
+On Frappe Cloud, enable Server Scripts in the site configuration.
+
+## Post-install setup
+
+1. Set the default Company and the site time zone in **Global Defaults** and
+   **System Settings**. The time clock and shift pages use the site's time zone,
+   and the staff portal displays the default Company's name.
+2. Create an **Address** and a **Branch** for each store, then create each
+   **Outlets** record. Check **Show in Shift Schedule** on the outlets that
+   should appear in \`/manage-shifts\`. Add outlet hours and duties as needed.
+   The External POS ID is optional.
+3. Create any additional **Store Roles**. The app installs \`Sales Associate\`.
+4. Create **Payroll Periods** for the company, covering the current and
+   following periods.
+5. Create **Employees** linked to Users. Set the employee category to \`Store\`
+   for staff who should appear in the shift schedule. Assign \`Employee\` and
+   \`Sales Associate\` to staff, and \`Store Manager\` or \`Sales Store Manager\` to
+   managers, along with the standard ERPNext roles needed for POS. Create
+   **Employee Info** records for any employees that existed before Retail was
+   installed; new employees get one automatically.
+6. Create a **POS Profile** with a warehouse, price list and Modes of Payment,
+   including a Cash mode. Add Items and taxes. Check the default Customer
+   Group and Territory in **Selling Settings**.
+7. Optionally create a **Loyalty Program** for the company. For 5% rewards, set
+   the collection factor to \`0.2\` and the conversion factor to \`0.01\`, and
+   assign the program to customers or the POS Profile.
+8. Configure a default outgoing **Email Account** and set the Company's email
+   address. Optionally override notification recipients with a comma-separated
+   global default:
+   \`frappe.db.set_default("retail_notification_email", "<email>,<email>")\`.
+9. Optionally configure **SMS Settings** to send clock-in/out text messages.
+   Without an SMS gateway, Retail skips these messages.
+10. Ensure the scheduler is enabled. Create **Store Schedule** shifts and
+    **Sales Targets** as needed.
+
+## Register cash counts
+
+Opening the POS shows **Open Register**, where the cashier counts bills and
+coins. **Menu > Close the POS** closes the register with a blind count.
+Each count is saved as a **Register Cash Count**. If a closing count is more
+than 1 currency unit over or short, the **Discrepancy on Register Closure**
+notification emails the Sales Manager role with the register, cashier,
+expected amount, counted amount, over/short and the cashier's note.
+Bill and coin counting is available for CAD companies; other currencies use a
+single cash amount.
+
+## Project structure
+
+| Path | Purpose |
+|------|---------|
+| \`retail/hooks.py\` | App hooks, fixtures, routes, document events and assets |
+| \`retail/install.py\` | Creates required roles and ensures scheduled jobs exist |
+| \`retail/retail/doctype/\` | DocTypes for outlets, staff, shifts, timesheets, commissions and registers |
+| \`retail/fixtures/\` | Roles, custom fields, scripts, notifications, web pages, web forms and sidebar |
+| \`retail/www/\`, \`retail/templates/\` | Staff portal landing page and navigation |
+| \`retail/pos/\` | Register cash count and quick customer server code |
+| \`retail/public/\` | POS and shift scheduling JavaScript and CSS |
+| \`retail/loyalty.py\` | Loyalty points earned on the pre-tax amount |
+| \`retail/patches/\` | Upgrade and clean-up patches |
+
+Every \`bench migrate\` re-applies the files in \`retail/fixtures/\`. Make lasting
+changes there, or on a test site followed by
+\`bench --site <site> export-fixtures --app retail\`. See
+[Automation](retail/retail/automation/README.md) for details.
+
+Store site-specific credentials in \`site_config.json\` or a Frappe **Password**
+field.
+
+## Tests
+
+\`\`\`bash
+python3 -m unittest discover -s retail/tests -t .   # no site needed
+\`\`\`
+
+## Contributing
+
+Bug reports and pull requests are welcome on
+[GitHub](https://github.com/LeoKogan/retail).
+
+## License
+
+Retail is licensed under the **GNU Affero General Public License v3.0 or later**
+(AGPL-3.0-or-later). See [LICENSE](LICENSE) for the full text.

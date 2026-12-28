@@ -1,0 +1,29 @@
+[
+ {
+  "doctype": "Role",
+  "name": "Sales Associate",
+  "role_name": "Sales Associate",
+  "desk_access": 1,
+  "disabled": 0,
+  "is_custom": 1,
+  "modified": "2026-12-28 12:00:00.000000"
+ },
+ {
+  "doctype": "Role",
+  "name": "Store Manager",
+  "role_name": "Store Manager",
+  "desk_access": 1,
+  "disabled": 0,
+  "is_custom": 1,
+  "modified": "2026-12-28 12:00:00.000000"
+ },
+ {
+  "doctype": "Role",
+  "name": "Sales Store Manager",
+  "role_name": "Sales Store Manager",
+  "desk_access": 1,
+  "disabled": 0,
+  "is_custom": 1,
+  "modified": "2026-12-28 12:00:00.000000"
+ }
+]

@@ -1,0 +1,9 @@
+[
+ {
+  "doctype": "Store Roles",
+  "name": "Sales Associate",
+  "role": "Sales Associate",
+  "description": "Default store shift role; hours in this role count toward team commissions.",
+  "modified": "2026-12-27 12:51:00.000000"
+ }
+]
