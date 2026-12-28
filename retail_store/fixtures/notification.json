@@ -48,7 +48,7 @@
   "channel": "Email",
   "slack_webhook_url": null,
   "subject": "Hours {{doc.total_ts_hrs}} are greater than Expected Hours  {{ doc.total_expected_hrs}}",
-  "document_type": "Timesheets",
+  "document_type": "Store Timesheets",
   "is_standard": 0,
   "module": "Retail Store",
   "event": "Save",
