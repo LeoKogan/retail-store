@@ -1,0 +1,288 @@
+"""Hooks for Retail Store, an open-source retail store operations app for ERPNext v16.
+
+* Staff portal: /staff landing, shift scheduling, tasks, sales goals, time clock,
+  staff DocTypes, Staff Portal workspace/desktop icon, and optional clock SMS.
+* POS: enhanced presentation of the standard ERPNext Point of Sale,
+  register cash counts and quick customer creation.
+* Loyalty: points earned on the pre-tax amount.
+"""
+
+app_name = "retail_store"
+app_title = "Retail Store"
+app_publisher = "Leonardo Kogan"
+app_description = "Open-source retail store operations app for ERPNext v16: enhanced POS UI, register cash counts, quick customer creation, pre-tax loyalty, staff portal, shift scheduling, time clock, and sales goals."
+app_email = ""
+app_license = "AGPL-3.0-or-later"
+
+required_apps = ["frappe", "erpnext", "hrms"]
+
+# Staff portal records and automation. Retail DocTypes are standard module
+# DocTypes under retail_store/retail_store/doctype/.
+fixtures = [
+    {
+        "dt": "Client Script",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "Sort Hours by Employee",
+                    "Sort Time In Timesheet Detail Table",
+                    "Retail Store Schedule-Form",
+                ],
+            ]
+        ],
+    },
+    {
+        "dt": "Custom Field",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "Employee Checkin-store_schedule",
+                    "Employee-employee_category",
+                    "ToDo-custom_category",
+                ],
+            ]
+        ],
+    },
+    {
+        "dt": "Leave Type",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "Blocked Time Off",
+                ],
+            ]
+        ],
+    },
+    {
+        "dt": "Notification",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "A shift has been assigned to you",
+                    "Difference between Expected Hours and Worked Hours",
+                    "Discrepancy on Register Closure",
+                    "Employee Clock Punch",
+                ],
+            ]
+        ],
+    },
+    {
+        "dt": "Role",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "Sales Associate",
+                    "Store Manager",
+                    "Sales Store Manager",
+                ],
+            ]
+        ],
+    },
+    {
+        "dt": "Server Script",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "Alert Missed Schedule Clock In",
+                    "Retail Alert on Missed Clock-In",
+                    "Assign Payroll Period to Sales Target",
+                    "Assign Payroll Period to Shift",
+                    "Calculate Employee Commissions Details",
+                    "Check Entries for Today",
+                    "clock_login_destination",
+                    "Clock Out Employee After shift is over",
+                    "clock_punch",
+                    "clock_status",
+                    "Create Employee Daily Duties list",
+                    "Create Temporary Timesheet for Employees working",
+                    "Create Time Sheet for Employee",
+                    "Employee Checkin Use Server Time",
+                    "Employee Clock In-Out Notification",
+                    "New Employee Sync Creation",
+                    "Roll Store Schedule to Next Payroll Period",
+                    "Retail Sales Commissions Hourly Calculation",
+                    "Store Schedule Lock Past Shifts (Delete)",
+                    "Store Schedule Lock Past Shifts (Save)",
+                    "Update Comissionable Amount",
+                    "Update Employee Status",
+                    "Update Retail Sales Commissions on Timesheet Submit",
+                    "Update Worked Hours",
+                ],
+            ]
+        ],
+    },
+    {
+        "dt": "Store Roles",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "Sales Associate",
+                ],
+            ]
+        ],
+    },
+    {
+        "dt": "Web Form",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "block-time-off",
+                    "employee-clock-in-out",
+                ],
+            ]
+        ],
+    },
+    {
+        "dt": "Web Page",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "manage-shifts",
+                    "my-shifts",
+                    "my-tasks",
+                    "sales-goals",
+                    "clock-in-out",
+                ],
+            ]
+        ],
+    },
+    {
+        "dt": "Website Sidebar",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "Employee Side Bar",
+                ],
+            ]
+        ],
+    },
+]
+
+
+website_route_rules = [
+    {"from_route": "/staff", "to_route": "staff"},
+]
+
+role_home_page = {
+    "Sales Associate": "staff",
+    "Store Manager": "staff",
+    "Sales Store Manager": "staff",
+}
+
+# Loyalty: earn points on the PRE-TAX amount. See retail_store/loyalty.py.
+doc_events = {
+    "Employee Checkin": {
+        "after_insert": "retail_store.retail_store.events.employee_checkin.after_insert",
+    },
+    "Loyalty Point Entry": {
+        "before_insert": "retail_store.loyalty.earn_on_pre_tax_amount",
+    },
+}
+
+doctype_js = {
+    "Store Schedule": "public/js/store_schedule.js",
+}
+
+# POS (/app/point-of-sale). Nothing in erpnext core is edited.
+#
+# * pos_loader.js   lets the files below patch ERPNext's POS classes before
+#                   the page starts (must stay first).
+# * pos_register.js opening and closing the register by counting bills and
+#                   coins (server side: retail_store/pos/cash.py). The result is a
+#                   standard POS Opening / Closing Entry plus a Register Cash
+#                   Count with the breakdown.
+# * pos_customer.js "+ New customer" beside the cart's customer search
+#                   (server side: retail_store/pos/customer.py).
+# * pos_retail.js / .css  Retail store POS layout. CSS is scoped to
+#                   body.retail-pos-ui, which the JS adds on the POS
+#                   route only. Scan-to-cart behaviour is unchanged.
+#
+# CSS is included desk-wide because it is scoped by class; the JS only loads
+# with the POS page.
+#
+# Rollback: remove a file from page_js (or the whole block), then
+#   bench build --app retail_store && bench --site <site> clear-cache
+# Temporary disable of the restyle in the browser:
+#   localStorage.setItem("retail_pos_style", "off"); location.reload();
+# Show the item tile grid again:
+#   localStorage.setItem("retail_pos_show_grid", "1"); location.reload();
+# Partial search results appear automatically while the search box has
+# text; the grid hides again when the box is cleared.
+app_include_css = [
+    "/assets/retail_store/css/pos_retail.css",
+    "/assets/retail_store/css/pos_register.css",
+]
+page_js = {
+    "point-of-sale": [
+        "public/js/pos_loader.js",
+        "public/js/pos_register.js",
+        "public/js/pos_customer.js",
+        "public/js/pos_retail.js",
+    ]
+}
+
+before_install = "retail_store.install.before_install"
+before_migrate = "retail_store.install.before_migrate"
+after_sync = "retail_store.install.after_sync"
+after_migrate = "retail_store.install.after_migrate"
+
+web_include_js = ["/assets/retail_store/js/clock_login.js"]
+
+standard_portal_menu_items = [
+    {
+        "title": "My Shifts",
+        "route": "/manage-shifts",
+        "reference_doctype": "Store Schedule",
+        "role": "Employee"
+    },
+    {
+        "title": "Tasks",
+        "route": "/my-tasks",
+        "reference_doctype": "ToDo",
+        "role": "Employee"
+    },
+    {
+        "title": "Block time Off",
+        "route": "/block-time-off",
+        "reference_doctype": "Leave Application",
+        "role": "Employee"
+    },
+    {
+        "title": "Clock In/Out",
+        "route": "/clock",
+        "reference_doctype": "Employee Checkin",
+        "role": "Employee"
+    },
+    {
+        "title": "Sales Goals",
+        "route": "/sales-goals",
+        "reference_doctype": "Sales Targets",
+        "role": "Employee"
+    },
+    {
+        "title": "POS System",
+        "route": "/app/point-of-sale",
+        "reference_doctype": "POS Invoice",
+        "role": "Employee"
+    }
+]
