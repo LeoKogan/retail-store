@@ -8,7 +8,7 @@
  "for_user": null,
  "parent_page": null,
  "module": "Retail Store",
- "app": "retail",
+ "app": "retail_store",
  "type": "Workspace",
  "link_type": "DocType",
  "link_to": null,

@@ -17,6 +17,15 @@ app_logo_url = "/assets/retail_store/images/retail_store.svg"
 
 required_apps = ["frappe", "erpnext", "hrms"]
 
+add_to_apps_screen = [
+	{
+		"name": "retail_store",
+		"logo": "/assets/retail_store/images/retail_store.svg",
+		"title": "Retail Store",
+		"route": "/app/staff-portal",
+	}
+]
+
 # Staff portal records and automation. Retail DocTypes are standard module
 # DocTypes under retail_store/retail_store/doctype/.
 fixtures = [
