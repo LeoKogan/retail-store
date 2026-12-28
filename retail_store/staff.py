@@ -18,6 +18,7 @@ STAFF_ROLES = MANAGER_ROLES | {
 	"Sales Manager",
 	# Created by Retail Consignor Management. Harmless on sites without that app.
 	"Store Associate",
+	"Consignor Manager",
 }
 
 
@@ -40,9 +41,19 @@ def check_staff_access():
 		raise frappe.PermissionError(_("The staff portal is only available to staff."))
 
 
+def validate_checkin_employee(doc, method=None):
+	"""Only managers can add or change a check-in for someone else."""
+	require_own_employee(doc)
+
+
 def validate_web_form_employee(doc, method=None):
 	"""Web forms save without checking document permissions, so check the employee here."""
-	if not frappe.flags.in_web_form or has_any_role(MANAGER_ROLES):
+	if frappe.flags.in_web_form:
+		require_own_employee(doc)
+
+
+def require_own_employee(doc):
+	if has_any_role(MANAGER_ROLES):
 		return
 	if not doc.employee or frappe.db.get_value("Employee", doc.employee, "user_id") != frappe.session.user:
-		raise frappe.PermissionError(_("You can only submit this form for yourself."))
+		raise frappe.PermissionError(_("You can only do this for yourself."))

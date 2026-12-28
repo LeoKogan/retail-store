@@ -85,6 +85,10 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
    managers, along with the standard ERPNext roles needed for POS. Create
    **Employee Info** records for any employees that existed before Retail was
    installed; new employees get one automatically.
+   Keep **Create User Permission** ticked on each Employee. Without it, the
+   standard Frappe HR rights let anyone with the \`Employee\` role read other
+   people's employee, check-in and leave records. Only managers and HR can add a
+   check-in for someone else, so a time clock device's user needs \`HR User\`.
 6. Create a **POS Profile** with a warehouse, price list and Modes of Payment,
    including a Cash mode. Add Items and taxes. Check the default Customer
    Group and Territory in **Selling Settings**.

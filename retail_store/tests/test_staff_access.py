@@ -45,6 +45,16 @@ class StaffAccessTest(unittest.TestCase):
 		self.f.db.get_value.return_value = "me@example.com"
 		self.staff.validate_web_form_employee(doc)
 
+	def test_checkin_for_others_needs_a_manager(self):
+		self.f.flags.in_web_form = False
+		doc = types.SimpleNamespace(employee="EMP-1")
+		self.f.db.get_value.return_value = "other@example.com"
+		self.f.get_roles.return_value = ["Employee", "Store Associate", "Consignor Manager"]
+		with self.assertRaises(self.f.PermissionError):
+			self.staff.validate_checkin_employee(doc)
+		self.f.get_roles.return_value = ["Store Manager"]
+		self.staff.validate_checkin_employee(doc)
+
 	def test_every_staff_page_checks_access(self):
 		with open(os.path.join(APP, "fixtures", "web_page.json"), encoding="utf-8") as f:
 			for page in json.load(f):

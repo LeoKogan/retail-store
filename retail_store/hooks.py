@@ -209,7 +209,7 @@ doc_events = {
         "validate": "retail_store.staff.validate_web_form_employee",
     },
     "Employee Checkin": {
-        "validate": "retail_store.staff.validate_web_form_employee",
+        "validate": "retail_store.staff.validate_checkin_employee",
         "after_insert": "retail_store.retail_store.events.employee_checkin.after_insert",
     },
     "Loyalty Point Entry": {
