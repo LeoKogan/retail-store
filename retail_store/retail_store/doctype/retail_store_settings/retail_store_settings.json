@@ -1,0 +1,52 @@
+{
+ "actions": [],
+ "creation": "2026-12-28 22:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "icon": "fa fa-cog",
+ "field_order": [
+  "outlet_warehouse_group"
+ ],
+ "fields": [
+  {
+   "fieldname": "outlet_warehouse_group",
+   "fieldtype": "Link",
+   "label": "Outlet Warehouse Group",
+   "options": "Warehouse",
+   "description": "The group warehouse that holds your store warehouses, for example Outlets. An outlet can then only use a warehouse inside this group, at any level. Leave blank to allow every warehouse."
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-28 22:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Store",
+ "name": "Retail Store Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Store Manager",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "print": 1,
+   "email": 1,
+   "share": 0
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

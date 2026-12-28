@@ -1,6 +1,7 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils.nestedset import get_ancestors_of
 
 
 class StoreOutlets(Document):
@@ -16,6 +17,14 @@ class StoreOutlets(Document):
 			frappe.throw(
 				_("{0} is a group warehouse. Choose the warehouse that holds this outlet's stock.").format(
 					frappe.bold(self.warehouse)
+				)
+			)
+
+		group = frappe.db.get_single_value("Retail Store Settings", "outlet_warehouse_group")
+		if group and group not in get_ancestors_of("Warehouse", self.warehouse):
+			frappe.throw(
+				_("Warehouse {0} is not in the outlet group {1}. Choose a warehouse from that group.").format(
+					frappe.bold(self.warehouse), frappe.bold(group)
 				)
 			)
 

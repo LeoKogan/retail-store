@@ -1,4 +1,5 @@
 ID,Warehouse Name,Company,Is Group Warehouse,Parent Warehouse,Address Line 1,City,State/Province
-CFM West - CGS,CFM West,CRAFTED,0,All Warehouses - CGS,100 Test Street,Calgary,Alberta
-CFM South - CGS,CFM South,CRAFTED,0,All Warehouses - CGS,100 Test Street,Calgary,Alberta
-Lake Bonavista - CGS,Lake Bonavista,CRAFTED,0,All Warehouses - CGS,100 Test Street,Calgary,Alberta
+Outlets - CGS,Outlets,CRAFTED,1,All Warehouses - CGS,,,
+CFM West - CGS,CFM West,CRAFTED,0,Outlets - CGS,100 Test Street,Calgary,Alberta
+CFM South - CGS,CFM South,CRAFTED,0,Outlets - CGS,100 Test Street,Calgary,Alberta
+Lake Bonavista - CGS,Lake Bonavista,CRAFTED,0,Outlets - CGS,100 Test Street,Calgary,Alberta

@@ -25,10 +25,19 @@ class OutletWarehouseTest(unittest.TestCase):
 		f.get_all = mock.Mock()
 		document = types.ModuleType("frappe.model.document")
 		document.Document = type("Document", (), {})
+		nestedset = types.ModuleType("frappe.utils.nestedset")
+		nestedset.get_ancestors_of = lambda doctype, name: ["Outlets - C", "All - C"] if name == "West - C" else ["All - C"]
+		f.db.get_single_value.return_value = None
 		self.f = f
 		patcher = mock.patch.dict(
 			sys.modules,
-			{"frappe": f, "frappe.model": types.ModuleType("frappe.model"), "frappe.model.document": document},
+			{
+				"frappe": f,
+				"frappe.model": types.ModuleType("frappe.model"),
+				"frappe.model.document": document,
+				"frappe.utils": types.ModuleType("frappe.utils"),
+				"frappe.utils.nestedset": nestedset,
+			},
 		)
 		patcher.start()
 		self.addCleanup(patcher.stop)
@@ -59,6 +68,14 @@ class OutletWarehouseTest(unittest.TestCase):
 	def test_free_warehouse_is_accepted(self):
 		self.f.db.get_value.side_effect = [0, None]
 		self.outlet("West - C").validate()
+
+	def test_outlet_group_limits_the_choice(self):
+		self.f.db.get_single_value.return_value = "Outlets - C"
+		self.f.db.get_value.side_effect = [0, None]
+		self.outlet("West - C").validate()
+		self.f.db.get_value.side_effect = [0, None]
+		with self.assertRaisesRegex(self.f.ValidationError, "not in the outlet group"):
+			self.outlet("Transit - C").validate()
 
 	def test_patch_links_only_a_single_free_match(self):
 		warehouses = {"West": ["West - C"], "Twice": ["Twice - A", "Twice - B"], "Taken": ["Taken - C"]}

@@ -49,7 +49,7 @@ Import in this order. Later files link to records created by earlier files.
 
 | File | DocType | Notes |
 | --- | --- | --- |
-| `01_warehouse.csv` | Warehouse | Three store warehouses under `All Warehouses - CGS` |
+| `01_warehouse.csv` | Warehouse | The `Outlets - CGS` group under `All Warehouses - CGS`, with three store warehouses in it |
 | `02_branch.csv` | Branch | `CFMW`, `CFMS`, `WHLB` |
 | `03_supplier_group.csv` | Supplier Group | `Wholesale` under `All Supplier Groups` |
 | `04_supplier.csv` | Supplier | Fictional wholesale supplier |
@@ -90,7 +90,8 @@ Download a blank template from Data Import if you want to compare headers on you
 ## After import
 
 1. Set the default Company to `CRAFTED` (or your company) in Global Defaults.
-2. Create a POS Profile if you want to test the register (warehouse, price list, Cash mode of payment).
-3. Open `/staff`, `/manage-shifts`, `/clock`, `/my-tasks`, and `/sales-goals` as the sample employee or as Administrator.
+2. In **Retail Store Settings**, set **Outlet Warehouse Group** to `Outlets - CGS`.
+3. Create a POS Profile if you want to test the register (warehouse, price list, Cash mode of payment).
+4. Open `/staff`, `/manage-shifts`, `/clock`, `/my-tasks`, and `/sales-goals` as the sample employee or as Administrator.
 
 Purchase Order `PUR-ORD-SAMPLE-0001` is imported as a draft. Submit it from the form if you want a submitted order.
