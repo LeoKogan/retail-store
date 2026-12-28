@@ -8,14 +8,14 @@
  *                           the cashier counts the drawer blind, then sees
  *                           expected / counted / over-short.
  * Both still end in ERPNext's standard POS Opening Entry and POS Closing
- * Entry (see retail/pos/cash.py). Managers keep the standard closing form in
+ * Entry (see retail_store/pos/cash.py). Managers keep the standard closing form in
  * the menu ("Close via Closing Entry form").
  *
- * Rollback: remove this file from page_js in retail/hooks.py and run
- *   bench build --app retail && bench --site <site> clear-cache
+ * Rollback: remove this file from page_js in retail_store/hooks.py and run
+ *   bench build --app retail_store && bench --site <site> clear-cache
  */
 (() => {
-	const API = "retail.pos.cash.";
+	const API = "retail_store.pos.cash.";
 	const PROFILE_KEY = "retail_pos_last_profile";
 
 	const esc = (v) => frappe.utils.escape_html(v == null ? "" : String(v));

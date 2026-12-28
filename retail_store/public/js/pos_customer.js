@@ -1,7 +1,7 @@
 /**
  * "+ New customer" next to the POS customer search: name, phone and email
  * only. Group and territory are filled in on the server
- * (retail/pos/customer.py). If the phone or email already belongs to a
+ * (retail_store/pos/customer.py). If the phone or email already belongs to a
  * customer, the cashier is offered that customer instead of a duplicate.
  * The new or found customer is put on the sale straight away.
  *
@@ -9,7 +9,7 @@
  * which ERPNext calls whenever the customer box is (re)drawn.
  */
 (() => {
-	const METHOD = "retail.pos.customer.quick_create_customer";
+	const METHOD = "retail_store.pos.customer.quick_create_customer";
 	const esc = (v) => frappe.utils.escape_html(v == null ? "" : String(v));
 
 	function pick_customer(cart, name) {
