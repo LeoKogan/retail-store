@@ -13,6 +13,7 @@ app_publisher = "Leonardo Kogan"
 app_description = "Open-source retail store operations app for ERPNext v16: enhanced POS UI, register cash counts, quick customer creation, pre-tax loyalty, staff portal, shift scheduling, time clock, and sales goals."
 app_email = ""
 app_license = "AGPL-3.0-or-later"
+app_logo_url = "/assets/retail_store/images/retail_store.svg"
 
 required_apps = ["frappe", "erpnext", "hrms"]
 
