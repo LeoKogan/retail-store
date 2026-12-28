@@ -6,7 +6,7 @@
  "in_create": 0,
  "protect_attached_files": 0,
  "naming_rule": "",
- "autoname": "Prompt",
+ "autoname": "hash",
  "title_field": null,
  "allow_rename": 1,
  "module": "Retail Store",
@@ -535,7 +535,7 @@
  "actions": [],
  "links": [],
  "states": [],
- "modified": "2026-12-27 12:51:00.000000",
+ "modified": "2026-12-28 22:00:00.000000",
  "field_order": [
   "dayoftheweek",
   "employee_duties",
