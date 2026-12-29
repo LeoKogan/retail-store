@@ -56,6 +56,8 @@ fixtures = [
                     "ToDo-custom_category",
                     "Sales Invoice-external_id",
                     "Sales Invoice-is_backfilled_sale",
+                    "POS Closing Entry-till_cash_net_movement",
+                    "POS Closing Entry-till_cash_movements_summary",
                 ],
             ]
         ],
@@ -239,6 +241,10 @@ doc_events = {
     "Payment Entry": {
         "validate": "retail_store.store_credit.validate_payment_entry",
     },
+    "POS Closing Entry": {
+        "validate": "retail_store.pos.till_cash.adjust_pos_closing_entry",
+        "on_submit": "retail_store.pos.till_cash.add_closing_movements_comment",
+    },
 }
 
 # Cancelling an invoice adds an opposite Store Credit Entry instead of cancelling the first one.
@@ -305,6 +311,7 @@ page_js = {
     "point-of-sale": [
         "public/js/pos_loader.js",
         "public/js/pos_register.js",
+        "public/js/pos_till_cash.js",
         "public/js/pos_customer.js",
         "public/js/pos_store_credit.js",
         "public/js/pos_retail.js",
