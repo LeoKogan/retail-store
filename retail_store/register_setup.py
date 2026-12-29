@@ -10,6 +10,8 @@ import frappe
 from frappe import _
 from frappe.utils import cint
 
+from retail_store.pos import walk_in
+
 CARD = "Credit Card"
 
 
@@ -101,8 +103,8 @@ def rounds_sales(company):
 
 
 def get_stores_without_register(company):
-	"""Stores that aren't closed and whose warehouse has no POS Profile, switched off ones included."""
-	taken = set(frappe.get_all("POS Profile", pluck="warehouse"))
+	"""Stores that aren't closed and whose warehouse has no active POS Profile."""
+	taken = set(frappe.get_all("POS Profile", filters={"disabled": 0}, pluck="warehouse"))
 	ours = set(frappe.get_all("Warehouse", filters={"company": company}, pluck="name"))
 	return [
 		row
@@ -126,7 +128,7 @@ class RegisterSetup:
 		self.company = company
 		self.options = frappe._dict(options)
 		self.preview = preview
-		self.new = {"Account": [], "Cost Center": [], "Mode of Payment": [], "POS Profile": []}
+		self.new = {"Account": [], "Cost Center": [], "Mode of Payment": [], "Customer": [], "POS Profile": []}
 		self.kept = []
 		self.defaults = frappe.db.get_value(
 			"Company", company, ["abbr", "write_off_account", "cost_center", "default_currency"], as_dict=True
@@ -137,7 +139,9 @@ class RegisterSetup:
 		"""`stores` are rows with the store's name and warehouse."""
 		waiting = []
 		for store in stores:
-			register = store.warehouse and frappe.db.get_value("POS Profile", {"warehouse": store.warehouse})
+			register = store.warehouse and frappe.db.get_value(
+				"POS Profile", {"warehouse": store.warehouse, "disabled": 0}
+			)
 			if register:
 				self.kept.append(register)
 			else:
@@ -151,6 +155,10 @@ class RegisterSetup:
 			defaults.disable_rounded_total = 1
 			defaults.save()
 		shared = self.get_shared_payments()
+		self.customer = walk_in.find_walk_in_customer()
+		if not self.customer:
+			self.customer = walk_in.NAME if self.preview else walk_in.get_or_create_walk_in_customer()
+			self.new["Customer"].append(self.customer)
 		for store in waiting:
 			self.create_register(store, shared)
 
@@ -211,6 +219,7 @@ class RegisterSetup:
 			{
 				"company": self.company,
 				"warehouse": store.warehouse,
+				"customer": self.customer,
 				"currency": self.defaults.default_currency,
 				"selling_price_list": self.options.selling_price_list or None,
 				"taxes_and_charges": self.options.taxes_and_charges or None,

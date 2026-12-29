@@ -121,6 +121,12 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
    - **Sales per store:** each store gets a cost center, which its register puts
      on every sale. The Profit and Loss Statement can be filtered by it. An item,
      item group or brand with its own selling cost center keeps that one.
+   - **Walk-in customer:** every register starts each sale with one shared
+     customer, \`Walk-in Customer\` unless you already use another. Staff can pick
+     a different customer. A POS Profile saved without a Customer gets it too.
+     The walk-in customer earns no loyalty points and holds no store credit.
+   - **Addresses:** the till roles can't read addresses. They see the company's
+     own address, and a customer's address is left off the sales they make.
    - **Rounding:** the setup offers to turn on **Disable Rounded Total** in
      **Global Defaults**. Otherwise ERPNext rounds each sale to a whole dollar
      for currencies such as CAD that have no smallest fraction set.

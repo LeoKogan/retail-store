@@ -216,11 +216,18 @@ retail_store.set_up_stores = async function ({ automatic = false } = {}) {
 			[__("Accounts"), plan["Account"]],
 			[__("Cost centers, for sales per store"), plan["Cost Center"]],
 			[__("Payment methods"), plan["Mode of Payment"]],
+			[__("Customer selected on every new sale"), plan["Customer"]],
 		]
 			.filter(([, list]) => list?.length)
 			.map(([label, list]) => `<li><b>${label}</b>: ${names(list)}</li>`);
 		const extra = [
 			plan.kept.length ? note(__("Kept as they are: {0}", [names(plan.kept)])) : "",
+			plan["POS Profile"]?.length && !dialog.get_value("taxes_and_charges")
+				? note(__("No Sales Taxes are chosen, so these registers will not charge tax."), "text-danger")
+				: "",
+			plan["POS Profile"]?.length && !dialog.get_value("selling_price_list")
+				? note(__("No Price List is chosen, so these registers may show no prices."), "text-danger")
+				: "",
 			plan.stops_rounding ? note(__("Totals will no longer be rounded to a whole amount, on every document.")) : "",
 		].join("");
 		const body = lines.length
@@ -274,6 +281,21 @@ retail_store.set_up_stores = async function ({ automatic = false } = {}) {
 
 		dialog.fields_dict.payments.df.data = registers?.payments || [];
 		dialog.fields_dict.payments.grid.refresh();
+		// Say why a field is empty, so that nobody takes it for a value that failed to load.
+		dialog.set_df_property(
+			"taxes_and_charges",
+			"description",
+			registers && !registers.taxes_and_charges
+				? __("No tax template is marked as Default for this company. Choose one, or no tax is charged.")
+				: ""
+		);
+		dialog.set_df_property(
+			"selling_price_list",
+			"description",
+			registers && !registers.selling_price_list
+				? __("No single selling price list in the company's currency was found. Choose one.")
+				: ""
+		);
 		dialog.set_df_property("stop_rounding", "hidden", registers?.rounds_sales ? 0 : 1);
 		await dialog.set_values({
 			taxes_and_charges: registers?.taxes_and_charges || "",

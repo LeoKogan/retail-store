@@ -32,7 +32,7 @@ frappe.ui.form.on("Store Outlets", {
 async function offer_register(frm) {
 	const { name, warehouse, status } = frm.doc;
 	if (frm.is_new() || !warehouse || status === "Closed" || !frappe.user.has_role("System Manager")) return;
-	const registers = await frappe.db.count("POS Profile", { filters: { warehouse } });
+	const registers = await frappe.db.count("POS Profile", { filters: { warehouse, disabled: 0 } });
 	if (registers || frm.doc.name !== name) return;
 	frm.add_custom_button(__("Create Register"), () => retail_store.set_up_stores());
 }
