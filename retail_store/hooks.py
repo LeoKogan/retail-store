@@ -288,8 +288,14 @@ override_doctype_dashboards = {
 # Partial search results appear automatically while the search box has
 # text; the grid hides again when the box is cleared.
 # Asks for the stores while the site has none (server side: retail_store/store_setup.py).
-app_include_js = ["/assets/retail_store/js/store_setup.js"]
-extend_bootinfo = "retail_store.store_setup.extend_bootinfo"
+app_include_js = [
+    "/assets/retail_store/js/store_setup.js",
+    "/assets/retail_store/js/employee_navigation.js",
+]
+extend_bootinfo = [
+    "retail_store.store_setup.extend_bootinfo",
+    "retail_store.employee_navigation.extend_bootinfo",
+]
 
 app_include_css = [
     "/assets/retail_store/css/pos_retail.css",
