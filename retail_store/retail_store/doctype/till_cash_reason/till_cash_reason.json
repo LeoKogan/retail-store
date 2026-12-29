@@ -1,0 +1,119 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:reason_name",
+ "creation": "2026-12-29 13:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "reason_name",
+  "direction",
+  "col_break_1",
+  "requires_note",
+  "enabled",
+  "accounts_section",
+  "default_accounts"
+ ],
+ "fields": [
+  {
+   "fieldname": "reason_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Reason Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "direction",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Direction",
+   "options": "In\nOut",
+   "reqd": 1
+  },
+  {
+   "fieldname": "col_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "requires_note",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Requires Note"
+  },
+  {
+   "default": "1",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "fieldname": "accounts_section",
+   "fieldtype": "Section Break",
+   "label": "Default Contra Accounts"
+  },
+  {
+   "description": "Optional default contra account per company (for example, safe/bank, owner drawings, or petty cash expense). Leave blank here to require choosing one on each movement.",
+   "fieldname": "default_accounts",
+   "fieldtype": "Table",
+   "label": "Default Contra Accounts",
+   "options": "Till Cash Reason Account"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-29 13:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Store",
+ "name": "Till Cash Reason",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Store Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Sales Store Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Accounts User"
+  }
+ ],
+ "sort_field": "reason_name",
+ "sort_order": "ASC",
+ "states": [],
+ "track_changes": 1
+}

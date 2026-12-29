@@ -9,8 +9,8 @@
 	--rcc-green: #2fb344;
 	--rcc-red: #d63939;
 	--rcc-orange: #c77700;
-	--rcc-border: #e2e4e8;
-	--rcc-muted: #6b7280;
+	--rcc-border: var(--border-color, #e2e4e8);
+	--rcc-muted: var(--text-muted, #6b7280);
 }
 
 .retail-register-dialog .rcc-intro {
@@ -203,4 +203,12 @@
 	font-weight: 400;
 	color: var(--text-muted);
 	pointer-events: none;
+}
+
+/* Readable in dark mode: titles, bill/coin labels and totals use the theme text colour. */
+.retail-register-dialog .rcc-title,
+.retail-register-dialog .rcc-label,
+.retail-register-dialog .rcc-col-head,
+.retail-register-dialog .rcc-total {
+	color: var(--text-color, #1f272e);
 }
