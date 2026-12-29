@@ -22,6 +22,8 @@ from frappe import _
 from frappe.query_builder.functions import Sum
 from frappe.utils import flt, fmt_money
 
+from retail_store.backfill import is_backfilled
+
 ENTRY = "Store Credit Entry"
 SETTINGS = "Retail Store Settings"
 
@@ -130,7 +132,8 @@ def _make_entry(post_to_accounts=True, reversal=False, **values):
 def _skip_invoice(doc):
 	# Closing the till merges POS Invoices into consolidated Sales Invoices.
 	# The POS Invoices already moved the credit, so counting those would double it.
-	return bool(doc.get("is_consolidated")) or not doc.get("is_pos")
+	# Today's balances already include sales copied from another system.
+	return bool(doc.get("is_consolidated")) or not doc.get("is_pos") or is_backfilled(doc)
 
 
 def _credit_on_invoice(doc):

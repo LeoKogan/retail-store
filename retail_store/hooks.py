@@ -54,6 +54,8 @@ fixtures = [
                     "Employee Checkin-store_schedule",
                     "Employee-employee_category",
                     "ToDo-custom_category",
+                    "Sales Invoice-external_id",
+                    "Sales Invoice-is_backfilled_sale",
                 ],
             ]
         ],
@@ -226,7 +228,10 @@ doc_events = {
     },
     # Store credit spent and refunded on till invoices. See retail_store/store_credit.py.
     ("POS Invoice", "Sales Invoice"): {
-        "validate": "retail_store.store_credit.validate_invoice",
+        "validate": [
+            "retail_store.backfill.validate_invoice",  # past sales from another system
+            "retail_store.store_credit.validate_invoice",
+        ],
         "on_submit": "retail_store.store_credit.on_submit_invoice",
         "on_cancel": "retail_store.store_credit.on_cancel_invoice",
     },

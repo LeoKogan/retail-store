@@ -23,6 +23,12 @@ business data.
   till, alone or together with cash or card. Returns can be refunded to store
   credit, and every change is listed under **Store Credit Entry**.
 
+- **Past sales from another system**: import them as Sales Invoices with
+  `external_id` (the sale's ID in that system; a second import of the same
+  sale is refused) and `is_backfilled_sale = 1`. Marked sales earn no loyalty
+  points and leave store credit alone, also when they are cancelled or returned
+  later. Only a System Manager can set these fields.
+
 ### Staff and store management
 - **\`/staff\`**: staff portal landing page with links to employee tools.
 - **\`/clock\`**: time clock for clocking in and out and reviewing time, with
@@ -69,7 +75,7 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
 2. Create an **Address** and a **Branch** for each store, then create each
    **Outlets** record. Check **Show in Shift Schedule** on the outlets that
    should appear in \`/manage-shifts\`. Add outlet hours and duties as needed.
-   The External POS ID is optional. Choose the outlet's **Warehouse** so its
+   The External ID is optional. Choose the outlet's **Warehouse** so its
    stock is tied to the store: one warehouse per outlet, and not a group
    warehouse. Only a System Manager or Store Manager can change it, and they
    also need an ERPNext role that can read warehouses, such as \`Stock User\`.

@@ -73,7 +73,7 @@ class TestStoreCredit(IntegrationTestCase):
 			{"company": COMPANY, "pos_profile": self.profile, "customer": customer or self.customer, "is_pos": 1, "currency": "CAD", **values}
 		)
 		if doctype == "Sales Invoice":
-			doc.is_created_using_pos = 1
+			doc.is_created_using_pos = values.get("is_created_using_pos", 1)
 		doc.append("items", {"item_code": ITEM, "qty": 1, "rate": total, "price_list_rate": total})
 		doc.set_missing_values()
 		doc.set("payments", [])
