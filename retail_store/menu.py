@@ -1,0 +1,148 @@
+"""One menu for the web pages of the retail apps, with only what the person's roles open.
+
+A page shows it when its context has `retail_menu_page` set, or when it uses the
+"Employee Side Bar" (the staff Web Pages, the Block Time Off form and the label page).
+It is drawn by templates/includes/web_sidebar.html.
+
+Other apps add their own entries with a hook. The function takes no arguments and
+returns the entries for the logged-in person:
+
+	retail_menu_items = ["my_app.menu.get_menu_items"]
+
+An entry has a `section`, a `title` and a `route`. `hint` also puts it on /staff, as a
+card, and `also` lists other routes that belong to it. The menu only hides links: every
+page still has to check who opens it.
+"""
+
+import frappe
+
+from retail_store.staff import MANAGER_ROLES, has_any_role, is_staff
+
+SIDEBAR = "Employee Side Bar"
+# Sections in the order they are shown. Any others come after these.
+SECTIONS = ("Staff", "Store", "Consignment", "Manage")
+
+# The roles that /manage-shifts opens for editing.
+SCHEDULE_MANAGER_ROLES = {"System Manager", "Store Manager", "Sales Store Manager"}
+
+# The first match is the one shown.
+ROLE_LABELS = (
+	("Admin", {"System Manager"}),
+	("Manager", {"Store Manager", "Sales Store Manager", "Sales Manager"}),
+	("Consignor Manager", {"Consignor Manager"}),
+	("HR", {"HR Manager", "HR User"}),
+	("Associate", {"Sales Associate", "Store Associate"}),
+)
+
+
+def update_website_context(context):
+	"""Hook: put the menu on the pages that ask for it."""
+	if not (context.get("retail_menu_page") or context.get("website_sidebar") == SIDEBAR):
+		return
+	menu = get_menu()
+	# The menu is personal, so the page must never come from the shared page cache.
+	return {"retail_menu": menu, "show_sidebar": 1 if menu else 0, "no_cache": 1}
+
+
+def get_menu():
+	"""The menu of the logged-in person, or None if there is nothing to show."""
+	if frappe.session.user == "Guest":
+		return None
+
+	items = get_menu_items()
+	for method in frappe.get_hooks("retail_menu_items"):
+		items += frappe.get_attr(method)() or []
+	if not items:
+		return None
+
+	path = frappe.request.path.strip("/") if getattr(frappe, "request", None) else ""
+	current = None
+	sections = {}
+	for item in items:
+		item["active"] = _is_current(item, path)
+		if item["active"]:
+			current = item["title"]
+		sections.setdefault(item["section"], []).append(item)
+
+	order = [s for s in SECTIONS if s in sections] + [s for s in sections if s not in SECTIONS]
+	return {
+		"sections": [{"title": title, "items": sections[title]} for title in order],
+		"current": current,
+		"show_desk": is_staff() and _is_desk_user(),
+		"role": get_role_label(),
+	}
+
+
+def get_menu_items():
+	"""The entries of this app: staff pages, the till, labels and the managers' lists."""
+	if not is_staff():
+		return []
+
+	def item(section, title, route, hint=None, also=()):
+		return {"section": section, "title": title, "route": route, "hint": hint, "also": also}
+
+	plans_shifts = has_any_role(SCHEDULE_MANAGER_ROLES)
+	items = [
+		item("Staff", "Staff Home", "/staff"),
+		item("Staff", "Clock In/Out", "/clock", "Start or end your shift"),
+		item(
+			"Staff",
+			"Manage Shifts" if plans_shifts else "My Shifts",
+			"/manage-shifts",
+			"Plan the schedule" if plans_shifts else "Your schedule",
+			also=("/my-shifts",),
+		),
+		item("Staff", "My Tasks", "/my-tasks", "What to do today"),
+		item("Staff", "Block Time Off", "/block-time-off", "Ask for days off"),
+		item("Staff", "Sales Goals", "/sales-goals", "Targets and commissions"),
+	]
+
+	if _can_open_till():
+		items.append(item("Store", "Point of Sale", "/desk/point-of-sale", "Open the till"))
+	labels = _get_labels_route()
+	if labels:
+		items.append(item("Store", "Labels", labels, "Print product labels"))
+
+	# These open in the Desk, so they need a Desk login and the rights in Role Permissions Manager.
+	if _is_desk_user() and has_any_role(MANAGER_ROLES):
+		for title, doctype, right, hint in (
+			("Employees", "Employee", "read", "Staff records"),
+			("Timesheets", "Store Timesheets", "write", "Check and approve hours"),
+			("Time Off Requests", "Leave Application", "submit", "Approve days off"),
+			("Stores", "Store Outlets", "write", "Hours, goals and stock location"),
+		):
+			if frappe.has_permission(doctype, right):
+				items.append(item("Manage", title, f"/desk/{frappe.scrub(doctype).replace('_', '-')}", hint))
+	return items
+
+
+def get_role_label():
+	for label, roles in ROLE_LABELS:
+		if has_any_role(roles):
+			return label
+	return "Staff" if is_staff() else None
+
+
+def _is_desk_user():
+	return frappe.db.get_value("User", frappe.session.user, "user_type") == "System User"
+
+
+def _can_open_till():
+	return (
+		_is_desk_user()
+		and frappe.has_permission("Sales Invoice", "create")
+		and bool(frappe.get_doc("Page", "point-of-sale").is_permitted())
+	)
+
+
+def _get_labels_route():
+	if frappe.db.exists("Web Page", {"route": "labels", "published": 1}):
+		return "/labels"
+	# Retail Labels was called label_creator before.
+	if {"retail_labels", "label_creator"}.intersection(frappe.get_installed_apps()):
+		return "/label-creator"
+
+
+def _is_current(item, path):
+	routes = [route.strip("/") for route in (item["route"], *(item.get("also") or ()))]
+	return any(path == route or path.startswith(route + "/") for route in routes)

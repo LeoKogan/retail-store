@@ -1,5 +1,6 @@
 """Hooks for Retail Store, an open-source retail store operations app for ERPNext v16.
 
+* Menu: one menu for the web pages of the retail apps, by role.
 * Staff portal: /staff landing, shift scheduling, tasks, sales goals, time clock,
   staff DocTypes, Staff Portal workspace/desktop icon, and optional clock SMS.
 * POS: enhanced presentation of the standard ERPNext Point of Sale,
@@ -311,7 +312,15 @@ before_migrate = "retail_store.install.before_migrate"
 after_sync = "retail_store.install.after_sync"
 after_migrate = "retail_store.install.after_migrate"
 
-web_include_js = ["/assets/retail_store/js/clock_login.js"]
+web_include_js = [
+	"/assets/retail_store/js/clock_login.js",
+	"/assets/retail_store/js/retail_menu.js?v=1",
+]
+web_include_css = ["/assets/retail_store/css/retail_menu.css?v=1"]
+
+# One menu for the web pages of the retail apps, by role. Other apps add entries with
+# the hook retail_menu_items. See retail_store/menu.py.
+update_website_context = "retail_store.menu.update_website_context"
 
 standard_portal_menu_items = [
     {

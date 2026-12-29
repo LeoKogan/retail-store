@@ -64,7 +64,10 @@ def make_frappe():
 		doc.insert = lambda **kwargs: f.created.append(doc)
 		return doc
 
-	f.get_doc = get_doc
+	f.get_doc = lambda *args: D(is_permitted=lambda: True) if args[0] == "Page" else get_doc(*args)
+	f.get_hooks = lambda *args: []
+	f.get_installed_apps = lambda: ["frappe", "retail_store"]
+	f.scrub = lambda text: text.lower().replace(" ", "_")
 	u = types.ModuleType("frappe.utils")
 	u.flt = lambda value=0, precision=None: round(float(value or 0), precision) if precision is not None else float(value or 0)
 	u.today = lambda: "2027-02-01"
@@ -93,7 +96,7 @@ class FreshSiteTest(unittest.TestCase):
 		self.f = make_frappe()
 		self.patcher = mock.patch.dict(sys.modules, {"frappe": self.f, "frappe.utils": self.f.utils})
 		self.patcher.start()
-		self.modules = ["retail_store.loyalty", "retail_store.staff", "retail_store.www.staff", "retail_store.retail_store.events.employee_checkin"]
+		self.modules = ["retail_store.loyalty", "retail_store.staff", "retail_store.menu", "retail_store.www.staff", "retail_store.retail_store.events.employee_checkin"]
 		for m in self.modules:
 			sys.modules.pop(m, None)
 
@@ -132,14 +135,15 @@ class FreshSiteTest(unittest.TestCase):
 		self.assertEqual(doc.loyalty_points, -10)
 
 	def test_staff_portal(self):
+		self.f.db.get_value = lambda *args, **kwargs: "System User"
 		staff = importlib.import_module("retail_store.www.staff")
 		self.f.session.user = "employee"
 		self.f.get_roles.return_value = ["Employee"]
 		context = D()
 		staff.get_context(context)
-		routes = [c["route"] for c in context.staff_cards]
+		routes = [c["route"] for section in context.staff_sections for c in section["cards"]]
 		self.assertIn("/clock", routes)
-		self.assertIn("/app/point-of-sale", routes)
+		self.assertIn("/desk/point-of-sale", routes)
 
 	def test_staff_portal_denies_non_staff(self):
 		staff = importlib.import_module("retail_store.www.staff")

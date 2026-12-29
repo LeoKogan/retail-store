@@ -1,0 +1,56 @@
+/* The menu of the retail web pages (retail_store/menu.py), in the style of the ERPNext v16 desk. */
+.rs-menu {
+  height: 100%;
+  min-height: 540px;
+  padding: 8px;
+  background: #f8f8f8;
+  border-right: 1px solid #ededed;
+  font-family: InterVariable, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.rs-menu-items, .rs-menu-foot { display: flex; flex-direction: column; gap: 2px; }
+.rs-menu .rs-menu-items a {
+  padding: 5px 8px;
+  border-radius: 8px;
+  color: #383838;
+  text-decoration: none;
+}
+.rs-menu .rs-menu-items a:hover { background: #ededed; }
+.rs-menu .rs-menu-items a.active {
+  background: #fff;
+  color: #171717;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.rs-menu a:focus-visible, .rs-menu-toggle:focus-visible { outline: 2px solid #007be0; outline-offset: 1px; }
+.rs-menu h6 { margin: 12px 0 2px; padding: 0 8px; color: #6b6b6b; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.rs-menu-foot { margin-top: 12px; padding-top: 10px; border-top: 1px solid #ededed; }
+.rs-menu-foot span { padding: 5px 8px; color: #6b6b6b; font-size: 13px; }
+.rs-menu-toggle { display: none; }
+
+/* Page frame: the menu keeps its width and the page takes the rest. */
+body:has(.rs-menu) { background: #fff; }
+.container:has(> .row > .sidebar-column > .rs-menu) { max-width: 1440px; padding: 0 16px; }
+.row:has(> .sidebar-column > .rs-menu) { flex-wrap: nowrap; margin: 0; }
+.sidebar-column:has(> .rs-menu) { flex: 0 0 224px; width: 224px; max-width: none; margin: 0; padding: 0; }
+.sidebar-column:has(> .rs-menu) + .main-column { flex: 1 1 0; width: auto; min-width: 0; max-width: none; padding: 0 0 48px 24px; }
+.sidebar-column:has(> .rs-menu) + .main-column main { max-width: none; margin: 0; padding: 0; }
+
+@media (max-width: 860px) {
+  .row:has(> .sidebar-column > .rs-menu) { flex-direction: column; }
+  .sidebar-column:has(> .rs-menu) { display: block; flex: none; width: 100%; } /* Frappe hides it on a phone */
+  .sidebar-column:has(> .rs-menu) + .main-column { flex: none; width: 100%; padding: 12px 0 48px; }
+  .rs-menu { height: auto; min-height: 0; margin-top: 8px; border: 1px solid #ededed; border-radius: 8px; }
+  .rs-menu-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 8px; background: none; border: 0; color: #171717; font: inherit; font-weight: 500; }
+  .rs-menu-toggle span { color: #6b6b6b; font-weight: 400; }
+  .rs-menu-toggle::after { content: ""; width: 7px; height: 7px; margin: -4px 4px 0 auto; border: solid #6b6b6b; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .rs-menu-toggle[aria-expanded="true"]::after { margin-top: 4px; transform: rotate(-135deg); }
+  .rs-menu-toggle[aria-expanded="false"] + .rs-menu-items { display: none; }
+  .rs-menu .rs-menu-items a { padding: 9px 8px; }
+}
+
+@media print {
+  .sidebar-column:has(> .rs-menu) { display: none; }
+  .sidebar-column:has(> .rs-menu) + .main-column { padding: 0; }
+}

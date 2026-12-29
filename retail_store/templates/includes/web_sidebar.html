@@ -1,0 +1,24 @@
+{#- Replaces Frappe's website sidebar on the pages that show the retail menu (retail_store/menu.py). -#}
+{%- if retail_menu -%}
+<nav class="rs-menu" aria-label="{{ _('Menu') }}">
+	<button type="button" class="rs-menu-toggle" aria-expanded="false" aria-controls="rs-menu-items">
+		{{ _("Menu") }}{% if retail_menu.current %}<span>{{ _(retail_menu.current) | e }}</span>{% endif %}
+	</button>
+	<div class="rs-menu-items" id="rs-menu-items">
+		{% if retail_menu.show_desk %}<a href="/desk">&larr; {{ _("Desk") }}</a>{% endif %}
+		{% for section in retail_menu["sections"] %}
+		{% if retail_menu["sections"] | length > 1 %}<h6>{{ _(section.title) | e }}</h6>{% endif %}
+		{% for item in section["items"] %}
+		<a href="{{ item.route | e }}"{% if item.active %} class="active" aria-current="page"{% endif %}>{{ _(item.title) | e }}</a>
+		{% endfor %}
+		{% endfor %}
+		<div class="rs-menu-foot">
+			<a href="/me">{{ _("My Account") }}</a>
+			<a href="/logout">{{ _("Log out") }}</a>
+			{% if retail_menu.role %}<span>{{ _("Role: {0}").format(_(retail_menu.role)) | e }}</span>{% endif %}
+		</div>
+	</div>
+</nav>
+{%- else -%}
+{% include "frappe/templates/includes/web_sidebar.html" %}
+{%- endif -%}
