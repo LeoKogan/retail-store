@@ -75,7 +75,8 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
 2. Add your stores. While the site has no outlets, the app asks a System Manager
    for them when they open the desk. You can also click **Set Up Stores** in the
    **Store Outlets** list or in **Retail Store Settings**. Enter each store's
-   name and address. The app creates its warehouse, branch, address and outlet.
+   name and address. The app creates its warehouse, branch, address, outlet,
+   register and accounts, after showing you the list.
    - Installing the app adds a **Retail** group under \`All Warehouses\` and
      selects it in **Retail Store Settings**. Store warehouses go in that group,
      and outlets can only use warehouses from it, which keeps places like Goods
@@ -107,15 +108,25 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
    delete a check-in for someone else without \`HR User\` or \`HR Manager\`.
    Give \`HR User\` to store managers who correct check-ins, and to the user of
    a time clock device.
-6. Create a **POS Profile** with a warehouse, price list and Modes of Payment,
-   including a Cash mode. Add Items and taxes. Check the default Customer
-   Group and Territory in **Selling Settings**.
-   - Turn on **Disable Rounded Total** in **Global Defaults**. Otherwise
-     ERPNext rounds each sale to a whole dollar for currencies such as CAD
-     that have no smallest fraction set.
-   - In the POS Profile, turn on **Automatically Add Filtered Item To Cart**,
-     which barcode scanning needs, and turn off **Set Grand Total to Default
-     Payment Method**. With it on, choosing a card still records cash.
+6. Check the registers. **Set Up Stores** creates a **POS Profile** for each store,
+   and for stores that were already there without one. A warehouse that already
+   has a POS Profile keeps it unchanged. Your user needs the \`Accounts Manager\`
+   role. Then add Items, and check the default Customer Group and Territory in
+   **Selling Settings**.
+   - **Cash:** each store gets its own cash payment method and account, such as
+     \`CFM West Cash\`, because ERPNext links a payment method to one account per
+     company. Untick **Keep each store's cash in its own account** to share one.
+   - **Cards and other methods:** all stores share them, with one account per
+     method. Leave the account empty in the setup to create it.
+   - **Sales per store:** each store gets a cost center, which its register puts
+     on every sale. The Profit and Loss Statement can be filtered by it. An item,
+     item group or brand with its own selling cost center keeps that one.
+   - **Rounding:** the setup offers to turn on **Disable Rounded Total** in
+     **Global Defaults**. Otherwise ERPNext rounds each sale to a whole dollar
+     for currencies such as CAD that have no smallest fraction set.
+   - If you create a POS Profile yourself, turn on **Automatically Add Filtered
+     Item To Cart**, which barcode scanning needs, and turn off **Set Grand Total
+     to Default Payment Method**. With it on, choosing a card still records cash.
 7. Optionally create a **Loyalty Program** for the company. For 5% rewards, set
    the collection factor to \`0.2\` and the conversion factor to \`0.01\`, and
    assign the program to customers or the POS Profile.

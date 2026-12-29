@@ -1,9 +1,14 @@
-"""Ask for the stores after Retail Store is installed, and create what each one needs."""
+"""Ask for the stores after Retail Store is installed, and create what each one needs.
+
+The registers (POS Profiles) are in register_setup.py.
+"""
 
 import frappe
 from frappe import _
+from frappe.utils import cint
 from frappe.utils.nestedset import get_descendants_of
 
+from retail_store import register_setup
 from retail_store.install import ensure_retail_warehouse_group
 
 
@@ -45,6 +50,7 @@ def get_store_setup():
 	return {
 		"needs_stores": needs_stores(),
 		"group": group,
+		"company": frappe.db.get_value("Warehouse", group, "company") if group else None,
 		"companies": [] if group else frappe.get_all("Company", pluck="name", order_by="name"),
 		"stores": [
 			{
@@ -60,26 +66,63 @@ def get_store_setup():
 
 
 @frappe.whitelist(methods=["POST"])
-def create_stores(stores: str | list, company: str | None = None):
-	"""Create the outlets, all or none, with their warehouse, branch and address."""
+def create_stores(
+	stores: str | list,
+	company: str | None = None,
+	registers: str | dict | None = None,
+	preview: bool | int | str = False,
+):
+	"""Create the outlets with their warehouse, branch, address, register and accounts, all or none.
+
+	`registers` holds the choices for the registers (see RegisterSetup). Without it, none are
+	created. With `existing_stores` set, stores that were already there and have no register get
+	one too. With `preview` set, nothing is written and the result lists what would be created.
+	"""
 	frappe.only_for("System Manager")
+	preview = cint(preview)
 
 	rows = [frappe._dict(row) for row in frappe.parse_json(stores) or []]
-	if not rows:
+	registers = frappe._dict(frappe.parse_json(registers) or {})
+	if not rows and not registers.existing_stores:
 		frappe.throw(_("Add at least one store."))
 	validate_rows(rows)
 
 	group = get_group()
-	if not group:
-		if not company:
-			frappe.throw(_("Choose the company that owns the stores."))
+	if group:
+		company = frappe.db.get_value("Warehouse", group, "company")
+	if not company:
+		frappe.throw(_("Choose the company that owns the stores."))
+	if rows and not group and not preview:
 		ensure_retail_warehouse_group(company)
 		group = get_group()
-	if not group:
-		frappe.throw(_("Choose the Outlet Warehouse Group in Retail Store Settings first."))
+		if not group:
+			frappe.throw(_("Choose the Outlet Warehouse Group in Retail Store Settings first."))
 
-	company = frappe.db.get_value("Warehouse", group, "company")
-	return [create_store(row, group, company) for row in rows]
+	needing = []
+	if registers.existing_stores:
+		needing = [row for row in register_setup.get_stores_without_register(company) if row.warehouse]
+
+	new_warehouses = []
+	for row in rows:
+		row.warehouse = row.warehouse or find_warehouse(row.store_name, group, company)
+		if not row.warehouse:
+			new_warehouses.append(row.store_name)
+	if preview:
+		created = [frappe._dict(name=row.store_name, warehouse=row.warehouse) for row in rows]
+	else:
+		created = [create_store(row, group, company) for row in rows]
+
+	result = {
+		"Store Outlets": [outlet.name for outlet in created],
+		"Warehouse": new_warehouses,
+		"kept": [],
+		"stops_rounding": False,
+	}
+	if registers:
+		setup = register_setup.RegisterSetup(company, registers, preview=preview)
+		setup.run([*needing, *created])
+		result.update(setup.new, kept=setup.kept, stops_rounding=setup.stops_rounding)
+	return result
 
 
 def validate_rows(rows):
@@ -102,7 +145,7 @@ def validate_rows(rows):
 
 
 def create_store(row, group, company):
-	warehouse = row.warehouse or get_or_create_warehouse(row.store_name, group, company)
+	warehouse = row.warehouse or create_warehouse(row.store_name, group, company)
 
 	if not frappe.db.exists("Branch", row.store_name):
 		frappe.get_doc({"doctype": "Branch", "branch": row.store_name}).insert()
@@ -120,16 +163,27 @@ def create_store(row, group, company):
 		}
 	).insert()
 
+	return frappe.get_doc(
+		{
+			"doctype": "Store Outlets",
+			"outlet_name": row.store_name,
+			"outlet_address": address.name,
+			"branch": row.store_name,
+			"warehouse": warehouse,
+			"status": "Open",
+			"show_in_shift_schedule": 1,
+		}
+	).insert()
+
+
+def create_warehouse(store_name, group, company):
 	return (
 		frappe.get_doc(
 			{
-				"doctype": "Store Outlets",
-				"outlet_name": row.store_name,
-				"outlet_address": address.name,
-				"branch": row.store_name,
-				"warehouse": warehouse,
-				"status": "Open",
-				"show_in_shift_schedule": 1,
+				"doctype": "Warehouse",
+				"warehouse_name": store_name,
+				"company": company,
+				"parent_warehouse": group,
 			}
 		)
 		.insert()
@@ -137,23 +191,13 @@ def create_store(row, group, company):
 	)
 
 
-def get_or_create_warehouse(store_name, group, company):
+def find_warehouse(store_name, group, company):
+	"""The warehouse with the store's name, if there is one. It has to be in the group."""
 	existing = frappe.db.get_value("Warehouse", {"warehouse_name": store_name, "company": company}, "name")
 	if not existing:
-		return (
-			frappe.get_doc(
-				{
-					"doctype": "Warehouse",
-					"warehouse_name": store_name,
-					"company": company,
-					"parent_warehouse": group,
-				}
-			)
-			.insert()
-			.name
-		)
-
-	if existing not in get_descendants_of("Warehouse", group, ignore_permissions=True):
+		return None
+	if not group or existing not in get_descendants_of("Warehouse", group, ignore_permissions=True):
+		group = group or "Retail"
 		frappe.throw(
 			_("Warehouse {0} already exists outside {1}. Change its Parent Warehouse to {1}, or use another store name.").format(
 				frappe.bold(existing), frappe.bold(group)
