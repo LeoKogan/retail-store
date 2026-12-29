@@ -1,6 +1,7 @@
 """Fill store and employee sales from the till, every hour.
 
-* Store Sales Targets.actual_sales: a store's till sales on a day.
+* Store Sales Targets.actual_sales: a store's sales on a day: its till, and invoices
+  made without a till from its warehouse.
 * Store Sales By Employee.sales: an employee's till sales on a day.
 
 Sales are before tax, after discounts, and returns are taken off on the day of the
@@ -9,7 +10,7 @@ to the warehouse on the invoice; for past sales the item rows decide. The employ
 return counts against whoever made the original sale. Past sales copied from another system
 count for the store only: their user is whoever ran the import.
 
-Days on which a store or employee has no till invoice at all are left alone, so sales
+Days on which a store or employee has no invoice at all are left alone, so sales
 that are entered or imported for stores without a till stay as they are. A day without
 a Store Sales Targets record is skipped.
 """
@@ -34,16 +35,20 @@ def fill_sales_from_till():
 	)
 	from_date = min(getdate(d) for d in [add_days(today(), -1), *period_starts])
 
+	warehouses = {
+		o.warehouse: o.name
+		for o in frappe.get_all(
+			"Store Outlets", filters={"warehouse": ["is", "set"]}, fields=["name", "warehouse"]
+		)
+	}
 	outlets, employees = add_up_sales(
 		get_till_invoices(from_date),
-		{o.warehouse: o.name for o in frappe.get_all(
-			"Store Outlets", filters={"warehouse": ["is", "set"]}, fields=["name", "warehouse"]
-		)},
+		warehouses,
 		{e.user_id: e.name for e in frappe.get_all(
 			"Employee", filters={"user_id": ["is", "set"]}, fields=["name", "user_id"]
 		)},
 	)
-	for (date, outlet), sales in outlets.items():
+	for (date, outlet), sales in add_invoiced_sales(outlets, get_invoiced_rows(from_date), warehouses).items():
 		set_store_sales(date, outlet, sales)
 	for (date, employee), sales in employees.items():
 		set_employee_sales(date, employee, sales)
@@ -104,6 +109,34 @@ def add_up_sales(invoices, outlet_by_warehouse, employee_by_user):
 		{key: flt(sales, 2) for key, sales in outlets.items()},
 		{key: flt(sales, 2) for key, sales in employees.items()},
 	)
+
+
+def get_invoiced_rows(from_date):
+	"""Rows of invoices made without a till, such as wholesale. Cancelled ones too, as above."""
+	invoice = frappe.qb.DocType("Sales Invoice")
+	item = frappe.qb.DocType("Sales Invoice Item")
+	return (
+		frappe.qb.from_(item)
+		.join(invoice)
+		.on(invoice.name == item.parent)
+		.select(invoice.docstatus, invoice.posting_date, item.warehouse, item.base_net_amount)
+		.where(invoice.is_pos == 0)
+		.where(invoice.is_consolidated == 0)
+		.where(invoice.is_opening != "Yes")
+		.where(invoice.docstatus > 0)
+		.where(invoice.posting_date >= from_date)
+		.where(invoice.posting_date <= today())
+	).run(as_dict=True)
+
+
+def add_invoiced_sales(outlets, rows, outlet_by_warehouse):
+	"""What is invoiced from a store's warehouse counts for that store, as it does in last year's sales."""
+	totals = defaultdict(float, outlets)
+	for row in rows:
+		outlet = outlet_by_warehouse.get(row.warehouse)
+		if outlet:
+			totals[(row.posting_date, outlet)] += flt(row.base_net_amount) if row.docstatus == 1 else 0
+	return {key: flt(sales, 2) for key, sales in totals.items()}
 
 
 def set_store_sales(date, outlet, sales):

@@ -106,13 +106,26 @@ class TillSalesTest(unittest.TestCase):
 			outlets, employees = self.add_up(dict(past, warehouse=register))
 			self.assertEqual((outlets, employees), ({("D1", "South"): 60}, {}))
 
+	def test_wholesale_from_a_store_counts_for_that_store(self):
+		row = lambda amount, warehouse, docstatus=1: types.SimpleNamespace(
+			docstatus=docstatus, posting_date="D1", warehouse=warehouse, base_net_amount=amount
+		)
+		self.assertEqual(
+			self.sales.add_invoiced_sales(
+				{("D1", "West"): 100},
+				[row(30, "WH-W"), row(-5, "WH-W"), row(40, "WH-S", 2), row(900, "Wholesale")],
+				{"WH-W": "West", "WH-S": "South"},
+			),
+			{("D1", "West"): 125, ("D1", "South"): 0},
+		)
+
 	def test_wholesale_is_what_the_store_tills_did_not_sell(self):
 		class Row(types.SimpleNamespace):
 			def get(self, key):
 				return getattr(self, key, None)
 
 		def invoice(amount, **kw):
-			base = dict(is_pos=0, is_consolidated=0, set_warehouse=None, warehouse=None, item_warehouse=None, base_net_total=amount)
+			base = dict(is_pos=0, is_consolidated=0, set_warehouse=None, warehouse=None, item_warehouse=None, base_net_amount=amount)
 			return Row(**{**base, **kw})
 
 		self.assertEqual(
@@ -121,13 +134,13 @@ class TillSalesTest(unittest.TestCase):
 					invoice(500, is_pos=1, warehouse="WH-W"),  # a store's till
 					invoice(70, is_pos=1, set_warehouse="WH-S"),
 					invoice(60, is_pos=1, backfilled=1, item_warehouse="WH-S"),  # a past store sale
-					invoice(1000, set_warehouse="Wholesale"),
+					invoice(1000, item_warehouse="Wholesale"),
 					invoice(-100),  # a wholesale return
-					invoice(30, set_warehouse="WH-W"),  # invoiced from a store, but not at its till
+					invoice(30, item_warehouse="WH-W"),  # invoiced from a store's warehouse
 				],
 				{"WH-W", "WH-S"},
 			),
-			930,
+			900,
 		)
 
 

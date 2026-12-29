@@ -53,6 +53,7 @@ def get_store_sales(outlet, date):
 		.on(invoice.name == item.parent)
 		.select(item.base_net_amount)
 		.where(invoice.docstatus == 1)
+		.where(invoice.is_opening != "Yes")
 		.where(invoice.posting_date == date)
 		.where(item.warehouse == outlet.warehouse)
 	).run(pluck=True)
@@ -202,23 +203,23 @@ def get_wholesale_last_year(date):
 
 
 def get_wholesale_sales(date):
-	"""Everything invoiced that isn't a store's till sale, which its actual sales already have."""
+	"""Everything invoiced that sales.py doesn't count for a store."""
 	invoice = frappe.qb.DocType("Sales Invoice")
 	item = frappe.qb.DocType("Sales Invoice Item")
 	profile = frappe.qb.DocType("POS Profile")
 	rows = (
-		frappe.qb.from_(invoice)
-		.left_join(item)
-		.on((item.parent == invoice.name) & (item.idx == 1))
+		frappe.qb.from_(item)
+		.join(invoice)
+		.on(invoice.name == item.parent)
 		.left_join(profile)
 		.on(profile.name == invoice.pos_profile)
 		.select(
 			invoice.is_pos,
 			invoice.is_consolidated,
 			invoice.set_warehouse,
-			invoice.base_net_total,
 			invoice[MARKER].as_("backfilled"),
 			item.warehouse.as_("item_warehouse"),
+			item.base_net_amount,
 			profile.warehouse,
 		)
 		.where(invoice.docstatus == 1)
@@ -229,12 +230,12 @@ def get_wholesale_sales(date):
 	return add_up_wholesale(rows, set(get_store_warehouses()))
 
 
-def add_up_wholesale(invoices, store_warehouses):
-	return flt(
-		sum(
-			flt(row.base_net_total)
-			for row in invoices
-			if not ((row.is_pos or row.is_consolidated) and find_store_warehouse(row, store_warehouses))
-		),
-		2,
-	)
+def add_up_wholesale(rows, store_warehouses):
+	"""A till sale belongs to its register's store. Without a till, the warehouse on the row decides."""
+
+	def in_store(row):
+		if row.is_pos or row.is_consolidated:
+			return bool(find_store_warehouse(row, store_warehouses))
+		return row.item_warehouse in store_warehouses
+
+	return flt(sum(flt(row.base_net_amount) for row in rows if not in_store(row)), 2)
