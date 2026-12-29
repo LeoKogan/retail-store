@@ -524,6 +524,29 @@
 			close_register_dialog(this);
 		};
 
+		// ERPNext reads the Account record for its currency. Store staff may only
+		// select accounts, because reading them also shows their balances.
+		const standard_frm = proto.get_new_frm;
+		proto.get_new_frm = function () {
+			const frm = standard_frm.apply(this, arguments);
+			if (!frappe.model.can_read("Account") && !frm.cscript.__retail_debit_to) {
+				frm.cscript.__retail_debit_to = true;
+				frm.cscript.debit_to = async () => {
+					const account = frm.doc.debit_to;
+					if (!account) return;
+					const { message } = await frappe.call({
+						method: "retail_store.pos.permissions.get_account_currency",
+						type: "GET",
+						args: { pos_profile: this.pos_profile, account },
+					});
+					if (!message) return;
+					frm.set_value("party_account_currency", message);
+					frm.cscript.set_dynamic_labels?.();
+				};
+			}
+			return frm;
+		};
+
 		proto.prepare_menu = function () {
 			standard_menu.call(this);
 			if (frappe.user.has_role(["Accounts Manager", "System Manager"])) {

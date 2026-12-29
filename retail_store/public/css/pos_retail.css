@@ -143,6 +143,15 @@ body.retail-pos-ui .point-of-sale-app > .payment-container {
 	max-height: calc(100vh - 6.5rem);
 }
 
+/* ERPNext shows messages at the bottom right, on top of Complete Order and Pay
+   for a few seconds. On the POS they go in the empty middle of the header. */
+body.retail-pos-ui .es-toast-container {
+	top: 6px;
+	bottom: auto;
+	inset-inline: 0;
+	align-items: center;
+}
+
 /* Prominent full-width search / scan bar at the top of the left pane. */
 body.retail-pos-ui .point-of-sale-app > .items-selector > .filter-section {
 	display: flex !important;

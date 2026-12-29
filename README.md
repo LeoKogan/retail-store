@@ -82,7 +82,9 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
 5. Create **Employees** linked to Users. Set the employee category to \`Store\`
    for staff who should appear in the shift schedule. Assign \`Employee\` and
    \`Sales Associate\` to staff, and \`Store Manager\` or \`Sales Store Manager\` to
-   managers, along with the standard ERPNext roles needed for POS. Create
+   managers. These three roles include the rights to use the till: open and
+   close a register, sell, take returns and add customers. Change them in
+   **Role Permissions Manager**; updates don't add them back. Create
    **Employee Info** records for any employees that existed before Retail was
    installed; new employees get one automatically.
    Keep **Create User Permission** ticked on each Employee. Without it, the
