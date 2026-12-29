@@ -5,7 +5,7 @@
 
 Sales are before tax, after discounts, and returns are taken off on the day of the
 return. The store is the outlet linked to the register's warehouse (POS Profile), or
-to the invoice's own warehouse. The employee is the one whose user made the sale; a
+to the warehouse on the invoice; for past sales the item rows decide. The employee is the one whose user made the sale; a
 return counts against whoever made the original sale. Past sales copied from another system
 count for the store only: their user is whoever ran the import.
 
@@ -20,7 +20,7 @@ import frappe
 from frappe.utils import add_days, flt, getdate, today
 
 from retail_store.backfill import MARKER
-from retail_store.goals import add_todays_targets
+from retail_store.goals import add_todays_targets, find_store_warehouse
 
 
 def fill_sales_from_till():
@@ -55,11 +55,14 @@ def get_till_invoices(from_date):
 	for doctype in ("Sales Invoice", "POS Invoice"):
 		invoice = frappe.qb.DocType(doctype)
 		original = frappe.qb.DocType(doctype).as_("original")
+		item = frappe.qb.DocType(f"{doctype} Item")
 		profile = frappe.qb.DocType("POS Profile")
 		query = (
 			frappe.qb.from_(invoice)
 			.left_join(original)
 			.on(original.name == invoice.return_against)
+			.left_join(item)
+			.on((item.parent == invoice.name) & (item.idx == 1))
 			.left_join(profile)
 			.on(profile.name == invoice.pos_profile)
 			.select(
@@ -69,6 +72,7 @@ def get_till_invoices(from_date):
 				invoice.set_warehouse,
 				invoice.owner,
 				original.owner.as_("sold_by"),
+				item.warehouse.as_("item_warehouse"),
 				profile.warehouse,
 			)
 			.where(invoice.is_pos == 1)
@@ -89,7 +93,7 @@ def add_up_sales(invoices, outlet_by_warehouse, employee_by_user):
 	outlets, employees = defaultdict(float), defaultdict(float)
 	for row in invoices:
 		amount = flt(row.base_net_total) if row.docstatus == 1 else 0
-		outlet = outlet_by_warehouse.get(row.warehouse) or outlet_by_warehouse.get(row.set_warehouse)
+		outlet = outlet_by_warehouse.get(find_store_warehouse(row, outlet_by_warehouse))
 		imported = row.get("backfilled") or row.get("original_backfilled")
 		employee = None if imported else employee_by_user.get(row.sold_by or row.owner)
 		if outlet:

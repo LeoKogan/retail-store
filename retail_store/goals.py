@@ -13,6 +13,8 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, flt, getdate, today
 
+from retail_store.backfill import MARKER
+
 MONTHS = (
 	"January", "February", "March", "April", "May", "June",
 	"July", "August", "September", "October", "November", "December",
@@ -158,6 +160,25 @@ def get_company_goal(date=None):
 	)
 
 
+def find_store_warehouse(row, store_warehouses):
+	"""The store of a till sale: its register's, or else the one on the invoice.
+
+	A backfilled sale can carry the register of whoever ran the import, so for those the
+	item rows count first.
+	"""
+	places = [row.warehouse, row.set_warehouse, row.item_warehouse]
+	if row.get("backfilled"):
+		places.reverse()
+	return next((place for place in places if place in store_warehouses), None)
+
+
+def get_store_companies():
+	"""The stores' own company, so that another company on the site doesn't count."""
+	return frappe.get_all(
+		"Warehouse", filters={"name": ["in", get_store_warehouses() or [""]]}, pluck="company", distinct=True, order_by=None
+	) or [frappe.db.get_single_value("Global Defaults", "default_company") or ""]
+
+
 def get_store_warehouses():
 	return frappe.get_all("Store Outlets", filters={"warehouse": ["is", "set"]}, pluck="warehouse")
 
@@ -173,6 +194,7 @@ def get_wholesale_last_year(date):
 		.select(item.warehouse, item.base_net_amount)
 		.where(invoice.docstatus == 1)
 		.where(invoice.is_opening != "Yes")
+		.where(invoice.company.isin(get_store_companies()))
 		.where(invoice.posting_date == date)
 	).run(as_dict=True)
 	stores = set(get_store_warehouses())
@@ -182,14 +204,26 @@ def get_wholesale_last_year(date):
 def get_wholesale_sales(date):
 	"""Everything invoiced that isn't a store's till sale, which its actual sales already have."""
 	invoice = frappe.qb.DocType("Sales Invoice")
+	item = frappe.qb.DocType("Sales Invoice Item")
 	profile = frappe.qb.DocType("POS Profile")
 	rows = (
 		frappe.qb.from_(invoice)
+		.left_join(item)
+		.on((item.parent == invoice.name) & (item.idx == 1))
 		.left_join(profile)
 		.on(profile.name == invoice.pos_profile)
-		.select(invoice.is_pos, invoice.is_consolidated, invoice.set_warehouse, invoice.base_net_total, profile.warehouse)
+		.select(
+			invoice.is_pos,
+			invoice.is_consolidated,
+			invoice.set_warehouse,
+			invoice.base_net_total,
+			invoice[MARKER].as_("backfilled"),
+			item.warehouse.as_("item_warehouse"),
+			profile.warehouse,
+		)
 		.where(invoice.docstatus == 1)
 		.where(invoice.is_opening != "Yes")
+		.where(invoice.company.isin(get_store_companies()))
 		.where(invoice.posting_date == date)
 	).run(as_dict=True)
 	return add_up_wholesale(rows, set(get_store_warehouses()))
@@ -200,10 +234,7 @@ def add_up_wholesale(invoices, store_warehouses):
 		sum(
 			flt(row.base_net_total)
 			for row in invoices
-			if not (
-				(row.is_pos or row.is_consolidated)
-				and (row.warehouse in store_warehouses or row.set_warehouse in store_warehouses)
-			)
+			if not ((row.is_pos or row.is_consolidated) and find_store_warehouse(row, store_warehouses))
 		),
 		2,
 	)

@@ -27,7 +27,7 @@ class TillSalesTest(unittest.TestCase):
 		self.sales = importlib.import_module("retail_store.sales")
 
 	def add_up(self, *rows):
-		base = dict(docstatus=1, posting_date="D1", set_warehouse=None, owner="ana", sold_by=None, warehouse="WH-W")
+		base = dict(docstatus=1, posting_date="D1", set_warehouse=None, owner="ana", sold_by=None, warehouse="WH-W", item_warehouse=None)
 
 		class Row(types.SimpleNamespace):
 			def get(self, key):
@@ -99,16 +99,28 @@ class TillSalesTest(unittest.TestCase):
 		with self.assertRaises(ValueError):
 			self.goals.prepare_lights_on_goals(self.outlet(dict(month="May"), dict(month="May")))
 
+	def test_a_past_sale_belongs_to_the_store_on_its_rows(self):
+		"""Not to the register of whoever ran the import, and never to wholesale."""
+		past = dict(base_net_total=60, backfilled=1, item_warehouse="WH-S")
+		for register in ("WH-W", None):
+			outlets, employees = self.add_up(dict(past, warehouse=register))
+			self.assertEqual((outlets, employees), ({("D1", "South"): 60}, {}))
+
 	def test_wholesale_is_what_the_store_tills_did_not_sell(self):
+		class Row(types.SimpleNamespace):
+			def get(self, key):
+				return getattr(self, key, None)
+
 		def invoice(amount, **kw):
-			base = dict(is_pos=0, is_consolidated=0, set_warehouse=None, warehouse=None, base_net_total=amount)
-			return types.SimpleNamespace(**{**base, **kw})
+			base = dict(is_pos=0, is_consolidated=0, set_warehouse=None, warehouse=None, item_warehouse=None, base_net_total=amount)
+			return Row(**{**base, **kw})
 
 		self.assertEqual(
 			self.goals.add_up_wholesale(
 				[
 					invoice(500, is_pos=1, warehouse="WH-W"),  # a store's till
 					invoice(70, is_pos=1, set_warehouse="WH-S"),
+					invoice(60, is_pos=1, backfilled=1, item_warehouse="WH-S"),  # a past store sale
 					invoice(1000, set_warehouse="Wholesale"),
 					invoice(-100),  # a wholesale return
 					invoice(30, set_warehouse="WH-W"),  # invoiced from a store, but not at its till
