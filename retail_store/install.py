@@ -22,12 +22,22 @@ def ensure_roles():
             frappe.get_doc(dict(role)).insert(ignore_permissions=True)
 
 
+def ensure_till_cash_reasons():
+    """Seed default Till Cash Reasons without overwriting site-configured contra accounts."""
+    if not frappe.db.exists("DocType", "Till Cash Reason"):
+        return
+    for reason in _read("fixtures", "till_cash_reason.json"):
+        if not frappe.db.exists("Till Cash Reason", reason["name"]):
+            frappe.get_doc(dict(reason)).insert(ignore_permissions=True)
+
+
 def before_install():
     ensure_roles()
 
 
 def after_install():
     grant_till_rights()
+    ensure_till_cash_reasons()
     # Patches don't run on a fresh install, so do the same setup here.
     from retail_store.patches.v0_6.allow_till_discounts_by_role import execute as allow_till_discounts
 
@@ -126,6 +136,7 @@ def ensure_scheduled_jobs():
 
 def after_sync():
     ensure_roles()
+    ensure_till_cash_reasons()
     ensure_scheduled_jobs()
 
 

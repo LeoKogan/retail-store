@@ -1,0 +1,65 @@
+[
+ {
+  "doctype": "Till Cash Reason",
+  "name": "Float top-up",
+  "reason_name": "Float top-up",
+  "direction": "In",
+  "requires_note": 0,
+  "enabled": 1,
+  "default_accounts": []
+ },
+ {
+  "doctype": "Till Cash Reason",
+  "name": "Bank deposit / remove to safe",
+  "reason_name": "Bank deposit / remove to safe",
+  "direction": "Out",
+  "requires_note": 0,
+  "enabled": 1,
+  "default_accounts": []
+ },
+ {
+  "doctype": "Till Cash Reason",
+  "name": "Owner withdrawal",
+  "reason_name": "Owner withdrawal",
+  "direction": "Out",
+  "requires_note": 0,
+  "enabled": 1,
+  "default_accounts": []
+ },
+ {
+  "doctype": "Till Cash Reason",
+  "name": "Petty cash expense",
+  "reason_name": "Petty cash expense",
+  "direction": "Out",
+  "requires_note": 0,
+  "enabled": 1,
+  "default_accounts": []
+ },
+ {
+  "doctype": "Till Cash Reason",
+  "name": "Change from bank",
+  "reason_name": "Change from bank",
+  "direction": "In",
+  "requires_note": 0,
+  "enabled": 1,
+  "default_accounts": []
+ },
+ {
+  "doctype": "Till Cash Reason",
+  "name": "Other (In)",
+  "reason_name": "Other (In)",
+  "direction": "In",
+  "requires_note": 1,
+  "enabled": 1,
+  "default_accounts": []
+ },
+ {
+  "doctype": "Till Cash Reason",
+  "name": "Other (Out)",
+  "reason_name": "Other (Out)",
+  "direction": "Out",
+  "requires_note": 1,
+  "enabled": 1,
+  "default_accounts": []
+ }
+]
