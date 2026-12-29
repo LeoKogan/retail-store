@@ -116,6 +116,8 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
    - **Cash:** each store gets its own cash payment method and account, such as
      \`CFM West Cash\`, because ERPNext links a payment method to one account per
      company. Untick **Keep each store's cash in its own account** to share one.
+   - **Default:** cash is the default payment method on every register, the
+     store's own cash if it has one. A new POS Profile without cash gets it.
    - **Cards and other methods:** all stores share them, with one account per
      method. Leave the account empty in the setup to create it.
    - **Sales per store:** each store gets a cost center, which its register puts

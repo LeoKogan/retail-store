@@ -228,7 +228,10 @@ doc_events = {
         "before_insert": "retail_store.loyalty.earn_on_pre_tax_amount",
     },
     "POS Profile": {
-        "before_validate": "retail_store.pos.walk_in.set_default_customer",
+        "before_validate": [
+            "retail_store.pos.walk_in.set_default_customer",
+            "retail_store.pos.default_cash.set_cash_default",
+        ],
     },
     # Store credit spent and refunded on till invoices. See retail_store/store_credit.py.
     ("POS Invoice", "Sales Invoice"): {
