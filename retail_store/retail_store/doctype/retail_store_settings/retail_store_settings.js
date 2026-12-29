@@ -8,6 +8,7 @@ frappe.ui.form.on("Retail Store Settings", {
 
 	refresh(frm) {
 		if (!frm.perm[0]?.write) return;
+		frm.add_custom_button(__("Set Up Stores"), () => retail_store.set_up_stores());
 		frm.add_custom_button(__("Set Up Store Credit"), () => set_up_store_credit(frm));
 	},
 });

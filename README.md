@@ -72,19 +72,23 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
 1. Set the default Company and the site time zone in **Global Defaults** and
    **System Settings**. The time clock and shift pages use the site's time zone,
    and the staff portal displays the default Company's name.
-2. Create an **Address** and a **Branch** for each store, then create each
-   **Outlets** record. Check **Show in Shift Schedule** on the outlets that
-   should appear in \`/manage-shifts\`. Add outlet hours and duties as needed.
-   The External ID is optional. Choose the outlet's **Warehouse** so its
-   stock is tied to the store: one warehouse per outlet, and not a group
-   warehouse. Only a System Manager or Store Manager can change it, and they
-   also need an ERPNext role that can read warehouses, such as \`Stock User\`.
-   Installing the app adds an empty **Retail** group under \`All Warehouses\`
-   and selects it in **Retail Store Settings**. Create one warehouse per store
-   with **Retail** as its **Parent Warehouse** before you create the outlets.
-   Outlets can only use warehouses from that group, which keeps places like
-   Goods In Transit out of the list. If the site has several companies and no
-   default company, create the group and select it yourself.
+2. Add your stores. While the site has no outlets, the app asks a System Manager
+   for them when they open the desk. You can also click **Set Up Stores** in the
+   **Store Outlets** list or in **Retail Store Settings**. Enter each store's
+   name and address. The app creates its warehouse, branch, address and outlet.
+   - Installing the app adds a **Retail** group under \`All Warehouses\` and
+     selects it in **Retail Store Settings**. Store warehouses go in that group,
+     and outlets can only use warehouses from it, which keeps places like Goods
+     In Transit out of the list. Warehouses already in the group are offered in
+     the setup, so nothing is created twice.
+   - If the site has several companies and no default company, the setup asks
+     which one owns the stores.
+   - Each warehouse belongs to one outlet. Only a System Manager or Store Manager
+     can change it, and they also need an ERPNext role that can read warehouses,
+     such as \`Stock User\`.
+   - Add outlet hours, goals and duties as needed. **Show in Shift Schedule**
+     decides which outlets appear in \`/manage-shifts\`. The External ID is
+     optional.
 3. Create any additional **Store Roles**. The app installs \`Sales Associate\`.
 4. Create **Payroll Periods** for the company, covering the current and
    following periods.
