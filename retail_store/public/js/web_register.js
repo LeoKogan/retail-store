@@ -509,7 +509,8 @@
     render();
   }
   async function doRetrieve(name) {
-    const sale = await call("retail_store.pos.register.retrieve_sale", { name, device_id: deviceId() });
+    const row = (state.parked || []).find((p) => p.name === name) || {};
+    const sale = await call("retail_store.pos.register.retrieve_sale", { name, device_id: deviceId(), doctype: row.doctype });
     state.cart = {
       items: sale.items, customer: sale.customer, customer_name: sale.customer_name, remarks: sale.remarks || "",
       coupon_code: sale.coupon_code || "", additional_discount_percentage: sale.additional_discount_percentage || 0,

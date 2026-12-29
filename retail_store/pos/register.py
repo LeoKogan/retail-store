@@ -1,6 +1,7 @@
 """Web register APIs: search, cart, park / retrieve, pay, history, display.
 
-Every sale is a standard POS Invoice. A parked sale is a draft POS Invoice.
+Every sale follows POS Settings: a Sales Invoice in Sales Invoice mode, or a
+POS Invoice in POS Invoice mode. A parked sale is a draft of that same type.
 Open / close reuse retail_store.pos.cash. Cash in / out reuse till_cash.
 Taxes come from the POS Profile's Sales Taxes and Charges Template.
 """
@@ -12,6 +13,7 @@ from frappe import _
 from frappe.utils import cint, flt, now_datetime, today
 
 from retail_store.pos.access import allow_add_product, check_profile, parse_json, require_till
+from retail_store.pos.invoice_mode import get_sale_doctype, item_doctype, mark_pos_sale
 from retail_store.pos.cash import _profile_modes, list_pos_profiles
 from retail_store.pos.cash_rounding import apply_cash_rounding, rounding_preview
 from retail_store.pos.discounts import get_discount_limit, validate_invoice as validate_discount
@@ -149,20 +151,22 @@ def _invoice_payload(doc) -> dict:
 		"cash_rounding": rounding_preview(doc.grand_total, doc.currency),
 		"rounded_total": doc.get("rounded_total"),
 		"rounding_adjustment": doc.get("rounding_adjustment"),
+		"doctype": doc.doctype,
 	}
 
 
 def _build_invoice(data: dict, draft_name: str | None = None):
 	profile = _profile_doc(data["pos_profile"])
+	doctype = get_sale_doctype()
 	if draft_name:
-		doc = frappe.get_doc("POS Invoice", draft_name)
+		doc = _load_sale(draft_name)
 		if cint(doc.docstatus) != 0:
 			frappe.throw(_("Sale {0} is no longer a draft.").format(draft_name))
 		doc.items = []
 		doc.taxes = []
 		doc.payments = []
 	else:
-		doc = frappe.new_doc("POS Invoice")
+		doc = frappe.new_doc(doctype)
 
 	customer = data.get("customer") or _default_customer(profile)
 	if not customer:
@@ -171,8 +175,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	doc.customer = customer
 	doc.company = profile.company
 	doc.pos_profile = profile.name
-	doc.is_pos = 1
-	doc.update_stock = 1
+	mark_pos_sale(doc, _opening_name(profile.name))
 	doc.set_warehouse = profile.warehouse
 	doc.selling_price_list = profile.selling_price_list
 	doc.currency = profile.currency or frappe.get_cached_value("Company", profile.company, "default_currency")
@@ -430,21 +433,36 @@ def _opening_name(pos_profile: str | None = None) -> str | None:
 	return shift.name
 
 
-def _park_filters(pos_profile: str, device_id: str | None = None) -> dict:
+def _load_sale(name: str, doctype: str | None = None):
+	"""Load a till sale from the mode's doctype, or from either type if needed."""
+	candidates = [doctype] if doctype else [get_sale_doctype(), "POS Invoice", "Sales Invoice"]
+	seen = set()
+	for dt in candidates:
+		if not dt or dt in seen:
+			continue
+		seen.add(dt)
+		if frappe.db.exists(dt, name):
+			return frappe.get_doc(dt, name)
+	frappe.throw(_("Sale {0} was not found.").format(name))
+
+
+def _park_filters(pos_profile: str, device_id: str | None = None, doctype: str | None = None) -> dict:
+	doctype = doctype or get_sale_doctype()
 	filters = {"docstatus": 0, "pos_profile": pos_profile, "is_pos": 1}
-	if frappe.get_meta("POS Invoice").has_field("retail_parked"):
+	meta = frappe.get_meta(doctype)
+	if meta.has_field("retail_parked"):
 		filters["retail_parked"] = 1
 	opening = _opening_name(pos_profile)
-	if opening and frappe.get_meta("POS Invoice").has_field("retail_opening_entry"):
+	if opening and meta.has_field("retail_opening_entry"):
 		filters["retail_opening_entry"] = opening
-	if device_id and frappe.get_meta("POS Invoice").has_field("retail_device_id"):
+	if device_id and meta.has_field("retail_device_id"):
 		filters["retail_device_id"] = device_id
 	return filters
 
 
 @frappe.whitelist(methods=["POST"])
 def park_sale(cart=None) -> dict:
-	"""Save the cart as a draft POS Invoice. Drafts never post stock or GL."""
+	"""Save the cart as a draft of the POS Settings invoice type. Drafts never post stock or GL."""
 	require_till()
 	data = parse_json(cart, {})
 	if not data.get("items"):
@@ -476,20 +494,22 @@ def list_parked(pos_profile: str, device_id: str | None = None) -> list[dict]:
 	check_profile(pos_profile)
 	if not device_id:
 		return []
+	doctype = get_sale_doctype()
 	fields = ["name", "customer", "customer_name", "grand_total", "modified", "owner", "remarks"]
-	meta = frappe.get_meta("POS Invoice")
+	meta = frappe.get_meta(doctype)
 	if meta.has_field("retail_park_note"):
 		fields.append("retail_park_note")
 	rows = frappe.get_all(
-		"POS Invoice",
-		filters=_park_filters(pos_profile, device_id),
+		doctype,
+		filters=_park_filters(pos_profile, device_id, doctype),
 		fields=fields,
 		order_by="modified desc",
 		limit=50,
 	)
 	for row in rows:
+		row["doctype"] = doctype
 		items = frappe.get_all(
-			"POS Invoice Item",
+			item_doctype(doctype),
 			filters={"parent": row.name},
 			fields=["item_name", "qty", "amount"],
 			order_by="idx asc",
@@ -501,9 +521,9 @@ def list_parked(pos_profile: str, device_id: str | None = None) -> list[dict]:
 
 
 @frappe.whitelist()
-def retrieve_sale(name: str, device_id: str | None = None) -> dict:
+def retrieve_sale(name: str, device_id: str | None = None, doctype: str | None = None) -> dict:
 	require_till()
-	doc = frappe.get_doc("POS Invoice", name)
+	doc = _load_sale(name, doctype)
 	check_profile(doc.pos_profile)
 	if cint(doc.docstatus) != 0:
 		frappe.throw(_("Sale {0} is not parked.").format(name))
@@ -512,6 +532,7 @@ def retrieve_sale(name: str, device_id: str | None = None) -> dict:
 	payload = _invoice_payload(doc)
 	payload["park_note"] = doc.get("retail_park_note")
 	payload["device_id"] = doc.get("retail_device_id")
+	payload["doctype"] = doc.doctype
 	_publish_display(doc.pos_profile, payload)
 	return payload
 
@@ -522,29 +543,35 @@ def count_parked_for_shift(pos_opening_entry: str) -> dict:
 	require_till()
 	opening = frappe.get_doc("POS Opening Entry", pos_opening_entry)
 	check_profile(opening.pos_profile)
-	filters = {"docstatus": 0, "pos_profile": opening.pos_profile, "is_pos": 1}
-	if frappe.get_meta("POS Invoice").has_field("retail_opening_entry"):
-		filters["retail_opening_entry"] = pos_opening_entry
-		filters["retail_parked"] = 1
-	count = frappe.db.count("POS Invoice", filters)
+	count = 0
+	for doctype in ("POS Invoice", "Sales Invoice"):
+		filters = {"docstatus": 0, "pos_profile": opening.pos_profile, "is_pos": 1}
+		meta = frappe.get_meta(doctype)
+		if meta.has_field("retail_opening_entry"):
+			filters["retail_opening_entry"] = pos_opening_entry
+			filters["retail_parked"] = 1
+		count += frappe.db.count(doctype, filters)
 	return {"count": count, "pos_opening_entry": pos_opening_entry}
 
 
 def delete_parked_for_shift(pos_opening_entry: str) -> int:
-	"""Delete draft parked POS Invoices for a closed shift. Drafts have no stock or GL."""
+	"""Delete draft parked sales for a closed shift. Drafts have no stock or GL."""
 	if not pos_opening_entry:
 		return 0
-	filters = {"docstatus": 0, "is_pos": 1}
-	if frappe.get_meta("POS Invoice").has_field("retail_opening_entry"):
-		filters["retail_opening_entry"] = pos_opening_entry
-		filters["retail_parked"] = 1
-	else:
-		opening = frappe.db.get_value("POS Opening Entry", pos_opening_entry, "pos_profile")
-		filters["pos_profile"] = opening
-	names = frappe.get_all("POS Invoice", filters=filters, pluck="name")
-	for name in names:
-		frappe.delete_doc("POS Invoice", name, ignore_permissions=True, force=1)
-	return len(names)
+	deleted = 0
+	for doctype in ("POS Invoice", "Sales Invoice"):
+		filters = {"docstatus": 0, "is_pos": 1}
+		meta = frappe.get_meta(doctype)
+		if meta.has_field("retail_opening_entry"):
+			filters["retail_opening_entry"] = pos_opening_entry
+			filters["retail_parked"] = 1
+		else:
+			opening = frappe.db.get_value("POS Opening Entry", pos_opening_entry, "pos_profile")
+			filters["pos_profile"] = opening
+		for name in frappe.get_all(doctype, filters=filters, pluck="name"):
+			frappe.delete_doc(doctype, name, ignore_permissions=True, force=1)
+			deleted += 1
+	return deleted
 
 
 def on_closing_submit(doc, method=None) -> None:
@@ -556,8 +583,8 @@ def on_closing_submit(doc, method=None) -> None:
 def discard_sale(name: str | None = None, device_id: str | None = None) -> dict:
 	"""Clear a retrieved parked draft. Nothing is posted: drafts have no stock or GL."""
 	require_till()
-	if name and frappe.db.exists("POS Invoice", name):
-		doc = frappe.get_doc("POS Invoice", name)
+	if name:
+		doc = _load_sale(name)
 		check_profile(doc.pos_profile)
 		if cint(doc.docstatus) != 0:
 			frappe.throw(_("Only a draft sale can be discarded."))
@@ -570,7 +597,7 @@ def discard_sale(name: str | None = None, device_id: str | None = None) -> dict:
 @frappe.whitelist(methods=["POST"])
 def delete_parked(name: str) -> dict:
 	require_till()
-	doc = frappe.get_doc("POS Invoice", name)
+	doc = _load_sale(name)
 	check_profile(doc.pos_profile)
 	if cint(doc.docstatus) != 0:
 		frappe.throw(_("Only a parked sale can be discarded."))
@@ -744,9 +771,12 @@ def _submit_on_account(data: dict) -> dict:
 		if flt(pay.get("amount")):
 			_receive_against_invoice(invoice, pay)
 
-	if data.get("name") and frappe.db.exists("POS Invoice", data["name"]):
-		draft = frappe.get_doc("POS Invoice", data["name"])
-		if cint(draft.docstatus) == 0:
+	if data.get("name"):
+		try:
+			draft = _load_sale(data["name"])
+		except Exception:
+			draft = None
+		if draft and cint(draft.docstatus) == 0:
 			draft.delete()
 
 	return {
@@ -827,7 +857,7 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 		"status", "owner", "remarks", "pos_profile", "set_warehouse", "is_return", "outstanding_amount",
 		"net_total", "total_taxes_and_charges",
 	]
-	si_fields = pos_fields + ["is_pos", "update_stock"]
+	si_fields = pos_fields + ["is_pos", "update_stock", "is_consolidated", "is_created_using_pos"]
 	rows = []
 	for row in frappe.get_all("POS Invoice", filters={"docstatus": 1}, fields=pos_fields, order_by="creation desc", limit=2000):
 		row["doctype"] = "POS Invoice"
@@ -835,11 +865,18 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 			rows.append(row)
 	for row in frappe.get_all(
 		"Sales Invoice",
-		filters={"docstatus": 1, "is_pos": 0},
+		filters={"docstatus": 1},
 		fields=si_fields,
 		order_by="creation desc",
 		limit=2000,
 	):
+		# POS Invoice mode consolidates till sales into a Sales Invoice. Skip that
+		# merge so the POS Invoices are not counted twice. Sales Invoice mode
+		# sales have is_created_using_pos and are listed here.
+		if cint(row.get("is_consolidated")):
+			continue
+		if cint(row.get("is_pos")) and not cint(row.get("is_created_using_pos")):
+			continue
 		row["doctype"] = "Sales Invoice"
 		if match(row):
 			rows.append(row)
@@ -912,8 +949,10 @@ def process_return(doctype: str, name: str, pos_profile: str) -> dict:
 	except ImportError:
 		from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
 	ret = make_sales_return(name)
-	ret.is_pos = 1 if doctype == "POS Invoice" else 0
+	ret.is_pos = 1
 	ret.pos_profile = pos_profile
+	if ret.doctype == "Sales Invoice" and ret.meta.has_field("is_created_using_pos"):
+		ret.is_created_using_pos = 1
 	ret.insert()
 	return {"doctype": ret.doctype, "name": ret.name, "grand_total": ret.grand_total}
 

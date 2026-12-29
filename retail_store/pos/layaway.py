@@ -149,11 +149,12 @@ def complete_layaway(name: str, pos_opening_entry: str | None = None) -> dict:
 
 	from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
 
+	from retail_store.pos.invoice_mode import get_sale_doctype, mark_pos_sale
+
 	invoice = make_sales_invoice(doc.sales_order)
-	invoice.doctype = "POS Invoice"
-	invoice.is_pos = 1
+	invoice.doctype = get_sale_doctype()
 	invoice.pos_profile = doc.pos_profile
-	invoice.update_stock = 1
+	mark_pos_sale(invoice, pos_opening_entry)
 	if pos_opening_entry:
 		invoice.posa_pos_opening_shift = None  # unused; kept so a missing custom field is harmless
 	profile = frappe.get_cached_doc("POS Profile", doc.pos_profile)

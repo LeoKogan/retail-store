@@ -69,9 +69,8 @@
   },
   {
    "fieldname": "pos_invoice",
-   "fieldtype": "Link",
-   "label": "POS Invoice",
-   "options": "POS Invoice",
+   "fieldtype": "Data",
+   "label": "Till Invoice",
    "read_only": 1
   },
   {

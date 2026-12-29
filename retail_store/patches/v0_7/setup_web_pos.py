@@ -23,6 +23,30 @@ def ensure_hidden_payment_modes_field():
 		update=True,
 	)
 	frappe.clear_cache(doctype="POS Profile")
+	# Sales Invoice mode parks and logs discounts on Sales Invoice, same fields as POS Invoice.
+	sale_fields = []
+	for fieldname, label, fieldtype, options in (
+		("retail_parked", "Parked Sale", "Check", None),
+		("retail_device_id", "Parked On Device", "Data", None),
+		("retail_opening_entry", "Parked Opening Entry", "Link", "POS Opening Entry"),
+		("retail_park_note", "Park Note", "Small Text", None),
+		("retail_discount_log", "Discount Log", "Small Text", None),
+		("retail_discount_applied_by", "Discount Applied By", "Link", "User"),
+		("retail_pricing_rule", "Selected Pricing Rule", "Link", "Pricing Rule"),
+	):
+		row = {
+			"fieldname": fieldname,
+			"label": label,
+			"fieldtype": fieldtype,
+			"insert_after": "pos_profile",
+			"read_only": 1,
+			"no_copy": 1,
+		}
+		if options:
+			row["options"] = options
+		sale_fields.append(row)
+	create_custom_fields({"Sales Invoice": sale_fields}, update=True)
+	frappe.clear_cache(doctype="Sales Invoice")
 
 
 def execute():

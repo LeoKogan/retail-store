@@ -15,11 +15,15 @@ def execute(filters=None):
 		conditions["posting_date"] = ["between", [filters.from_date, filters.to_date]]
 
 	fields = ["name", "owner", "posting_date", "customer_name", "discount_amount", "additional_discount_percentage", "pos_profile"]
-	meta = frappe.get_meta("POS Invoice")
+	from retail_store.pos.invoice_mode import get_sale_doctype
+
+	doctype = get_sale_doctype()
+	conditions["is_pos"] = 1
+	meta = frappe.get_meta(doctype)
 	if meta.has_field("retail_discount_log"):
 		fields += ["retail_discount_log", "retail_discount_applied_by", "retail_pricing_rule"]
 
-	rows = frappe.get_all("POS Invoice", filters=conditions, fields=fields, order_by="posting_date, owner")
+	rows = frappe.get_all(doctype, filters=conditions, fields=fields, order_by="posting_date, owner")
 	data = []
 	for row in rows:
 		log = parse_log(row.get("retail_discount_log"))
@@ -34,6 +38,7 @@ def execute(filters=None):
 				"posting_date": row.posting_date,
 				"cashier": user,
 				"invoice": row.name,
+				"invoice_type": doctype,
 				"customer_name": row.customer_name,
 				"discount": last.get("title") or row.get("retail_pricing_rule") or (
 					f"{flt(row.additional_discount_percentage):g}%" if row.additional_discount_percentage else "Manual"
@@ -47,7 +52,8 @@ def execute(filters=None):
 	columns = [
 		{"label": "Date", "fieldname": "posting_date", "fieldtype": "Date", "width": 100},
 		{"label": "Cashier", "fieldname": "cashier", "fieldtype": "Link", "options": "User", "width": 180},
-		{"label": "Invoice", "fieldname": "invoice", "fieldtype": "Link", "options": "POS Invoice", "width": 140},
+		{"label": "Invoice", "fieldname": "invoice", "fieldtype": "Dynamic Link", "options": "invoice_type", "width": 140},
+		{"label": "Invoice Type", "fieldname": "invoice_type", "fieldtype": "Data", "width": 120},
 		{"label": "Customer", "fieldname": "customer_name", "fieldtype": "Data", "width": 160},
 		{"label": "Discount", "fieldname": "discount", "fieldtype": "Data", "width": 180},
 		{"label": "Source", "fieldname": "source", "fieldtype": "Data", "width": 110},

@@ -332,21 +332,24 @@ def parse_log(raw) -> list:
 def closing_discount_summary(pos_opening_entry: str) -> str:
 	"""Per-cashier discount lines for a POS Closing Entry."""
 	opening = frappe.get_doc("POS Opening Entry", pos_opening_entry)
-	filters = {"docstatus": 1, "pos_profile": opening.pos_profile, "is_return": 0}
-	if frappe.get_meta("POS Invoice").has_field("retail_opening_entry"):
+	from retail_store.pos.invoice_mode import get_sale_doctype
+
+	doctype = get_sale_doctype()
+	filters = {"docstatus": 1, "pos_profile": opening.pos_profile, "is_return": 0, "is_pos": 1}
+	if frappe.get_meta(doctype).has_field("retail_opening_entry"):
 		filters["retail_opening_entry"] = pos_opening_entry
 	fields = ["name", "owner", "discount_amount", "additional_discount_percentage", "grand_total"]
-	if frappe.get_meta("POS Invoice").has_field("retail_discount_log"):
+	if frappe.get_meta(doctype).has_field("retail_discount_log"):
 		fields += ["retail_discount_log", "retail_discount_applied_by", "retail_pricing_rule"]
-	rows = frappe.get_all("POS Invoice", filters=filters, fields=fields)
-	# Also count drafts parked against this shift that were submitted without the opening field.
+	rows = frappe.get_all(doctype, filters=filters, fields=fields)
 	if not rows:
 		rows = frappe.get_all(
-			"POS Invoice",
+			doctype,
 			filters={
 				"docstatus": 1,
 				"pos_profile": opening.pos_profile,
 				"owner": opening.user,
+				"is_pos": 1,
 				"creation": [">=", opening.period_start_date],
 			},
 			fields=fields,

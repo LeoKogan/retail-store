@@ -66,34 +66,33 @@ def get_open_close_context(pos_profile: str | None = None) -> dict:
 
 
 def processed_by_mode(opening) -> dict[str, float]:
-	"""Sum of payments on submitted POS Invoices in this session, minus refunds.
+	"""Sum of payments on submitted till sales in this session, minus refunds.
 
-	This is what the system actually processed. The cashier compares it with
-	the till and the payment terminals.
+	Sales Invoice mode reads Sales Invoices created by the POS. POS Invoice
+	mode reads POS Invoices. The cashier compares the total with the till
+	and the payment terminals.
 	"""
+	from retail_store.pos.invoice_mode import get_sale_doctype
+
+	doctype = get_sale_doctype()
 	totals = {}
-	invoices = frappe.get_all(
-		"POS Invoice",
-		filters={
-			"docstatus": 1,
-			"pos_profile": opening.pos_profile,
-			"owner": opening.user,
-			"creation": [">=", opening.period_start_date],
-		},
-		pluck="name",
-	)
-	# Also include invoices posted against this opening when the field exists.
-	if frappe.get_meta("POS Invoice").has_field("posa_pos_opening_shift"):
-		invoices = frappe.get_all(
-			"POS Invoice",
-			filters={"docstatus": 1, "posa_pos_opening_shift": opening.name},
-			pluck="name",
-		) or invoices
+	filters = {
+		"docstatus": 1,
+		"pos_profile": opening.pos_profile,
+		"owner": opening.user,
+		"is_pos": 1,
+		"creation": [">=", opening.period_start_date],
+	}
+	if doctype == "Sales Invoice" and frappe.get_meta("Sales Invoice").has_field("is_created_using_pos"):
+		filters["is_created_using_pos"] = 1
+	if frappe.get_meta(doctype).has_field("retail_opening_entry"):
+		filters = {"docstatus": 1, "retail_opening_entry": opening.name, "is_pos": 1}
+	invoices = frappe.get_all(doctype, filters=filters, pluck="name")
 
 	for name in invoices:
 		for row in frappe.get_all(
 			"Sales Invoice Payment",
-			filters={"parent": name, "parenttype": "POS Invoice"},
+			filters={"parent": name, "parenttype": doctype},
 			fields=["mode_of_payment", "amount"],
 		):
 			if not row.mode_of_payment:

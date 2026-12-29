@@ -44,12 +44,12 @@ def require_till() -> None:
 		return
 	if not is_staff():
 		frappe.throw(_("The register is only available to staff."), frappe.PermissionError)
-	if not set(frappe.get_roles()).intersection(TILL_ROLES) and not frappe.has_permission(
-		"POS Invoice", "create"
+	if not set(frappe.get_roles()).intersection(TILL_ROLES) and not (
+		frappe.has_permission("POS Invoice", "create") or frappe.has_permission("Sales Invoice", "create")
 	):
-		# Fall back to the DocType right so a site that granted POS Invoice
-		# create to another role can still use the register.
-		frappe.has_permission("POS Invoice", "read", throw=True)
+		# Fall back to the DocType right so a site that granted till create
+		# to another role can still use the register.
+		frappe.has_permission("Sales Invoice", "read", throw=True)
 
 
 def require_catalog(write: bool = False) -> None:
