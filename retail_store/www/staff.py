@@ -13,7 +13,7 @@ STAFF_CARDS = [
 	("Clock In/Out", "/clock", "Start or end your shift"),
 	("My Shifts", "/manage-shifts", "Your schedule"),
 	("My Tasks", "/my-tasks", "What to do today"),
-	("Block Time Off", "/block-time-off", "Ask for days off"),
+	("My Time Off Requests", "/clock#time-off", "View or request time off"),
 	("Sales Goals", "/sales-goals", "Targets and commissions"),
 	("Point of Sale", "/app/point-of-sale", "Open the till"),
 	("My Account", "/me", "Profile and password"),

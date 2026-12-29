@@ -1,7 +1,7 @@
 [
  {
   "name": "block-time-off",
-  "title": "Block Time Off",
+  "title": "Time Off",
   "route": "block-time-off",
   "published": 1,
   "doc_type": "Leave Application",
@@ -33,7 +33,7 @@
   "banner_image": null,
   "breadcrumbs": null,
   "success_title": "Request sent",
-  "success_url": "/block-time-off/list",
+  "success_url": "/clock#time-off",
   "success_message": "Your manager will review your time off request.",
   "meta_title": null,
   "meta_description": null,
@@ -346,7 +346,7 @@
    }
   ],
   "list_columns": [],
-  "modified": "2026-12-27 12:51:00.000000"
+  "modified": "2026-12-29 14:58:42.580678"
  },
  {
   "name": "employee-clock-in-out",
