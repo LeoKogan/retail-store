@@ -97,6 +97,12 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
 6. Create a **POS Profile** with a warehouse, price list and Modes of Payment,
    including a Cash mode. Add Items and taxes. Check the default Customer
    Group and Territory in **Selling Settings**.
+   - Turn on **Disable Rounded Total** in **Global Defaults**. Otherwise
+     ERPNext rounds each sale to a whole dollar for currencies such as CAD
+     that have no smallest fraction set.
+   - In the POS Profile, turn on **Automatically Add Filtered Item To Cart**,
+     which barcode scanning needs, and turn off **Set Grand Total to Default
+     Payment Method**. With it on, choosing a card still records cash.
 7. Optionally create a **Loyalty Program** for the company. For 5% rewards, set
    the collection factor to \`0.2\` and the conversion factor to \`0.01\`, and
    assign the program to customers or the POS Profile.

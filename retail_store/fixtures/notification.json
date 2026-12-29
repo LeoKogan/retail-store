@@ -102,7 +102,7 @@
   "sender": null,
   "send_system_notification": 0,
   "sender_email": null,
-  "condition": "doc.count_type == \"Closing\" and abs(doc.difference or 0) > 1",
+  "condition": "doc.count_type == \"Closing\" and not (-1 <= (doc.difference or 0) <= 1)",
   "set_property_after_alert": null,
   "property_value": null,
   "send_to_all_assignees": 1,

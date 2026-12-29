@@ -134,6 +134,15 @@ body.retail-pos-ui .point-of-sale-app > .item-details-container {
 	max-height: calc(100vh - 6.5rem) !important;
 }
 
+/* ERPNext gives the payment panel 6 of the 10 columns. With the cart at 5 it
+   would wrap to a second row, below the screen. No display here: ERPNext
+   shows and hides the panel. */
+body.retail-pos-ui .point-of-sale-app > .payment-container {
+	grid-column: span 5 / span 5;
+	height: calc(100vh - 6.5rem);
+	max-height: calc(100vh - 6.5rem);
+}
+
 /* Prominent full-width search / scan bar at the top of the left pane. */
 body.retail-pos-ui .point-of-sale-app > .items-selector > .filter-section {
 	display: flex !important;

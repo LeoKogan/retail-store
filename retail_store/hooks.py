@@ -231,6 +231,11 @@ doc_events = {
 # Cancelling an invoice adds an opposite Store Credit Entry instead of cancelling the first one.
 auto_cancel_exempted_doctypes = ["Store Credit Entry"]
 
+# The POS sets a customer's loyalty program twice at once. See retail_store/loyalty.py.
+override_whitelisted_methods = {
+    "erpnext.accounts.doctype.sales_invoice.sales_invoice.set_loyalty_program": "retail_store.loyalty.set_loyalty_program",
+}
+
 doctype_js = {
     "Customer": "public/js/customer_store_credit.js",
     "Store Schedule": "public/js/store_schedule.js",

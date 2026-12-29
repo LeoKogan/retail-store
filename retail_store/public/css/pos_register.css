@@ -172,8 +172,11 @@
 	flex: 1 1 auto;
 }
 
-.customer-section:has(.retail-new-customer-btn) {
+/* As specific as ERPNext's own rule, which stacks this section: below the
+   search box the button would be hidden by the open customer list. */
+.point-of-sale-app > .customer-cart-container > .customer-section:has(.retail-new-customer-btn) {
 	display: flex;
+	flex-direction: row;
 	align-items: center;
 	gap: 8px;
 }
