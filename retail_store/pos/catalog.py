@@ -492,7 +492,10 @@ def list_price_book_items(price_list: str) -> list[dict]:
 @frappe.whitelist()
 def list_brands() -> list[dict]:
 	require_catalog()
-	return frappe.get_all("Brand", fields=["name", "brand", "description"], order_by="name")
+	rows = frappe.get_all("Brand", fields=["name", "brand", "description"], order_by="name")
+	for row in rows:
+		row["product_count"] = frappe.db.count("Item", {"brand": row.name})
+	return rows
 
 
 @frappe.whitelist(methods=["POST"])
@@ -515,12 +518,16 @@ def save_brand(brand=None) -> dict:
 @frappe.whitelist()
 def list_suppliers() -> list[dict]:
 	require_catalog()
-	return frappe.get_all(
+	rows = frappe.get_all(
 		"Supplier",
 		fields=["name", "supplier_name", "supplier_group", "disabled"],
 		order_by="supplier_name",
 		limit=500,
 	)
+	for row in rows:
+		row["product_count"] = frappe.db.count("Item Supplier", {"supplier": row.name})
+		row["description"] = frappe.db.get_value("Supplier", row.name, "supplier_details") if frappe.get_meta("Supplier").has_field("supplier_details") else ""
+	return rows
 
 
 @frappe.whitelist(methods=["POST"])
@@ -546,11 +553,14 @@ def save_supplier(supplier=None) -> dict:
 @frappe.whitelist()
 def list_categories() -> list[dict]:
 	require_catalog()
-	return frappe.get_all(
+	rows = frappe.get_all(
 		"Item Group",
 		fields=["name", "item_group_name", "parent_item_group", "is_group"],
 		order_by="lft",
 	)
+	for row in rows:
+		row["product_count"] = frappe.db.count("Item", {"item_group": row.name})
+	return rows
 
 
 @frappe.whitelist(methods=["POST"])

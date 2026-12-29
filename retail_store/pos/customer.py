@@ -67,11 +67,22 @@ def _defaults(pos_profile: str | None) -> tuple[str, str]:
 
 @frappe.whitelist(methods=["POST"])
 def quick_create_customer(
-	customer_name: str,
+	customer_name: str | None = None,
 	mobile_no: str | None = None,
 	email_id: str | None = None,
 	pos_profile: str | None = None,
 	allow_duplicate: int | str = 0,
+	first_name: str | None = None,
+	last_name: str | None = None,
+	company_name: str | None = None,
+	customer_group: str | None = None,
+	phone: str | None = None,
+	note: str | None = None,
+	street: str | None = None,
+	city: str | None = None,
+	state: str | None = None,
+	pincode: str | None = None,
+	country: str | None = None,
 ) -> dict:
 	"""Returns {"customer": name} or, when a match exists and allow_duplicate
 	is not set, {"existing": name, "matched_on": "email"|"phone"}."""
@@ -81,8 +92,11 @@ def quick_create_customer(
 
 		check_pos_profile_access(pos_profile)
 
-	customer_name = (customer_name or "").strip()
-	mobile_no = (mobile_no or "").strip() or None
+	first_name = (first_name or "").strip()
+	last_name = (last_name or "").strip()
+	company_name = (company_name or "").strip()
+	customer_name = (customer_name or "").strip() or " ".join(p for p in (first_name, last_name) if p) or company_name
+	mobile_no = (mobile_no or phone or "").strip() or None
 	email_id = (email_id or "").strip().lower() or None
 	if not customer_name:
 		frappe.throw(_("Enter the customer's name."))
@@ -102,16 +116,34 @@ def quick_create_customer(
 			}
 
 	group, territory = _defaults(pos_profile)
+	if customer_group and frappe.db.exists("Customer Group", customer_group):
+		group = customer_group
 	doc = frappe.get_doc(
 		{
 			"doctype": "Customer",
 			"customer_name": customer_name,
-			"customer_type": "Individual",
+			"customer_type": "Company" if company_name and not (first_name or last_name) else "Individual",
 			"customer_group": group,
 			"territory": territory,
 			"mobile_no": mobile_no,
 			"email_id": email_id,
+			"customer_details": (note or "").strip() or None,
 		}
 	)
 	doc.insert()
+	if street or city:
+		address = frappe.get_doc(
+			{
+				"doctype": "Address",
+				"address_title": customer_name,
+				"address_type": "Shipping",
+				"address_line1": (street or "").strip() or city,
+				"city": (city or "").strip() or "Calgary",
+				"state": (state or "").strip() or None,
+				"pincode": (pincode or "").strip() or None,
+				"country": (country or "").strip() or "Canada",
+				"links": [{"link_doctype": "Customer", "link_name": doc.name}],
+			}
+		)
+		address.insert()
 	return {"customer": doc.name, "customer_name": doc.customer_name}

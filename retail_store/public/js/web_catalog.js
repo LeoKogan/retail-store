@@ -130,19 +130,19 @@
 
   async function simpleList(title, listMethod, field, saveMethod) {
     const rows = await call(listMethod);
+    const addLabel = title === "Brands" ? "Add brand" : title === "Suppliers" ? "Add supplier" : "Add category";
     return `<h1>${title}</h1>
-      <div class="filters"><div><label>Name</label><input id="simple-name"></div></div>
-      <button class="btn primary" id="save-simple" data-method="${saveMethod}" data-field="${field}">Add</button>
-      <table><thead><tr><th>Name</th></tr></thead>
-      <tbody>${rows.map((r) => `<tr><td>${esc(r[field] || r.name)}</td></tr>`).join("")}</tbody></table>`;
+      <div class="banner"><div>${title === "Brands" ? "A list of all of your brands." : title === "Suppliers" ? "View and manage your suppliers." : "A list of your product categories."}</div>
+        <button class="btn primary" id="open-simple" data-method="${saveMethod}" data-field="${field}">${addLabel}</button></div>
+      <table><thead><tr><th>Name</th><th>Description</th><th>Number of products</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr><td>${esc(r[field] || r.name)}</td><td>${esc(r.description || "")}</td><td>${r.product_count || 0}</td></tr>`).join("")}</tbody></table>`;
   }
 
   async function tagsPage() {
     const rows = await call("retail_store.pos.catalog.list_tags");
     return `<h1>Product tags</h1>
-      <div class="filters"><div><label>Tag</label><input id="tag-name"></div></div>
-      <button class="btn primary" id="save-tag">Add tag</button>
-      <table><thead><tr><th>Tag</th><th>Items</th></tr></thead>
+      <div class="banner"><div>A list of all of your product tags.</div><button class="btn primary" id="open-tag">Add tag</button></div>
+      <table><thead><tr><th>Name</th><th>Number of products</th></tr></thead>
       <tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.item_count}</td></tr>`).join("")}</tbody></table>`;
   }
 
@@ -196,14 +196,22 @@
     };
     const pb = root.querySelector("#save-pb");
     if (pb) pb.onclick = async () => { await call("retail_store.pos.catalog.save_price_book", { price_book: { price_list_name: val("#pb-name") } }); render(); };
-    const ss = root.querySelector("#save-simple");
-    if (ss) ss.onclick = async () => {
-      const payload = {}; payload[ss.dataset.field] = val("#simple-name");
-      await call("retail_store.pos.catalog." + ss.dataset.method, { [ss.dataset.method.replace("save_", "")]: payload });
+    const openSimple = root.querySelector("#open-simple");
+    if (openSimple) openSimple.onclick = async () => {
+      const name = prompt(openSimple.dataset.field === "brand" ? "Brand name" : openSimple.dataset.field === "supplier_name" ? "Supplier name" : "Category name");
+      if (!name) return;
+      const payload = {}; payload[openSimple.dataset.field] = name;
+      if (openSimple.dataset.field === "brand") payload.description = prompt("Description") || "";
+      await call("retail_store.pos.catalog." + openSimple.dataset.method, { [openSimple.dataset.method.replace("save_", "")]: payload });
       render();
     };
-    const st = root.querySelector("#save-tag");
-    if (st) st.onclick = async () => { await call("retail_store.pos.catalog.save_tag", { tag: val("#tag-name") }); render(); };
+    const openTag = root.querySelector("#open-tag");
+    if (openTag) openTag.onclick = async () => {
+      const tag = prompt("Tag name");
+      if (!tag) return;
+      await call("retail_store.pos.catalog.save_tag", { tag });
+      render();
+    };
     const gc = root.querySelector("#issue-gc");
     if (gc) gc.onclick = async () => { await call("retail_store.pos.gift_cards.issue_gift_card", { card_code: val("#gc-code"), amount: val("#gc-amt") }); render(); };
   }

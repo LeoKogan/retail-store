@@ -138,6 +138,8 @@ def _invoice_payload(doc) -> dict:
 		"discount_amount": doc.discount_amount,
 		"additional_discount_percentage": doc.additional_discount_percentage,
 		"coupon_code": doc.get("coupon_code"),
+		"pricing_rule": doc.get("retail_pricing_rule"),
+		"discount_log": doc.get("retail_discount_log"),
 		"remarks": doc.remarks,
 		"taxes_and_charges": doc.taxes_and_charges,
 		"item_count": sum(flt(i["qty"]) for i in items),
@@ -178,6 +180,10 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	doc.remarks = (data.get("remarks") or "").strip() or None
 	if data.get("coupon_code") and doc.meta.has_field("coupon_code"):
 		doc.coupon_code = data.get("coupon_code")
+	from retail_store.pos.register_discounts import ensure_manual_discount_logged, write_discount_log
+
+	ensure_manual_discount_logged(data)
+	write_discount_log(doc, data)
 	if data.get("additional_discount_percentage"):
 		doc.additional_discount_percentage = flt(data.get("additional_discount_percentage"))
 		doc.apply_discount_on = data.get("apply_discount_on") or "Grand Total"
@@ -226,6 +232,9 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	if not doc.taxes_and_charges:
 		doc.taxes = []
 	doc.calculate_taxes_and_totals()
+	from retail_store.pos.register_discounts import validate_selected_discount
+
+	validate_selected_discount(doc)
 	validate_discount(doc)
 
 	for pay in data.get("payments") or []:
@@ -388,9 +397,16 @@ def search_customers(query: str, limit: int = 20) -> list[dict]:
 		"Customer",
 		filters=filters,
 		or_filters=or_filters,
-		fields=["name", "customer_name", "mobile_no", "email_id"],
+		fields=["name", "customer_name", "customer_group", "mobile_no", "email_id"],
 		limit=cint(limit) or 20,
 	)
+
+
+@frappe.whitelist()
+def customer_form_options(pos_profile: str | None = None) -> dict:
+	require_till()
+	groups = frappe.get_all("Customer Group", filters={"is_group": 0}, pluck="name", order_by="name")
+	return {"customer_groups": groups, "default_group": groups[0] if groups else None}
 
 
 @frappe.whitelist()
@@ -809,6 +825,7 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 	pos_fields = [
 		"name", "customer", "customer_name", "grand_total", "posting_date", "posting_time",
 		"status", "owner", "remarks", "pos_profile", "set_warehouse", "is_return", "outstanding_amount",
+		"net_total", "total_taxes_and_charges",
 	]
 	si_fields = pos_fields + ["is_pos", "update_stock"]
 	rows = []

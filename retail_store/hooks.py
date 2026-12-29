@@ -64,6 +64,10 @@ fixtures = [
                     "POS Invoice-retail_park_note",
                     "POS Profile-retail_hidden_payment_modes",
                     "Sales Invoice Payment-gift_card",
+                    "POS Invoice-retail_discount_log",
+                    "POS Invoice-retail_discount_applied_by",
+                    "POS Invoice-retail_pricing_rule",
+                    "POS Closing Entry-retail_discount_summary",
                 ],
             ]
         ],
@@ -246,6 +250,7 @@ doc_events = {
             "retail_store.pos.discounts.validate_invoice",  # discount limit per role
             "retail_store.pos.gift_cards.validate_invoice",
             "retail_store.pos.cash_rounding.restore_cash_rounding",
+            "retail_store.pos.register_discounts.validate_selected_discount",
         ],
         "on_submit": [
             "retail_store.store_credit.on_submit_invoice",
@@ -260,10 +265,14 @@ doc_events = {
         "validate": "retail_store.store_credit.validate_payment_entry",
     },
     "POS Closing Entry": {
-        "validate": "retail_store.pos.till_cash.adjust_pos_closing_entry",
+        "validate": [
+            "retail_store.pos.till_cash.adjust_pos_closing_entry",
+            "retail_store.pos.register_discounts.add_closing_discount_summary",
+        ],
         "on_submit": [
             "retail_store.pos.till_cash.add_closing_movements_comment",
             "retail_store.pos.register.on_closing_submit",
+            "retail_store.pos.register_discounts.add_closing_discount_summary",
         ],
     },
 }

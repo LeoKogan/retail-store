@@ -33,6 +33,18 @@ DEFAULT_MANAGER_LIMIT = 50
 TOLERANCE = 0.01
 
 
+def discount_is_subject_to_role_limit(source="manual"):
+	"""Whether this discount is checked against the cashier's role limit.
+
+	``source`` is ``manual`` (% / $ typed on the till) or ``promotion``
+	(a Pricing Rule or Coupon Code chosen from the discount list).
+
+	Both are checked today. The owner may later exempt promotions; change
+	only this function when that decision is made.
+	"""
+	return True
+
+
 def get_discount_limit(user=None):
 	"""The highest limit among the user's roles, in percent. None means no limit."""
 	user = user or frappe.session.user
@@ -107,6 +119,10 @@ def validate_invoice(doc, method=None):
 		return
 	# The marker only exists on Sales Invoice, and only where the backfill fields are installed.
 	if doc.get("is_backfilled_sale"):
+		return
+
+	source = "promotion" if (doc.get("coupon_code") or doc.get("retail_discount_log")) else "manual"
+	if not discount_is_subject_to_role_limit(source):
 		return
 
 	limit = get_discount_limit()

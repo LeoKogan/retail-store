@@ -285,5 +285,57 @@
   "fieldtype": "Data",
   "insert_after": "mode_of_payment",
   "doctype": "Custom Field"
+ },
+ {
+  "name": "POS Invoice-retail_discount_log",
+  "dt": "POS Invoice",
+  "module": "Retail Store",
+  "label": "Discount Log",
+  "fieldname": "retail_discount_log",
+  "fieldtype": "Small Text",
+  "insert_after": "retail_park_note",
+  "read_only": 1,
+  "no_copy": 1,
+  "description": "JSON list of discounts applied on this sale: user, Pricing Rule or coupon, or manual % / $.",
+  "doctype": "Custom Field"
+ },
+ {
+  "name": "POS Invoice-retail_discount_applied_by",
+  "dt": "POS Invoice",
+  "module": "Retail Store",
+  "label": "Discount Applied By",
+  "fieldname": "retail_discount_applied_by",
+  "fieldtype": "Link",
+  "options": "User",
+  "insert_after": "retail_discount_log",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field"
+ },
+ {
+  "name": "POS Invoice-retail_pricing_rule",
+  "dt": "POS Invoice",
+  "module": "Retail Store",
+  "label": "Selected Pricing Rule",
+  "fieldname": "retail_pricing_rule",
+  "fieldtype": "Link",
+  "options": "Pricing Rule",
+  "insert_after": "retail_discount_applied_by",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field"
+ },
+ {
+  "name": "POS Closing Entry-retail_discount_summary",
+  "dt": "POS Closing Entry",
+  "module": "Retail Store",
+  "label": "Discount Summary",
+  "fieldname": "retail_discount_summary",
+  "fieldtype": "Small Text",
+  "insert_after": "till_cash_movements_summary",
+  "read_only": 1,
+  "no_copy": 1,
+  "description": "Per-cashier discounts given during this shift.",
+  "doctype": "Custom Field"
  }
 ]
