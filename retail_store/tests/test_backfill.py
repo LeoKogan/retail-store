@@ -9,6 +9,7 @@ except ImportError as error:
 
 from frappe.utils import add_days, today
 
+from retail_store.sales import get_till_invoices
 from retail_store.tests import test_store_credit as base
 
 
@@ -86,6 +87,16 @@ class TestBackfill(base.TestStoreCredit):
 	def test_new_return_of_a_past_sale_can_go_to_store_credit(self):
 		self.refund(self.past_sale(), 100)
 		self.assertEqual(100, self.balance())
+
+	def test_hourly_sales_know_past_sales_and_their_returns(self):
+		sale = self.past_sale()
+		self.refund(sale, 0)
+		self.sale(20, cash=20, doctype="Sales Invoice")
+		rows = [r for r in get_till_invoices(add_days(today(), -11)) if r.base_net_total in (100, -100, 20)]
+		self.assertEqual(
+			[(-100, 0, 1), (20, 0, 0), (100, 1, 0)],
+			sorted((r.base_net_total, r.backfilled or 0, r.original_backfilled or 0) for r in rows),
+		)
 
 	def test_points_cannot_be_redeemed(self):
 		sale = self.past_sale(submit=False)

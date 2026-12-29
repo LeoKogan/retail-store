@@ -20,7 +20,7 @@ class TillSalesTest(unittest.TestCase):
 		patcher = mock.patch.dict(sys.modules, {"frappe": frappe, "frappe.utils": utils})
 		patcher.start()
 		self.addCleanup(patcher.stop)
-		for module in ("retail_store.goals", "retail_store.sales"):
+		for module in ("retail_store.backfill", "retail_store.goals", "retail_store.sales"):
 			sys.modules.pop(module, None)
 			self.addCleanup(sys.modules.pop, module, None)
 		self.goals = importlib.import_module("retail_store.goals")
@@ -28,8 +28,13 @@ class TillSalesTest(unittest.TestCase):
 
 	def add_up(self, *rows):
 		base = dict(docstatus=1, posting_date="D1", set_warehouse=None, owner="ana", sold_by=None, warehouse="WH-W")
+
+		class Row(types.SimpleNamespace):
+			def get(self, key):
+				return getattr(self, key, None)
+
 		return self.sales.add_up_sales(
-			[types.SimpleNamespace(**{**base, **row}) for row in rows],
+			[Row(**{**base, **row}) for row in rows],
 			{"WH-W": "West", "WH-S": "South"},
 			{"ana": "EMP-A", "ben": "EMP-B"},
 		)
@@ -44,6 +49,14 @@ class TillSalesTest(unittest.TestCase):
 		self.assertEqual(
 			employees, {("D1", "EMP-A"): 100.1, ("D1", "EMP-B"): 50.2, ("D2", "EMP-A"): -30}
 		)
+
+	def test_past_sales_count_for_the_store_only(self):
+		outlets, employees = self.add_up(
+			dict(base_net_total=100, backfilled=1),
+			dict(base_net_total=-40, owner="ben", sold_by="ana", backfilled=0, original_backfilled=1),
+		)
+		self.assertEqual(outlets, {("D1", "West"): 60})
+		self.assertEqual(employees, {})
 
 	def test_a_cancelled_sale_brings_the_day_to_zero(self):
 		outlets, employees = self.add_up(dict(base_net_total=80, docstatus=2))

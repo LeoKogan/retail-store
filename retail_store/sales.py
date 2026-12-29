@@ -6,7 +6,8 @@
 Sales are before tax, after discounts, and returns are taken off on the day of the
 return. The store is the outlet linked to the register's warehouse (POS Profile), or
 to the invoice's own warehouse. The employee is the one whose user made the sale; a
-return counts against whoever made the original sale.
+return counts against whoever made the original sale. Past sales copied from another system
+count for the store only: their user is whoever ran the import.
 
 Days on which a store or employee has no till invoice at all are left alone, so sales
 that are entered or imported for stores without a till stay as they are. A day without
@@ -18,6 +19,7 @@ from collections import defaultdict
 import frappe
 from frappe.utils import add_days, flt, getdate, today
 
+from retail_store.backfill import MARKER
 from retail_store.goals import add_todays_targets
 
 
@@ -77,6 +79,7 @@ def get_till_invoices(from_date):
 		if doctype == "Sales Invoice":
 			# These repeat POS Invoices that are already counted.
 			query = query.where(invoice.is_consolidated == 0)
+			query = query.select(invoice[MARKER].as_("backfilled"), original[MARKER].as_("original_backfilled"))
 		rows += query.run(as_dict=True)
 	return rows
 
@@ -87,7 +90,8 @@ def add_up_sales(invoices, outlet_by_warehouse, employee_by_user):
 	for row in invoices:
 		amount = flt(row.base_net_total) if row.docstatus == 1 else 0
 		outlet = outlet_by_warehouse.get(row.warehouse) or outlet_by_warehouse.get(row.set_warehouse)
-		employee = employee_by_user.get(row.sold_by or row.owner)
+		imported = row.get("backfilled") or row.get("original_backfilled")
+		employee = None if imported else employee_by_user.get(row.sold_by or row.owner)
 		if outlet:
 			outlets[(row.posting_date, outlet)] += amount
 		if employee:
