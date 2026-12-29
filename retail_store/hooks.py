@@ -57,6 +57,8 @@ fixtures = [
                     "ToDo-custom_category",
                     "Sales Invoice-external_id",
                     "Sales Invoice-is_backfilled_sale",
+                    "POS Closing Entry-till_cash_net_movement",
+                    "POS Closing Entry-till_cash_movements_summary",
                 ],
             ]
         ],
@@ -202,8 +204,11 @@ website_redirects = [
     {"source": r"/employee-clock-in-out(/.*)?", "target": "/clock"},
 ]
 
+# Associates land on their clock-in page (/clock) right after login;
+# managers keep the staff hub.
 role_home_page = {
-    "Sales Associate": "staff",
+    "Sales Associate": "clock",
+    "Store Associate": "clock",
     "Store Manager": "staff",
     "Sales Store Manager": "staff",
 }
@@ -246,6 +251,10 @@ doc_events = {
     },
     "Payment Entry": {
         "validate": "retail_store.store_credit.validate_payment_entry",
+    },
+    "POS Closing Entry": {
+        "validate": "retail_store.pos.till_cash.adjust_pos_closing_entry",
+        "on_submit": "retail_store.pos.till_cash.add_closing_movements_comment",
     },
 }
 
@@ -304,8 +313,15 @@ override_doctype_dashboards = {
 # Partial search results appear automatically while the search box has
 # text; the grid hides again when the box is cleared.
 # Asks for the stores while the site has none (server side: retail_store/store_setup.py).
-app_include_js = ["/assets/retail_store/js/store_setup.js"]
-extend_bootinfo = "retail_store.store_setup.extend_bootinfo"
+app_include_js = [
+    "/assets/retail_store/js/store_setup.js",
+    "/assets/retail_store/js/employee_navigation.js",
+    "/assets/retail_store/js/desk_web_switch.js",
+]
+extend_bootinfo = [
+    "retail_store.store_setup.extend_bootinfo",
+    "retail_store.employee_navigation.extend_bootinfo",
+]
 
 app_include_css = [
     "/assets/retail_store/css/pos_retail.css",
@@ -315,6 +331,7 @@ page_js = {
     "point-of-sale": [
         "public/js/pos_loader.js",
         "public/js/pos_register.js",
+        "public/js/pos_till_cash.js",
         "public/js/pos_customer.js",
         "public/js/pos_store_credit.js",
         "public/js/pos_retail.js",
@@ -330,6 +347,7 @@ after_migrate = "retail_store.install.after_migrate"
 
 web_include_js = [
 	"/assets/retail_store/js/clock_login.js",
+	"/assets/retail_store/js/web_desk_switch.js",
 	"/assets/retail_store/js/retail_menu.js?v=1",
 ]
 web_include_css = ["/assets/retail_store/css/retail_menu.css?v=1"]

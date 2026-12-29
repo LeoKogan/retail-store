@@ -467,6 +467,12 @@
 				</tr>`
 			)
 			.join("");
+		const till_cash_html = result.till_cash_movements_summary
+			? `<p class="text-muted">${__("Till cash movements")}:<br>${result.till_cash_movements_summary
+					.split("\n")
+					.map((line) => esc(line))
+					.join("<br>")}</p>`
+			: "";
 		const queued =
 			result.status === "Queued"
 				? `<p class="text-muted">${__(
@@ -494,6 +500,7 @@
 								</tr></thead>
 								<tbody>${rows}</tbody>
 							</table>
+							${till_cash_html}
 							${queued}
 							<p><a href="/app/pos-closing-entry/${encodeURIComponent(result.pos_closing_entry)}">
 								${__("View closing entry {0}", [esc(result.pos_closing_entry)])}</a></p>
