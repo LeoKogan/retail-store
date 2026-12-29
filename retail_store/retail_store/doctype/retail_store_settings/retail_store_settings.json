@@ -12,7 +12,12 @@
   "max_discount_manager",
   "store_credit_section",
   "store_credit_mode_of_payment",
-  "store_credit_offset_account"
+  "store_credit_offset_account",
+  "web_pos_section",
+  "allow_add_product",
+  "gift_card_mode_of_payment",
+  "expired_gift_card_mode_of_payment",
+  "quick_add_tiles"
  ],
  "fields": [
   {
@@ -67,6 +72,39 @@
    "label": "Store Credit Offset Account",
    "options": "Account",
    "description": "The account charged when credit is given outside a sale. An app that gives credit can choose another one each time."
+  },
+  {
+   "fieldname": "web_pos_section",
+   "fieldtype": "Section Break",
+   "label": "Web Register and Catalog"
+  },
+  {
+   "default": "0",
+   "fieldname": "allow_add_product",
+   "fieldtype": "Check",
+   "label": "Allow Add Product",
+   "description": "Off by default. Lightspeed stays the product master until the 1 Feb 2027 cutover, so new Items cannot be created from the catalog or the till until this is turned on."
+  },
+  {
+   "fieldname": "gift_card_mode_of_payment",
+   "fieldtype": "Link",
+   "label": "Gift Card Payment Method",
+   "options": "Mode of Payment",
+   "description": "Mode of Payment used when a customer pays with a gift card. Set Up Gift Cards creates it."
+  },
+  {
+   "fieldname": "expired_gift_card_mode_of_payment",
+   "fieldtype": "Link",
+   "label": "Expired Gift Card Payment Method",
+   "options": "Mode of Payment",
+   "description": "Optional Mode of Payment for accepting an expired gift card."
+  },
+  {
+   "fieldname": "quick_add_tiles",
+   "fieldtype": "Table",
+   "label": "Quick-add Tiles",
+   "options": "POS Quick Add Tile",
+   "description": "Tiles under the register search box, for example Paper Bag and Generic / Misc."
   }
  ],
  "index_web_pages_for_search": 1,

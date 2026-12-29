@@ -15,7 +15,8 @@ STAFF_CARDS = [
 	("My Tasks", "/my-tasks", "What to do today"),
 	("Block Time Off", "/block-time-off", "Ask for days off"),
 	("Sales Goals", "/sales-goals", "Targets and commissions"),
-	("Point of Sale", "/app/point-of-sale", "Open the till"),
+	("Point of Sale", "/register", "Open the till"),
+	("Catalog", "/catalog", "Products, promotions, gift cards"),
 	("My Account", "/me", "Profile and password"),
 ]
 

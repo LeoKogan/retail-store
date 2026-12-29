@@ -42,6 +42,9 @@ def after_install():
     from retail_store.patches.v0_6.allow_till_discounts_by_role import execute as allow_till_discounts
 
     allow_till_discounts()
+    from retail_store.patches.v0_7.setup_web_pos import execute as setup_web_pos
+
+    setup_web_pos()
 
     company = frappe.db.get_single_value("Global Defaults", "default_company")
     if not company:
@@ -149,3 +152,6 @@ def after_migrate():
     )
 
     default_new_pos_profiles_to_allow_discounts()
+    from retail_store.patches.v0_7.setup_web_pos import execute as setup_web_pos
+
+    setup_web_pos()

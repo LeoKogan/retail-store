@@ -25,7 +25,7 @@ TILL_RIGHTS = {
 	"POS Opening Entry": (*READ, "write", "create", "submit"),
 	"POS Closing Entry": (*READ, "write", "create", "submit"),
 	"Sales Invoice": SELL,
-	"POS Invoice": READ,  # Recent Orders lists both kinds of invoice
+	"POS Invoice": SELL,  # web register parks drafts and submits sales
 	"Customer": (*READ, "write", "create"),
 	"Item": READ,
 	"Item Price": READ,  # scanning a barcode reads the price with the cashier's rights

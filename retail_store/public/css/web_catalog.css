@@ -1,0 +1,37 @@
+/* Catalog back office (/catalog). Scoped away from desk POS CSS. */
+body:has(.rs-web-catalog) .navbar,
+body:has(.rs-web-catalog) .web-footer,
+body:has(.rs-web-catalog) .page-breadcrumbs { display: none !important; }
+body:has(.rs-web-catalog) .page-content-wrapper,
+body:has(.rs-web-catalog) .page_content { padding: 0 !important; margin: 0 !important; max-width: none !important; }
+
+.rs-web-catalog {
+  font-family: var(--font-stack);
+  color: var(--text-color);
+  background: var(--bg-color);
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 220px 1fr;
+}
+.rs-web-catalog * { box-sizing: border-box; }
+.rs-web-catalog .nav { background: var(--card-bg); border-right: 1px solid var(--border-color); padding: 16px 0; }
+.rs-web-catalog .nav button {
+  display: block; width: 100%; text-align: left; border: 0; background: transparent;
+  padding: 10px 16px; color: var(--text-color); cursor: pointer;
+}
+.rs-web-catalog .nav button.active { font-weight: 700; border-left: 3px solid var(--btn-primary, var(--primary)); }
+.rs-web-catalog .main { padding: 24px 28px; }
+.rs-web-catalog h1 { margin-top: 0; }
+.rs-web-catalog .banner { background: var(--subtle-fg); padding: 16px; border-radius: 8px; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.rs-web-catalog .filters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; }
+.rs-web-catalog label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+.rs-web-catalog input, .rs-web-catalog select, .rs-web-catalog textarea {
+  width: 100%; border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 10px;
+  background: var(--control-bg); color: var(--text-color);
+}
+.rs-web-catalog table { width: 100%; border-collapse: collapse; background: var(--card-bg); }
+.rs-web-catalog th, .rs-web-catalog td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border-color); }
+.rs-web-catalog .btn { border: 1px solid var(--border-color); background: var(--btn-default-bg); color: var(--text-color); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+.rs-web-catalog .btn.primary { background: var(--btn-primary, var(--primary)); color: var(--neutral, #fff); border-color: transparent; }
+.rs-web-catalog .btn:disabled { opacity: .45; cursor: default; }
+.rs-web-catalog .row-actions { display: flex; gap: 8px; justify-content: flex-end; margin: 12px 0; }

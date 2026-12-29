@@ -139,7 +139,7 @@ class FreshSiteTest(unittest.TestCase):
 		staff.get_context(context)
 		routes = [c["route"] for c in context.staff_cards]
 		self.assertIn("/clock", routes)
-		self.assertIn("/app/point-of-sale", routes)
+		self.assertIn("/register", routes)
 
 	def test_staff_portal_denies_non_staff(self):
 		staff = importlib.import_module("retail_store.www.staff")

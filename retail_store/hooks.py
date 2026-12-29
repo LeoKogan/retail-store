@@ -58,6 +58,12 @@ fixtures = [
                     "Sales Invoice-is_backfilled_sale",
                     "POS Closing Entry-till_cash_net_movement",
                     "POS Closing Entry-till_cash_movements_summary",
+                    "POS Invoice-retail_parked",
+                    "POS Invoice-retail_device_id",
+                    "POS Invoice-retail_opening_entry",
+                    "POS Invoice-retail_park_note",
+                    "POS Profile-retail_hidden_payment_modes",
+                    "Sales Invoice Payment-gift_card",
                 ],
             ]
         ],
@@ -196,6 +202,7 @@ fixtures = [
 
 website_route_rules = [
     {"from_route": "/staff", "to_route": "staff"},
+    {"from_route": "/register/display", "to_route": "register-display"},
 ]
 
 # The old clock form was replaced by /clock.
@@ -237,16 +244,27 @@ doc_events = {
             "retail_store.backfill.validate_invoice",  # past sales from another system
             "retail_store.store_credit.validate_invoice",
             "retail_store.pos.discounts.validate_invoice",  # discount limit per role
+            "retail_store.pos.gift_cards.validate_invoice",
+            "retail_store.pos.cash_rounding.restore_cash_rounding",
         ],
-        "on_submit": "retail_store.store_credit.on_submit_invoice",
-        "on_cancel": "retail_store.store_credit.on_cancel_invoice",
+        "on_submit": [
+            "retail_store.store_credit.on_submit_invoice",
+            "retail_store.pos.gift_cards.on_submit_invoice",
+        ],
+        "on_cancel": [
+            "retail_store.store_credit.on_cancel_invoice",
+            "retail_store.pos.gift_cards.on_cancel_invoice",
+        ],
     },
     "Payment Entry": {
         "validate": "retail_store.store_credit.validate_payment_entry",
     },
     "POS Closing Entry": {
         "validate": "retail_store.pos.till_cash.adjust_pos_closing_entry",
-        "on_submit": "retail_store.pos.till_cash.add_closing_movements_comment",
+        "on_submit": [
+            "retail_store.pos.till_cash.add_closing_movements_comment",
+            "retail_store.pos.register.on_closing_submit",
+        ],
     },
 }
 

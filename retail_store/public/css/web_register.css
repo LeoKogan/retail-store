@@ -1,0 +1,109 @@
+/* Web register (/register, /register-display). Scoped so desk POS CSS from
+   theme PRs #20/#21 (pos_retail.css, pos_register.css) is left alone. */
+body:has(.rs-web-pos) .navbar,
+body:has(.rs-web-pos) .web-footer,
+body:has(.rs-web-pos) .page-breadcrumbs { display: none !important; }
+body:has(.rs-web-pos) .page-content-wrapper,
+body:has(.rs-web-pos) .page_content { padding: 0 !important; margin: 0 !important; max-width: none !important; }
+
+.rs-web-pos {
+  --rs-bg: var(--bg-color);
+  --rs-card: var(--card-bg);
+  --rs-text: var(--text-color);
+  --rs-muted: var(--text-muted);
+  --rs-border: var(--border-color);
+  --rs-primary: var(--btn-primary, var(--primary));
+  --rs-on-primary: var(--neutral, #fff);
+  font-family: var(--font-stack);
+  color: var(--rs-text);
+  background: var(--rs-bg);
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 220px 1fr;
+}
+.rs-web-pos * { box-sizing: border-box; }
+.rs-nav { background: var(--rs-card); border-right: 1px solid var(--rs-border); padding: 16px 0; }
+.rs-nav .brand { padding: 0 16px 16px; font-weight: 700; }
+.rs-nav .brand small { display: block; color: var(--rs-muted); font-weight: 400; }
+.rs-nav button {
+  display: block; width: 100%; text-align: left; border: 0; background: transparent;
+  padding: 10px 16px; color: var(--rs-text); cursor: pointer;
+}
+.rs-nav button.active { color: var(--rs-primary); border-left: 3px solid var(--rs-primary); font-weight: 600; }
+.rs-main { display: grid; grid-template-columns: 1fr 380px; min-height: 100vh; }
+.rs-sell { padding: 20px 24px; }
+.rs-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.rs-top .actions { display: flex; gap: 12px; }
+.rs-link { background: none; border: 0; color: var(--rs-primary); cursor: pointer; font-weight: 600; }
+.rs-link:disabled, .rs-link[disabled] { color: var(--rs-muted); cursor: default; opacity: .55; }
+.rs-search { position: relative; }
+.rs-search input {
+  width: 100%; height: 44px; border: 1px solid var(--rs-border); border-radius: 8px;
+  padding: 0 44px 0 36px; background: var(--control-bg, var(--rs-card)); color: var(--rs-text);
+}
+.rs-search .kbd {
+  position: absolute; right: 8px; top: 8px; background: var(--rs-primary); color: var(--rs-on-primary);
+  border-radius: 6px; padding: 4px 8px; font-size: 12px;
+}
+.rs-tiles { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+.rs-tile {
+  width: 120px; height: 88px; border: 1px solid var(--rs-border); border-radius: 8px;
+  background: var(--rs-card); cursor: pointer;
+}
+.rs-results { margin-top: 12px; background: var(--rs-card); border: 1px solid var(--rs-border); border-radius: 8px; }
+.rs-results button { display: flex; justify-content: space-between; width: 100%; border: 0; background: transparent; padding: 10px 12px; cursor: pointer; color: var(--rs-text); }
+.rs-cart { background: var(--rs-card); border-left: 1px solid var(--rs-border); display: flex; flex-direction: column; }
+.rs-cart .customer { margin: 16px; }
+.rs-cart .customer input { width: 100%; height: 40px; border: 1px solid var(--rs-border); border-radius: 8px; padding: 0 36px 0 12px; background: var(--control-bg, var(--rs-card)); color: var(--rs-text); }
+.rs-lines { flex: 1; overflow: auto; padding: 0 16px; }
+.rs-line { display: grid; grid-template-columns: 32px 1fr auto 28px; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--rs-border); }
+.rs-footer { padding: 12px 16px 16px; border-top: 1px solid var(--rs-border); }
+.rs-add { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.rs-add .links { display: flex; gap: 12px; }
+.rs-note label { font-weight: 700; display: block; }
+.rs-note .help { color: var(--rs-muted); font-size: 12px; margin-bottom: 6px; }
+.rs-note textarea, .rs-modal textarea, .rs-modal input, .rs-page input, .rs-page select, .rs-page textarea {
+  width: 100%; border: 1px solid var(--rs-border); border-radius: 8px; padding: 8px 10px;
+  background: var(--control-bg, var(--rs-card)); color: var(--rs-text);
+}
+.rs-total-row { display: flex; justify-content: space-between; padding: 6px 0; }
+.rs-total-row a, .rs-total-row button.link { color: var(--rs-primary); background: none; border: 0; cursor: pointer; padding: 0; }
+.rs-pay {
+  width: 100%; margin-top: 10px; height: 52px; border: 0; border-radius: 8px;
+  background: var(--rs-primary); color: var(--rs-on-primary); font-weight: 700; cursor: pointer;
+  display: flex; justify-content: space-between; align-items: center; padding: 0 16px;
+}
+.rs-pay:disabled { opacity: .45; cursor: default; }
+.rs-page { padding: 24px 32px; grid-column: 2; }
+.rs-page h1 { margin-top: 0; }
+.rs-banner { background: var(--subtle-fg, var(--rs-bg)); padding: 16px; border-radius: 8px; margin-bottom: 20px; }
+.rs-table { width: 100%; border-collapse: collapse; }
+.rs-table th, .rs-table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--rs-border); }
+.rs-table input { width: 88px; }
+.rs-toggle { display: flex; gap: 8px; }
+.rs-toggle button { border: 1px solid var(--rs-border); background: var(--rs-card); padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+.rs-toggle button.active { border-color: var(--rs-primary); color: var(--rs-primary); }
+.rs-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.rs-modal { background: var(--rs-card); color: var(--rs-text); border-radius: 12px; padding: 24px; width: min(480px, 92vw); position: relative; }
+.rs-modal .x { position: absolute; right: 12px; top: 10px; border: 0; background: none; font-size: 22px; cursor: pointer; color: var(--rs-muted); }
+.rs-modal .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.rs-btn { border: 1px solid var(--rs-border); background: var(--btn-default-bg, var(--rs-card)); color: var(--rs-text); border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+.rs-btn.primary { background: var(--rs-primary); color: var(--rs-on-primary); border-color: var(--rs-primary); }
+.rs-btn:disabled { opacity: .45; cursor: default; }
+.rs-pay-screen { display: grid; grid-template-columns: 1fr 1fr; min-height: 100vh; grid-column: 1 / -1; }
+.rs-pay-left, .rs-pay-right { padding: 24px; }
+.rs-pay-right { background: var(--rs-card); }
+.rs-modes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.rs-modes button { min-height: 64px; border: 0; border-radius: 8px; background: var(--rs-primary); color: var(--rs-on-primary); font-weight: 700; cursor: pointer; }
+.rs-modes button:disabled { background: var(--subtle-fg, #ddd); color: var(--rs-muted); }
+.rs-seg { display: inline-flex; border: 1px solid var(--rs-border); border-radius: 8px; overflow: hidden; }
+.rs-seg button { border: 0; background: var(--rs-card); padding: 6px 12px; cursor: pointer; }
+.rs-seg button.active { background: var(--rs-primary); color: var(--rs-on-primary); }
+.rs-quick { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.rs-error { color: var(--red-600, #b91c1c); margin-top: 8px; }
+.rs-customer-display { display: block; padding: 40px; }
+.rs-customer-display h1 { font-size: 32px; }
+@media (max-width: 900px) {
+  .rs-web-pos { grid-template-columns: 1fr; }
+  .rs-main, .rs-pay-screen { grid-template-columns: 1fr; }
+}
