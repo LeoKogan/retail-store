@@ -206,7 +206,9 @@ fixtures = [
 
 website_route_rules = [
     {"from_route": "/staff", "to_route": "staff"},
+    {"from_route": "/register-display", "to_route": "register-display"},
     {"from_route": "/register/display", "to_route": "register-display"},
+    {"from_route": "/register_display", "to_route": "register-display"},
 ]
 
 # The old clock form was replaced by /clock.
