@@ -300,6 +300,7 @@ override_doctype_dashboards = {
 app_include_js = [
     "/assets/retail_store/js/store_setup.js",
     "/assets/retail_store/js/employee_navigation.js",
+    "/assets/retail_store/js/desk_web_switch.js",
 ]
 extend_bootinfo = [
     "retail_store.store_setup.extend_bootinfo",
@@ -328,7 +329,10 @@ before_migrate = "retail_store.install.before_migrate"
 after_sync = "retail_store.install.after_sync"
 after_migrate = "retail_store.install.after_migrate"
 
-web_include_js = ["/assets/retail_store/js/clock_login.js"]
+web_include_js = [
+    "/assets/retail_store/js/clock_login.js",
+    "/assets/retail_store/js/web_desk_switch.js",
+]
 
 standard_portal_menu_items = [
     {
