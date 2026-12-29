@@ -30,6 +30,7 @@ TILL_RIGHTS = {
 	"Mode of Payment": READ,
 	"Sales Taxes and Charges Template": READ,
 	"Loyalty Program": READ,
+	"Stock Settings": ("read",),  # some ERPNext versions read "allow negative stock" when the till opens
 	# Select only: the sale can use them, but staff can't open them. Read on Account
 	# would also show every account's balance, so pos_register.js asks for the one
 	# detail the till needs, get_account_currency below.
@@ -41,17 +42,46 @@ TILL_RIGHTS = {
 }
 
 
-def grant_till_rights():
-	for doctype, rights in TILL_RIGHTS.items():
+# Rights a new Custom DocPerm row has ticked by default.
+DEFAULT_RIGHTS = ("read", "export")
+
+ALL_RIGHTS = (
+	"select", "read", "write", "create", "delete", "submit", "cancel", "amend",
+	"print", "email", "report", "import", "export", "share",
+)  # fmt: skip
+
+
+def grant_till_rights(doctypes=None):
+	for doctype in doctypes or TILL_RIGHTS:
+		rights = TILL_RIGHTS[doctype]
 		for role in TILL_ROLES:
-			if not frappe.db.exists("Custom DocPerm", {"parent": doctype, "role": role, "permlevel": 0, "if_owner": 0}):
+			if not _rule(doctype, role):
 				add_permission(doctype, role, 0, rights[0])
-				if "read" not in rights:
-					# New rules come with read ticked.
-					update_permission_property(doctype, role, 0, "read", 0, validate=False)
+				for right in DEFAULT_RIGHTS:
+					if right not in rights:
+						update_permission_property(doctype, role, 0, right, 0, validate=False)
 			for right in rights:
 				update_permission_property(doctype, role, 0, right, 1, validate=False)
 	grant_till_page()
+
+
+def clear_unasked_export():
+	"""The first version of these rights also ticked Export. Untick it, but only on rules
+	that are otherwise exactly as we made them, so a manager's own choices stay."""
+	for doctype, rights in TILL_RIGHTS.items():
+		for role in TILL_ROLES:
+			rule = _rule(doctype, role)
+			if rule and {right for right in ALL_RIGHTS if rule.get(right)} == {*rights, "export"}:
+				update_permission_property(doctype, role, 0, "export", 0, validate=False)
+
+
+def _rule(doctype, role):
+	return frappe.db.get_value(
+		"Custom DocPerm",
+		{"parent": doctype, "role": role, "permlevel": 0, "if_owner": 0},
+		["name", *(f"`{right}`" for right in ALL_RIGHTS)],
+		as_dict=True,
+	)
 
 
 @frappe.whitelist()
