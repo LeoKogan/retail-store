@@ -22,8 +22,8 @@
     });
     const data = await res.json();
     if (!res.ok || data.exc) {
-      let msg = "Request failed";
-      try { msg = JSON.parse(data._server_messages).map((m) => JSON.parse(m).message).join(" "); } catch (e) {}
+      let msg = res.status === 403 ? "Your role can't do this." : "Request failed";
+      try { msg = JSON.parse(data._server_messages).map((m) => JSON.parse(m).message).join(" ").replace(/<[^>]*>/g, ""); } catch (e) {}
       throw new Error(msg);
     }
     return data.message;
@@ -228,5 +228,6 @@
   }
 
   function val(sel) { const el = root.querySelector(sel); return el ? el.value : ""; }
+  window.addEventListener("unhandledrejection", (e) => alert((e.reason && e.reason.message) || "Something went wrong."));
   load().catch((e) => { root.innerHTML = "<p style='padding:24px'>" + esc(e.message) + "</p>"; });
 })();

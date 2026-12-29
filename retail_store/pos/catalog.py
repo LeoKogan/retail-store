@@ -46,11 +46,18 @@ def _supplier(item_code: str) -> str | None:
 	return frappe.db.get_value("Item Supplier", {"parent": item_code}, "supplier")
 
 
-def _channels(item) -> str:
+def _online_items() -> set[str]:
+	"""Items on the web shop. ERPNext v16 keeps them as Website Items, in the Webshop app."""
+	if not frappe.db.table_exists("Website Item"):
+		return set()
+	return set(frappe.get_all("Website Item", filters={"published": 1}, pluck="item_code"))
+
+
+def _channels(item, online) -> str:
 	parts = []
 	if not cint(item.disabled) and cint(item.is_sales_item):
 		parts.append("In-store")
-	if cint(item.get("show_in_website")):
+	if item.name in online:
 		parts.append("Online")
 	return ", ".join(parts) or "—"
 
@@ -67,9 +74,7 @@ def _product_filters(filters: dict) -> tuple[dict, list]:
 		item_filters["item_group"] = filters["item_group"]
 	if filters.get("brand"):
 		item_filters["brand"] = filters["brand"]
-	if filters.get("channel") == "Online":
-		item_filters["show_in_website"] = 1
-	elif filters.get("channel") == "In-store":
+	if filters.get("channel") == "In-store":
 		item_filters["is_sales_item"] = 1
 	search = (filters.get("search") or "").strip()
 	if search:
@@ -116,6 +121,8 @@ def _item_codes_for_extra_filters(filters: dict) -> set[str] | None:
 				)
 			)
 		)
+	if filters.get("channel") == "Online":
+		sets.append(_online_items())
 	if not sets:
 		return None
 	out = sets[0]
@@ -169,7 +176,6 @@ def list_products(filters=None, start: int = 0, limit: int = 50) -> dict:
 			"item_group",
 			"disabled",
 			"is_sales_item",
-			"show_in_website",
 			"creation",
 			"image",
 			"_user_tags",
@@ -183,6 +189,7 @@ def list_products(filters=None, start: int = 0, limit: int = 50) -> dict:
 			frappe.get_all("Item", filters=item_filters, or_filters=or_filters, pluck="name", limit=5000)
 		)
 	price_list = _selling_price_list()
+	online = _online_items()
 	out = []
 	for item in rows:
 		out.append(
@@ -194,7 +201,7 @@ def list_products(filters=None, start: int = 0, limit: int = 50) -> dict:
 				"supplier": _supplier(item.item_code),
 				"available_to_sell": _available(item.item_code),
 				"retail_price": _retail_price(item.item_code, price_list),
-				"channels": _channels(item),
+				"channels": _channels(item, online),
 				"created": str(item.creation)[:10],
 				"item_group": item.item_group,
 				"tags": (item._user_tags or "").strip(","),
@@ -244,7 +251,6 @@ def get_product(item_code: str) -> dict:
 		"description": item.description,
 		"disabled": item.disabled,
 		"is_sales_item": item.is_sales_item,
-		"show_in_website": item.get("show_in_website"),
 		"barcodes": [b.barcode for b in item.barcodes],
 		"suppliers": [{"supplier": s.supplier, "supplier_part_no": s.supplier_part_no} for s in item.supplier_items],
 		"retail_price": _retail_price(item.item_code, price_list),
@@ -287,8 +293,6 @@ def save_product(product=None) -> dict:
 		item.description = data.get("description")
 	if "disabled" in data:
 		item.disabled = cint(data.get("disabled"))
-	if "show_in_website" in data:
-		item.show_in_website = cint(data.get("show_in_website"))
 	item.save()
 
 	if data.get("retail_price") not in (None, ""):
@@ -435,8 +439,10 @@ def save_promotion(promotion=None) -> dict:
 	if data.get("item_code"):
 		rule.apply_on = "Item Code"
 		rule.append("items", {"item_code": data["item_code"]})
-	rule.insert()
 	coupon_code = (data.get("coupon_code") or "").strip()
+	# Without this, ERPNext gives the discount on every sale, code or not.
+	rule.coupon_code_based = 1 if coupon_code else 0
+	rule.insert()
 	if coupon_code:
 		coupon = frappe.new_doc("Coupon Code")
 		coupon.coupon_name = title
