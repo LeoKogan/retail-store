@@ -7,6 +7,9 @@
  "field_order": [
   "outlet_warehouse_group",
   "wholesale_target_increase",
+  "pos_discount_section",
+  "max_discount_employee",
+  "max_discount_manager",
   "store_credit_section",
   "store_credit_mode_of_payment",
   "store_credit_offset_account"
@@ -24,6 +27,27 @@
    "fieldtype": "Percent",
    "label": "Online and Other Sales Target Increase",
    "description": "Added to last year's online and other sales to get their part of the company's daily goal. Stores have their own increase on the Store Outlet."
+  },
+  {
+   "fieldname": "pos_discount_section",
+   "fieldtype": "Section Break",
+   "label": "POS Discounts"
+  },
+  {
+   "fieldname": "max_discount_employee",
+   "fieldtype": "Percent",
+   "label": "Max Discount for Employees (%)",
+   "default": "25",
+   "non_negative": 1,
+   "description": "The biggest discount, compared with the price list rate, that a till user who is not a store manager can give. Line discounts, rates typed in by hand and the invoice discount all count together."
+  },
+  {
+   "fieldname": "max_discount_manager",
+   "fieldtype": "Percent",
+   "label": "Max Discount for Store Managers (%)",
+   "default": "50",
+   "non_negative": 1,
+   "description": "The biggest discount for users with the Store Manager or Sales Store Manager role. System Manager and Administrator have no limit."
   },
   {
    "fieldname": "store_credit_section",
