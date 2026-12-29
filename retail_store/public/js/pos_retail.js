@@ -316,6 +316,23 @@
 		};
 	});
 
+	// Right after a sale, some ERPNext 16 versions hide the order panel when Recent
+	// Orders opens, so the chosen order stays blank and can't be returned. End up
+	// where newer versions do. With a draft open, ERPNext already gets it right.
+	window.retail_pos?.on_bundle(() => {
+		const proto = erpnext.PointOfSale.Controller.prototype;
+		const standard = proto.toggle_recent_order_list;
+		proto.toggle_recent_order_list = function (show) {
+			const result = standard.apply(this, arguments);
+			if (this.frm?.doc.docstatus === 1) {
+				this.toggle_components(false);
+				this.order_summary.toggle_component(true);
+				if (!show) this.order_summary.load_summary_of(this.frm.doc, true);
+			}
+			return result;
+		};
+	});
+
 	// Capture-phase so we see ERPNext's own input/clear (set_search_value
 	// triggers "input") and reveal or hide results immediately.
 	document.addEventListener(
