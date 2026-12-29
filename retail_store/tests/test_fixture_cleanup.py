@@ -29,6 +29,17 @@ class TestFixtureCleanup(unittest.TestCase):
 						text = open(os.path.join(root, f), encoding="utf-8").read()
 						self.assertNotIn("cashier-close", text)
 
+	def test_old_doctypes_are_gone_everywhere(self):
+		for root, _dirs, files in os.walk(APP):
+			if os.sep + "patches" in root or os.sep + "tests" in root:
+				continue
+			for f in files:
+				if f.endswith((".json", ".py", ".html", ".js")) and f != "old_addresses.js":
+					with open(os.path.join(root, f), encoding="utf-8") as file:
+						text = file.read()
+					for old in ("Store Schedule", "store_schedule", "store-schedule", "Employee Info", "prefered_name", "Hard Target"):
+						self.assertNotIn(old, text, os.path.join(root, f))
+
 	def test_one_store_manager_role(self):
 		roles = {r["name"] for r in fixture("role.json")}
 		self.assertIn("Sales Store Manager", roles)

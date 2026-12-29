@@ -81,8 +81,8 @@ class TillSalesTest(unittest.TestCase):
 				getattr(self, field).append(Row(**values))
 
 		hours = [
-			Row(dayoftheweek="Monday", open_or_close="Open", target_sales=900),
-			Row(dayoftheweek="Tuesday", open_or_close="Closed", target_sales=500),
+			Row(dayoftheweek="Monday", open_or_close="Open"),
+			Row(dayoftheweek="Tuesday", open_or_close="Closed"),
 		]
 		return Outlet(lights_on_goals=[Row(**g) for g in goals], outlet_hours_and_target_sales=hours)
 
@@ -92,7 +92,7 @@ class TillSalesTest(unittest.TestCase):
 		self.assertEqual([row.month for row in outlet.lights_on_goals], list(self.goals.MONTHS))
 		goal = lambda date: self.goals.get_lights_on_goal(outlet, date)
 		self.assertEqual(goal("2026-07-06"), 1500)  # Monday in July, typed in
-		self.assertEqual(goal("2026-12-28"), 900)  # Monday, from the older amount per weekday
+		self.assertEqual(goal("2026-12-28"), 100)  # Monday, the amount every new store starts with
 		self.assertEqual(goal("2026-12-29"), 0)  # closed on Tuesdays
 
 	def test_a_month_can_be_there_only_once(self):

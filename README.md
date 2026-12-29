@@ -99,9 +99,11 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
    managers. These roles, and the consignment app's \`Store Associate\`,
    include the rights to use the till: open and
    close a register, sell, take returns and add customers. Change them in
-   **Role Permissions Manager**; updates don't add them back. Create
-   **Employee Info** records for any employees that existed before Retail was
-   installed; new employees get one automatically.
+   **Role Permissions Manager**; updates don't add them back.
+   The **Store & Commissions** tab of the Employee holds the preferred name, both
+   commission rates (0.1% to start with), the pay type and the hourly rate. `HR User`
+   and `HR Manager` change them, `Store Manager` and `Sales Store Manager` can read
+   the rates and pay, and other staff can't see those on the Employee.
    Keep **Create User Permission** ticked on each Employee. Without it, the
    standard Frappe HR rights let anyone with the \`Employee\` role read other
    people's employee, check-in and leave records. Nobody can add, change or
@@ -149,7 +151,7 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
    \`frappe.db.set_default("retail_notification_email", "<email>,<email>")\`.
 10. Optionally configure **SMS Settings** to send clock-in/out text messages.
    Without an SMS gateway, Retail skips these messages.
-11. Ensure the scheduler is enabled. Create **Store Schedule** shifts and
+11. Ensure the scheduler is enabled. Create **Store Shift** shifts and
     **Sales Targets** as needed.
     - Set a **Leave Approver** on each employee, so that requests from the
       **Block Time Off** page reach a manager. Blocked days need no leave
@@ -163,7 +165,8 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
       employee whose own user is signed in at the till.
     - On each **Store Outlet**, fill in **Keeps the Lights On** (tab Store Hours
       and Sales Goals): the least the store must sell on each day of the week,
-      month by month. Store Managers can change it. The app adds today's Store
+      month by month. A new store starts with 100 for every day, and open from
+      9:00 to 17:00 all week. Store Managers can change both. The app adds today's Store
       Sales Targets record for every open store. The day's goal is this amount
       or the **Target for the Day**, whichever is higher. The target is the
       store's sales on the same weekday last year (52 weeks earlier) plus the

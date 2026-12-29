@@ -1,12 +1,12 @@
 [
  {
-  "name": "Employee Checkin-store_schedule",
+  "name": "Employee Checkin-store_shift",
   "dt": "Employee Checkin",
   "module": "Retail Store",
-  "label": "Store Schedule",
-  "fieldname": "store_schedule",
+  "label": "Store Shift",
+  "fieldname": "store_shift",
   "fieldtype": "Link",
-  "options": "Store Schedule",
+  "options": "Store Shift",
   "default": null,
   "insert_after": "shift",
   "read_only": 1,
@@ -18,7 +18,7 @@
   "reqd": 0,
   "hidden": 0,
   "doctype": "Custom Field",
-  "modified": "2026-12-27 12:51:00.000000"
+  "modified": "2026-12-29 12:30:00.000000"
  },
  {
   "name": "Employee-employee_category",
@@ -40,6 +40,95 @@
   "hidden": 0,
   "doctype": "Custom Field",
   "modified": "2026-12-27 12:51:00.000000"
+ },
+ {
+  "name": "Employee-retail_commissions_tab",
+  "dt": "Employee",
+  "module": "Retail Store",
+  "label": "Store & Commissions",
+  "fieldname": "retail_commissions_tab",
+  "fieldtype": "Tab Break",
+  "insert_after": "old_parent",
+  "doctype": "Custom Field",
+  "modified": "2026-12-29 12:30:00.000000"
+ },
+ {
+  "name": "Employee-preferred_name",
+  "dt": "Employee",
+  "module": "Retail Store",
+  "label": "Preferred Name",
+  "fieldname": "preferred_name",
+  "fieldtype": "Data",
+  "insert_after": "retail_commissions_tab",
+  "description": "Name shown on shifts. Starts as the first name.",
+  "doctype": "Custom Field",
+  "modified": "2026-12-29 12:30:00.000000"
+ },
+ {
+  "name": "Employee-retail_commission_rate",
+  "dt": "Employee",
+  "module": "Retail Store",
+  "label": "Store Sales Commissions (SC) %",
+  "fieldname": "retail_commission_rate",
+  "fieldtype": "Float",
+  "insert_after": "preferred_name",
+  "default": "0.1",
+  "non_negative": 1,
+  "permlevel": 2,
+  "doctype": "Custom Field",
+  "modified": "2026-12-29 12:30:00.000000"
+ },
+ {
+  "name": "Employee-personal_commission_rate",
+  "dt": "Employee",
+  "module": "Retail Store",
+  "label": "Personal Sales Commissions (PC) %",
+  "fieldname": "personal_commission_rate",
+  "fieldtype": "Float",
+  "insert_after": "retail_commission_rate",
+  "default": "0.1",
+  "non_negative": 1,
+  "permlevel": 2,
+  "doctype": "Custom Field",
+  "modified": "2026-12-29 12:30:00.000000"
+ },
+ {
+  "name": "Employee-retail_commissions_column_break",
+  "dt": "Employee",
+  "module": "Retail Store",
+  "label": null,
+  "fieldname": "retail_commissions_column_break",
+  "fieldtype": "Column Break",
+  "insert_after": "personal_commission_rate",
+  "permlevel": 2,
+  "doctype": "Custom Field",
+  "modified": "2026-12-29 12:30:00.000000"
+ },
+ {
+  "name": "Employee-pay_type",
+  "dt": "Employee",
+  "module": "Retail Store",
+  "label": "Pay Type",
+  "fieldname": "pay_type",
+  "fieldtype": "Select",
+  "insert_after": "retail_commissions_column_break",
+  "options": "Hourly\nSalary\nCommission only",
+  "permlevel": 2,
+  "doctype": "Custom Field",
+  "modified": "2026-12-29 12:30:00.000000"
+ },
+ {
+  "name": "Employee-rate_per_hour",
+  "dt": "Employee",
+  "module": "Retail Store",
+  "label": "Rate per hour",
+  "fieldname": "rate_per_hour",
+  "fieldtype": "Currency",
+  "insert_after": "pay_type",
+  "non_negative": 1,
+  "permlevel": 2,
+  "doctype": "Custom Field",
+  "modified": "2026-12-29 12:30:00.000000"
  },
  {
   "name": "ToDo-custom_category",

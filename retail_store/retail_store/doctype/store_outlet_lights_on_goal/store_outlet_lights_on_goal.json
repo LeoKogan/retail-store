@@ -30,7 +30,8 @@
    "label": "Monday",
    "non_negative": 1,
    "in_list_view": 1,
-   "columns": 1
+   "columns": 1,
+   "default": "100"
   },
   {
    "fieldname": "tuesday",
@@ -38,7 +39,8 @@
    "label": "Tuesday",
    "non_negative": 1,
    "in_list_view": 1,
-   "columns": 1
+   "columns": 1,
+   "default": "100"
   },
   {
    "fieldname": "wednesday",
@@ -46,7 +48,8 @@
    "label": "Wednesday",
    "non_negative": 1,
    "in_list_view": 1,
-   "columns": 1
+   "columns": 1,
+   "default": "100"
   },
   {
    "fieldname": "thursday",
@@ -54,7 +57,8 @@
    "label": "Thursday",
    "non_negative": 1,
    "in_list_view": 1,
-   "columns": 1
+   "columns": 1,
+   "default": "100"
   },
   {
    "fieldname": "friday",
@@ -62,7 +66,8 @@
    "label": "Friday",
    "non_negative": 1,
    "in_list_view": 1,
-   "columns": 1
+   "columns": 1,
+   "default": "100"
   },
   {
    "fieldname": "saturday",
@@ -70,7 +75,8 @@
    "label": "Saturday",
    "non_negative": 1,
    "in_list_view": 1,
-   "columns": 1
+   "columns": 1,
+   "default": "100"
   },
   {
    "fieldname": "sunday",
@@ -78,12 +84,13 @@
    "label": "Sunday",
    "non_negative": 1,
    "in_list_view": 1,
-   "columns": 1
+   "columns": 1,
+   "default": "100"
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-12-29 05:00:00.000000",
+ "modified": "2026-12-29 12:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Store",
  "name": "Store Outlet Lights On Goal",

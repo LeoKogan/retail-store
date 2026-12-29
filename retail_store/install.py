@@ -5,6 +5,7 @@ import os
 
 import frappe
 
+from retail_store.employee import grant_pay_rights
 from retail_store.pos.permissions import grant_till_rights
 
 RETAIL_WAREHOUSE_GROUP = "Retail"
@@ -28,6 +29,7 @@ def before_install():
 
 def after_install():
     grant_till_rights()
+    grant_pay_rights()
 
     company = frappe.db.get_single_value("Global Defaults", "default_company")
     if not company:

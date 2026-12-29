@@ -67,6 +67,8 @@ def make_frappe():
 	f.get_doc = lambda *args: D(is_permitted=lambda: True) if args[0] == "Page" else get_doc(*args)
 	f.get_hooks = lambda *args: []
 	f.get_installed_apps = lambda: ["frappe", "retail_store"]
+	f.permissions = types.ModuleType("frappe.permissions")
+	f.permissions.add_permission = f.permissions.update_permission_property = mock.Mock()
 	f.scrub = lambda text: text.lower().replace(" ", "_")
 	u = types.ModuleType("frappe.utils")
 	u.flt = lambda value=0, precision=None: round(float(value or 0), precision) if precision is not None else float(value or 0)
@@ -94,9 +96,9 @@ def make_frappe():
 class FreshSiteTest(unittest.TestCase):
 	def setUp(self):
 		self.f = make_frappe()
-		self.patcher = mock.patch.dict(sys.modules, {"frappe": self.f, "frappe.utils": self.f.utils})
+		self.patcher = mock.patch.dict(sys.modules, {"frappe": self.f, "frappe.utils": self.f.utils, "frappe.permissions": self.f.permissions})
 		self.patcher.start()
-		self.modules = ["retail_store.loyalty", "retail_store.staff", "retail_store.menu", "retail_store.www.staff", "retail_store.retail_store.events.employee_checkin"]
+		self.modules = ["retail_store.loyalty", "retail_store.staff", "retail_store.employee", "retail_store.menu", "retail_store.www.staff", "retail_store.retail_store.events.employee_checkin"]
 		for m in self.modules:
 			sys.modules.pop(m, None)
 
@@ -152,19 +154,30 @@ class FreshSiteTest(unittest.TestCase):
 		with self.assertRaises(self.f.PermissionError):
 			staff.get_context(D())
 
-	def test_new_employee_creates_employee_info(self):
-		doc = D(name="EMP-1", first_name="Test", employee_name="Test Employee", status="Active",
-				prefered_email=None, company_email=None, personal_email=None, user_id=None)
-		self.run_script("New Employee Sync Creation", doc=doc)
-		self.assertEqual(len(self.f.created), 1)
-		self.assertEqual(self.f.created[0].employee, "EMP-1")
-		self.assertEqual(self.f.created[0].employee_status, "Active")
+	def test_new_employee_gets_a_preferred_name(self):
+		employee = importlib.import_module("retail_store.employee")
+		doc = D(name="EMP-1", first_name="Test", employee_name="Test Employee")
+		employee.set_preferred_name(doc)
+		self.assertEqual(doc.preferred_name, "Test")
+		doc.preferred_name = "Tess"
+		employee.set_preferred_name(doc)
+		self.assertEqual(doc.preferred_name, "Tess")
+
+	def test_pay_fields_are_only_for_managers_and_hr(self):
+		employee = importlib.import_module("retail_store.employee")
+		fields = {d["fieldname"]: d for d in fixture("custom_field") if d["dt"] == "Employee"}
+		for name in ("retail_commission_rate", "personal_commission_rate", "pay_type", "rate_per_hour"):
+			self.assertEqual(fields[name]["permlevel"], employee.PAY_LEVEL)
+		# Frappe HR lets everybody with the role Employee read level 1.
+		self.assertGreater(employee.PAY_LEVEL, 1)
+		self.assertNotIn("Employee", employee.PAY_RIGHTS)
+		self.assertEqual({r for r, rights in employee.PAY_RIGHTS.items() if "write" in rights}, {"HR User", "HR Manager"})
 
 	def test_scheduled_jobs_without_payroll_periods(self):
 		for name in [
 			"Create Temporary Timesheet for Employees working",
 			"Retail Store Sales Commissions Hourly Calculation",
-			"Roll Store Schedule to Next Payroll Period",
+			"Roll Store Shifts to Next Payroll Period",
 			"Retail Alert on Missed Clock-In",
 			"Clock Out Employee After shift is over",
 			"Create Employee Daily Duties list",
