@@ -335,6 +335,8 @@ def close_register(
 		"status": closing.status,
 		"currency": _company_currency(opening.company),
 		"grand_total": closing.grand_total,
+		"till_cash_net_movement": flt(closing.get("till_cash_net_movement"), 2),
+		"till_cash_movements_summary": closing.get("till_cash_movements_summary") or "",
 		"rows": [
 			{
 				"mode_of_payment": row.mode_of_payment,
