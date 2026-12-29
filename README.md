@@ -164,11 +164,11 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
       outlet's **Sales Target Increase**, and can be typed over. A change counts from
       today on; days that are over keep their goal.
     - The **company goal** on the Sales Goals page is all store goals together
-      plus last year's wholesale (52 weeks earlier) and the **Wholesale Sales
-      Target Increase** in Retail Store Settings. Wholesale is every Sales
-      Invoice that doesn't belong to a store. Give it its own warehouse:
-      invoices from a store's warehouse count for that store, in its sales
-      today and in its goal the next year. The
+      plus last year's **Online and other sales** (52 weeks earlier) and the
+      **Online and Other Sales Target Increase** in Retail Store Settings.
+      Those are every Sales Invoice that doesn't belong to a store. Invoices
+      from a store's warehouse count for that store, in its sales today and
+      in its goal the next year, so give other sales their own warehouse. The
       company goal doesn't change commissions.
     - A manager who approves other people's timesheets in the Desk must have
       **Create User Permission** off on their own Employee record. With it on,

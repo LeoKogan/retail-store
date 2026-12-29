@@ -22,8 +22,8 @@
   {
    "fieldname": "wholesale_target_increase",
    "fieldtype": "Percent",
-   "label": "Wholesale Sales Target Increase",
-   "description": "Added to last year's wholesale to get its part of the company's daily goal. Stores have their own increase on the Store Outlet."
+   "label": "Online and Other Sales Target Increase",
+   "description": "Added to last year's online and other sales to get their part of the company's daily goal. Stores have their own increase on the Store Outlet."
   },
   {
    "fieldname": "store_credit_section",
@@ -48,7 +48,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-29 08:00:00.000000",
+ "modified": "2026-12-29 17:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Store",
  "name": "Retail Store Settings",
