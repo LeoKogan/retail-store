@@ -1,0 +1,118 @@
+"""Offline tests for the step that asks for the stores after installing the app."""
+
+import importlib
+import json
+import sys
+import types
+import unittest
+from unittest import mock
+
+MODULE = "retail_store.store_setup"
+STORE = {"address_line1": "1 Main St", "city": "Calgary"}
+
+
+class StoreSetupTest(unittest.TestCase):
+	def setUp(self):
+		f = types.ModuleType("frappe")
+		f._ = lambda s: s
+		f.bold = str
+		f._dict = type("_dict", (dict,), {"__getattr__": dict.get, "__setattr__": dict.__setitem__})
+		f.whitelist = lambda **kwargs: lambda fn: fn
+		f.parse_json = lambda v: json.loads(v) if isinstance(v, str) else v
+		f.ValidationError = type("ValidationError", (Exception,), {})
+		f.PermissionError = type("PermissionError", (Exception,), {})
+		f.roles = ["System Manager"]
+		f.get_roles = lambda: f.roles
+
+		def throw(message):
+			raise f.ValidationError(message)
+
+		def only_for(role):
+			if role not in f.roles:
+				raise f.PermissionError(role)
+
+		f.throw, f.only_for = throw, only_for
+		f.db = mock.Mock()
+		f.db.exists.return_value = None
+		f.db.get_single_value.return_value = "Retail - C"
+		f.db.get_value.side_effect = lambda doctype, name, field: self.warehouses.get(
+			name["warehouse_name"] if isinstance(name, dict) else None
+		)
+		self.warehouses = {}
+		self.made = []
+
+		def get_doc(values):
+			doc = mock.Mock()
+			doc.name = values.get("warehouse_name") or values.get("outlet_name") or "ADDR"
+			if values["doctype"] == "Warehouse":
+				doc.name += " - C"
+			doc.insert.side_effect = lambda: self.made.append(values) or doc
+			return doc
+
+		f.get_doc = get_doc
+		nestedset = types.ModuleType("frappe.utils.nestedset")
+		nestedset.get_descendants_of = lambda *args, **kwargs: ["West - C"]
+		self.f = f
+		patcher = mock.patch.dict(
+			sys.modules,
+			{
+				"frappe": f,
+				"frappe.utils": types.ModuleType("frappe.utils"),
+				"frappe.utils.nestedset": nestedset,
+				"retail_store.install": mock.Mock(),
+			},
+		)
+		patcher.start()
+		self.addCleanup(patcher.stop)
+		sys.modules.pop(MODULE, None)
+		self.setup = importlib.import_module(MODULE)
+
+	def made_of(self, doctype):
+		return [values for values in self.made if values["doctype"] == doctype]
+
+	def test_asks_only_system_managers_of_a_site_without_outlets(self):
+		counts = {"Company": 1, "Store Outlets": 0}
+		self.f.db.count.side_effect = counts.get
+		self.assertTrue(self.setup.needs_stores())
+		counts["Store Outlets"] = 1
+		self.assertFalse(self.setup.needs_stores())
+		counts.update({"Store Outlets": 0, "Company": 0})
+		self.assertFalse(self.setup.needs_stores())
+		counts["Company"] = 1
+		self.f.roles = ["Store Manager"]
+		self.assertFalse(self.setup.needs_stores())
+
+	def test_new_store_gets_a_warehouse_in_the_group(self):
+		self.assertEqual(self.setup.create_stores(json.dumps([{**STORE, "store_name": " East "}])), ["East"])
+		self.assertEqual(self.made_of("Warehouse")[0]["parent_warehouse"], "Retail - C")
+		self.assertEqual(self.made_of("Store Outlets")[0]["warehouse"], "East - C")
+
+	def test_warehouse_in_the_group_is_reused(self):
+		self.warehouses["West"] = "West - C"
+		self.setup.create_stores([{**STORE, "store_name": "West"}])
+		self.assertEqual(self.made_of("Warehouse"), [])
+		self.assertEqual(self.made_of("Store Outlets")[0]["warehouse"], "West - C")
+
+	def test_warehouse_outside_the_group_is_refused(self):
+		self.warehouses["Stores"] = "Stores - C"
+		with self.assertRaises(self.f.ValidationError):
+			self.setup.create_stores([{**STORE, "store_name": "Stores"}])
+
+	def test_bad_rows_create_nothing(self):
+		for rows in (
+			[],
+			[{**STORE, "store_name": "A"}, {"store_name": "B"}],
+			[{**STORE, "store_name": "A"}, {**STORE, "store_name": "a"}],
+		):
+			with self.assertRaises(self.f.ValidationError):
+				self.setup.create_stores(rows)
+		self.assertEqual(self.made, [])
+
+	def test_others_cannot_create_stores(self):
+		self.f.roles = ["Store Manager"]
+		with self.assertRaises(self.f.PermissionError):
+			self.setup.create_stores([{**STORE, "store_name": "A"}])
+
+
+if __name__ == "__main__":
+	unittest.main()
