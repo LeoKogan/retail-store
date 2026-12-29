@@ -13,6 +13,10 @@ frappe.ui.form.on("Store Outlets", {
 	},
 
 	async refresh(frm) {
+		// Always one row for each month: the server adds them.
+		frm.set_df_property("lights_on_goals", "cannot_add_rows", true);
+		frm.set_df_property("lights_on_goals", "cannot_delete_rows", true);
+
 		// Only people who can change the warehouse need the group, and only they can read the setting.
 		if (!frm.fields_dict.warehouse || !frappe.perm.has_perm("Store Outlets", 1, "write")) return;
 		frm.outlet_warehouse_group = await frappe.db.get_single_value(

@@ -9,8 +9,8 @@ to the invoice's own warehouse. The employee is the one whose user made the sale
 return counts against whoever made the original sale.
 
 Days on which a store or employee has no till invoice at all are left alone, so sales
-that are entered or imported for stores without a till stay as they are. The app
-doesn't make up targets either: a day without a Store Sales Targets record is skipped.
+that are entered or imported for stores without a till stay as they are. A day without
+a Store Sales Targets record is skipped.
 """
 
 from collections import defaultdict
@@ -18,9 +18,13 @@ from collections import defaultdict
 import frappe
 from frappe.utils import add_days, flt, getdate, today
 
+from retail_store.goals import add_todays_targets
+
 
 def fill_sales_from_till():
-	"""Scheduled job. Covers the current payroll period, and always yesterday."""
+	"""Scheduled job. Adds today's targets, then covers the current payroll period, and always yesterday."""
+	add_todays_targets()
+
 	period_starts = frappe.get_all(
 		"Payroll Period",
 		filters={"start_date": ["<=", today()], "end_date": [">=", today()]},
@@ -116,13 +120,11 @@ def set_employee_sales(date, employee, sales):
 	)
 	doc = frappe.new_doc("Store Sales By Employee")
 	doc.update({"date": date, "employee": employee, "sales": sales, "payroll_period": period})
-	doc.insert(ignore_permissions=True, ignore_mandatory=True)
+	doc.insert(ignore_permissions=True)
 
 
 def save_if_changed(doc, field, value):
 	if flt(doc.get(field), 2) == value:
 		return
 	doc.set(field, value)
-	# A day whose returns equal its sales is 0, which counts as empty for a required field.
-	doc.flags.ignore_mandatory = True
 	doc.save(ignore_permissions=True)

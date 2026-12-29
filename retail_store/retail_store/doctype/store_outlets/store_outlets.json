@@ -937,6 +937,14 @@
    "doctype": "DocField"
   },
   {
+   "doctype": "DocField",
+   "fieldname": "lights_on_goals",
+   "fieldtype": "Table",
+   "label": "Keeps the Lights On",
+   "options": "Store Outlet Lights On Goal",
+   "description": "The least this store must sell on each day of the week, month by month. A day's goal is this amount or the day's target, whichever is higher."
+  },
+  {
    "label": "Employee Duties",
    "fieldtype": "Tab Break",
    "fieldname": "employee_duties_tab",
@@ -1520,7 +1528,7 @@
  "actions": [],
  "links": [],
  "states": [],
- "modified": "2026-12-29 02:30:00.000000",
+ "modified": "2026-12-29 05:00:00.000000",
  "field_order": [
   "outlet_name",
   "color",
@@ -1536,6 +1544,7 @@
   "sales_target_increase",
   "store_hours_and_sales_goals_tab",
   "outlet_hours_and_target_sales",
+  "lights_on_goals",
   "employee_duties_tab",
   "duties_section",
   "outlet_duties",

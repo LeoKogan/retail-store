@@ -1,5 +1,6 @@
-"""Offline tests: store and employee sales are added up from till invoices."""
+"""Offline tests: sales are added up from till invoices, and goals per weekday and month."""
 
+import datetime
 import importlib
 import sys
 import types
@@ -11,13 +12,18 @@ class TillSalesTest(unittest.TestCase):
 	def setUp(self):
 		utils = types.ModuleType("frappe.utils")
 		utils.flt = lambda v, precision=None: round(float(v or 0), precision if precision is not None else 9)
-		utils.add_days = utils.getdate = utils.today = mock.Mock()
+		utils.add_days = utils.today = mock.Mock()
+		utils.getdate = datetime.date.fromisoformat
 		frappe = types.ModuleType("frappe")
+		frappe._ = lambda text: text
+		frappe.throw = mock.Mock(side_effect=ValueError)
 		patcher = mock.patch.dict(sys.modules, {"frappe": frappe, "frappe.utils": utils})
 		patcher.start()
 		self.addCleanup(patcher.stop)
-		sys.modules.pop("retail_store.sales", None)
-		self.addCleanup(sys.modules.pop, "retail_store.sales", None)
+		for module in ("retail_store.goals", "retail_store.sales"):
+			sys.modules.pop(module, None)
+			self.addCleanup(sys.modules.pop, module, None)
+		self.goals = importlib.import_module("retail_store.goals")
 		self.sales = importlib.import_module("retail_store.sales")
 
 	def add_up(self, *rows):
@@ -51,6 +57,34 @@ class TillSalesTest(unittest.TestCase):
 		)
 		self.assertEqual(outlets, {("D1", "South"): 10})
 		self.assertEqual(employees, {("D1", "EMP-A"): 10})
+
+	def outlet(self, *goals):
+		class Row(types.SimpleNamespace):
+			def get(self, key):
+				return getattr(self, key, None)
+
+		class Outlet(Row):
+			def append(self, field, values):
+				getattr(self, field).append(Row(**values))
+
+		hours = [
+			Row(dayoftheweek="Monday", open_or_close="Open", target_sales=900),
+			Row(dayoftheweek="Tuesday", open_or_close="Closed", target_sales=500),
+		]
+		return Outlet(lights_on_goals=[Row(**g) for g in goals], outlet_hours_and_target_sales=hours)
+
+	def test_goal_depends_on_weekday_and_month(self):
+		outlet = self.outlet(dict(month="July", monday=1500))
+		self.goals.prepare_lights_on_goals(outlet)
+		self.assertEqual([row.month for row in outlet.lights_on_goals], list(self.goals.MONTHS))
+		goal = lambda date: self.goals.get_lights_on_goal(outlet, date)
+		self.assertEqual(goal("2026-07-06"), 1500)  # Monday in July, typed in
+		self.assertEqual(goal("2026-12-28"), 900)  # Monday, from the older amount per weekday
+		self.assertEqual(goal("2026-12-29"), 0)  # closed on Tuesdays
+
+	def test_a_month_can_be_there_only_once(self):
+		with self.assertRaises(ValueError):
+			self.goals.prepare_lights_on_goals(self.outlet(dict(month="May"), dict(month="May")))
 
 
 if __name__ == "__main__":

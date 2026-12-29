@@ -10,3 +10,4 @@ retail_store.patches.v0_6.link_outlets_to_warehouses
 retail_store.patches.v0_6.grant_till_rights
 retail_store.patches.v0_6.tidy_till_rights
 retail_store.patches.v0_6.grant_store_associate_till_rights
+retail_store.patches.v0_6.fill_lights_on_goals

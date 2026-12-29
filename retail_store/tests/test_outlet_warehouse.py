@@ -36,6 +36,8 @@ class OutletWarehouseTest(unittest.TestCase):
 				"frappe.model": types.ModuleType("frappe.model"),
 				"frappe.model.document": document,
 				"frappe.utils": types.ModuleType("frappe.utils"),
+				# Sales goals have their own tests, in test_till_sales.py.
+				"retail_store.goals": mock.Mock(),
 				"frappe.utils.nestedset": nestedset,
 			},
 		)

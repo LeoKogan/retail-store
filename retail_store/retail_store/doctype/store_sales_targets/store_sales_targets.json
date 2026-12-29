@@ -201,6 +201,21 @@
    "doctype": "DocField"
   },
   {
+   "doctype": "DocField",
+   "fieldname": "base_target",
+   "fieldtype": "Currency",
+   "label": "Target for the Day",
+   "non_negative": 1
+  },
+  {
+   "doctype": "DocField",
+   "fieldname": "lights_on_target",
+   "fieldtype": "Currency",
+   "label": "Keeps the Lights On",
+   "read_only": 1,
+   "description": "From the outlet, for this weekday and month."
+  },
+  {
    "label": "Sales Target",
    "fieldtype": "Currency",
    "fieldname": "sales_target",
@@ -209,7 +224,7 @@
    "non_negative": 0,
    "hide_days": 0,
    "hide_seconds": 0,
-   "reqd": 1,
+   "reqd": 0,
    "is_virtual": 0,
    "search_index": 0,
    "not_nullable": 0,
@@ -240,7 +255,7 @@
    "sticky": 0,
    "in_filter": 0,
    "in_global_search": 0,
-   "read_only": 0,
+   "read_only": 1,
    "allow_on_submit": 0,
    "ignore_user_permissions": 0,
    "allow_bulk_edit": 0,
@@ -258,7 +273,7 @@
    "width": null,
    "max_height": null,
    "columns": 0,
-   "description": null,
+   "description": "The higher of the two amounts above.",
    "documentation_url": null,
    "placeholder": null,
    "oldfieldname": null,
@@ -570,10 +585,12 @@
  "actions": [],
  "links": [],
  "states": [],
- "modified": "2026-12-29 04:00:00.000000",
+ "modified": "2026-12-29 05:00:00.000000",
  "field_order": [
   "outlet_name",
   "sales_target_date",
+  "base_target",
+  "lights_on_target",
   "sales_target",
   "actual_sales",
   "commissionable_amount",

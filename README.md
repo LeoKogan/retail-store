@@ -130,10 +130,16 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
     - Every hour the app fills **Actual Sales** on Store Sales Targets, and
       Store Sales By Employee, from the till: before tax, after discounts and
       less returns, for the current payroll period. This replaces amounts
-      typed in for days that have till sales. A store needs a Store Sales
-      Targets record for each day, its warehouse on the Store Outlet, and a
-      register (POS Profile) that uses that warehouse. Sales count for the
+      typed in for days that have till sales. A store needs its
+      warehouse on the Store Outlet, and a register (POS Profile) that uses
+      that warehouse. Sales count for the
       employee whose own user is signed in at the till.
+    - On each **Store Outlet**, fill in **Keeps the Lights On** (tab Store Hours
+      and Sales Goals): the least the store must sell on each day of the week,
+      month by month. Store Managers can change it. The app adds today's Store
+      Sales Targets record for every open store. The day's goal is this amount
+      or the **Target for the Day**, whichever is higher. A change counts from
+      today on; days that are over keep their goal.
     - A manager who approves other people's timesheets in the Desk must have
       **Create User Permission** off on their own Employee record. With it on,
       ERPNext shows them only their own records.
