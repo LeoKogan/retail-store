@@ -231,6 +231,7 @@ doc_events = {
         "validate": [
             "retail_store.backfill.validate_invoice",  # past sales from another system
             "retail_store.store_credit.validate_invoice",
+            "retail_store.pos.discounts.validate_invoice",  # discount limit per role
         ],
         "on_submit": "retail_store.store_credit.on_submit_invoice",
         "on_cancel": "retail_store.store_credit.on_cancel_invoice",
