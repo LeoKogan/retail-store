@@ -40,7 +40,6 @@ fixtures = [
                 [
                     "Sort Hours by Employee",
                     "Sort Time In Timesheet Detail Table",
-                    "Retail Store Schedule-Form",
                 ],
             ]
         ],
@@ -52,8 +51,15 @@ fixtures = [
                 "name",
                 "in",
                 [
-                    "Employee Checkin-store_schedule",
+                    "Employee Checkin-store_shift",
                     "Employee-employee_category",
+                    "Employee-retail_commissions_tab",
+                    "Employee-preferred_name",
+                    "Employee-retail_commission_rate",
+                    "Employee-personal_commission_rate",
+                    "Employee-retail_commissions_column_break",
+                    "Employee-pay_type",
+                    "Employee-rate_per_hour",
                     "ToDo-custom_category",
                     "Sales Invoice-external_id",
                     "Sales Invoice-is_backfilled_sale",
@@ -126,13 +132,11 @@ fixtures = [
                     "Create Time Sheet for Employee",
                     "Employee Checkin Use Server Time",
                     "Employee Clock In-Out Notification",
-                    "New Employee Sync Creation",
-                    "Roll Store Schedule to Next Payroll Period",
+                    "Roll Store Shifts to Next Payroll Period",
                     "Retail Store Sales Commissions Hourly Calculation",
-                    "Store Schedule Lock Past Shifts (Delete)",
-                    "Store Schedule Lock Past Shifts (Save)",
+                    "Store Shift Lock Past Shifts (Delete)",
+                    "Store Shift Lock Past Shifts (Save)",
                     "Update Comissionable Amount",
-                    "Update Employee Status",
                     "Update Retail Store Sales Commissions on Timesheet Submit",
                     "Update Worked Hours",
                 ],
@@ -224,6 +228,9 @@ doc_events = {
         "on_update": "retail_store.staff.clear_web_form_leave_warnings",
         "validate": "retail_store.staff.validate_web_form_employee",
     },
+    "Employee": {
+        "validate": "retail_store.employee.set_preferred_name",
+    },
     "Employee Checkin": {
         "validate": "retail_store.staff.validate_checkin_employee",
         "on_trash": "retail_store.staff.validate_checkin_employee",
@@ -276,7 +283,7 @@ extend_doctype_class = {
 
 doctype_js = {
     "Customer": "public/js/customer_store_credit.js",
-    "Store Schedule": "public/js/store_schedule.js",
+    "Store Shift": "public/js/store_shift.js",
 }
 
 # Show the linked outlet on the ERPNext Warehouse form.
@@ -314,6 +321,7 @@ override_doctype_dashboards = {
 # text; the grid hides again when the box is cleared.
 # Asks for the stores while the site has none (server side: retail_store/store_setup.py).
 app_include_js = [
+    "/assets/retail_store/js/old_addresses.js",
     "/assets/retail_store/js/store_setup.js",
     "/assets/retail_store/js/employee_navigation.js",
     "/assets/retail_store/js/desk_web_switch.js",
@@ -360,7 +368,7 @@ standard_portal_menu_items = [
     {
         "title": "My Shifts",
         "route": "/manage-shifts",
-        "reference_doctype": "Store Schedule",
+        "reference_doctype": "Store Shift",
         "role": "Employee"
     },
     {

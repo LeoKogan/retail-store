@@ -22,8 +22,14 @@ MONTHS = (
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
+DEFAULT_GOAL = 100
+DEFAULT_HOURS = ("09:00:00", "17:00:00")
+
+
 def get_lights_on_goal(outlet, date):
 	date = getdate(date)
+	if is_closed(outlet, date):
+		return 0
 	for row in outlet.get("lights_on_goals") or []:
 		if row.month == MONTHS[date.month - 1]:
 			return flt(row.get(DAYS[date.weekday()].lower()))
@@ -66,21 +72,37 @@ def get_hours(outlet):
 	return {row.dayoftheweek: row for row in rows}
 
 
+def is_closed(outlet, date):
+	hours = get_hours(outlet).get(DAYS[date.weekday()])
+	return bool(hours and hours.open_or_close == "Closed")
+
+
+def add_default_hours(outlet):
+	"""A new store starts open every day. People change it on the outlet."""
+	if get_hours(outlet):
+		return
+	for day in DAYS:
+		outlet.append(
+			"outlet_hours_and_target_sales",
+			{
+				"dayoftheweek": day,
+				"open_or_close": "Open",
+				"open_time": DEFAULT_HOURS[0],
+				"close_time": DEFAULT_HOURS[1],
+			},
+		)
+
+
 def prepare_lights_on_goals(outlet):
-	"""Keep one row for each month. New rows start with the older amounts per weekday."""
+	"""Keep one row for each month. New rows start with the default amount."""
 	months = [row.month for row in outlet.lights_on_goals]
 	for month in months:
 		if months.count(month) > 1:
 			frappe.throw(_("Keeps the Lights On has {0} more than once.").format(_(month)))
 
-	hours = get_hours(outlet)
-	start = {
-		day.lower(): flt(hours[day].target_sales) if day in hours and hours[day].open_or_close == "Open" else 0
-		for day in DAYS
-	}
 	for month in MONTHS:
 		if month not in months:
-			outlet.append("lights_on_goals", {"month": month, **start})
+			outlet.append("lights_on_goals", {"month": month, **{day.lower(): DEFAULT_GOAL for day in DAYS}})
 	outlet.lights_on_goals.sort(key=lambda row: MONTHS.index(row.month))
 	for idx, row in enumerate(outlet.lights_on_goals, 1):
 		row.idx = idx
@@ -98,9 +120,7 @@ def add_todays_target(outlet):
 		return
 	lights_on = get_lights_on_goal(outlet, date)
 	base = get_last_years_target(outlet, date)
-	hours = get_hours(outlet).get(DAYS[date.weekday()])
-	closed = hours and hours.open_or_close == "Closed"
-	if closed or not (lights_on or base):
+	if is_closed(outlet, date) or not (lights_on or base):
 		return
 	doc = frappe.new_doc("Store Sales Targets")
 	doc.update(

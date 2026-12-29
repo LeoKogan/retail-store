@@ -1,4 +1,4 @@
-frappe.views.calendar["Store Schedule"] = {
+frappe.views.calendar["Store Shift"] = {
 	field_map: {
 		start: "time_in",
 		end: "time_out",

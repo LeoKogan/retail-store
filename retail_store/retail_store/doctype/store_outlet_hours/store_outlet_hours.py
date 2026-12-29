@@ -1,5 +1,5 @@
 from frappe.model.document import Document
 
 
-class StoreEmployeeInfo(Document):
+class StoreOutletHours(Document):
 	pass

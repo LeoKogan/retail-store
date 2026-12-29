@@ -32,14 +32,13 @@ Shift those dates if you import on a different week.
 
 ## Allow Import
 
-Data Import only lists DocTypes with **Allow Import** enabled. Retail Store enables it for `Store Outlets`, `Store Roles`, `Store Employee Info`, `Store Schedule`, `Store Timesheets`, `Store Sales Targets`, `Store Sales By Employee`, and `Store Sales Commissions`.
+Data Import only lists DocTypes with **Allow Import** enabled. Retail Store enables it for `Store Outlets`, `Store Roles`, `Store Shift`, `Store Timesheets`, `Store Sales Targets`, `Store Sales By Employee`, and `Store Sales Commissions`.
 
 If **ToDo** is missing from the Data Import DocType list, enable **Allow Import** on ToDo (Customize Form) before importing `16_todo.csv`.
 
 Import as **System Manager**. Use import type **Insert New Records**, except:
 
 - `08_store_roles.csv`: `Sales Associate` is installed with the app. Use **Update Existing Records** or skip that row.
-- `12_store_employee_info.csv`: creating the Employee may already insert a Store Employee Info row. Use **Update Existing Records**.
 
 After importing `09_user.csv`, set a password for `employee@example.com` (User → the sample user). The CSV does not contain a password.
 
@@ -55,13 +54,12 @@ Import in this order. Later files link to records created by earlier files.
 | `04_supplier.csv` | Supplier | Fictional wholesale supplier |
 | `05_address.csv` | Address | Store shop addresses and the supplier billing address |
 | `06_contact.csv` | Contact | Supplier contact with email, phone, and Supplier link |
-| `07_store_outlets.csv` | Store Outlets | One warehouse per outlet, with hours, hard targets, and duties as child rows |
+| `07_store_outlets.csv` | Store Outlets | One warehouse per outlet, with hours and duties as child rows. **Keeps the Lights On** starts at 100 for every day |
 | `08_store_roles.csv` | Store Roles | Shift roles used by schedules and timesheets |
 | `09_user.csv` | User | Staff login `employee@example.com` |
 | `10_payroll_period.csv` | Payroll Period | Needed by schedules, timesheets, targets, and commissions |
-| `11_employee.csv` | Employee | One Store employee linked to the sample User |
-| `12_store_employee_info.csv` | Store Employee Info | Pay type, hourly rate, and commission rates |
-| `13_store_schedule.csv` | Store Schedule | Past and upcoming published shifts |
+| `11_employee.csv` | Employee | One Store employee linked to the sample User, with pay type, hourly rate and commission rates |
+| `13_store_shift.csv` | Store Shift | Past and upcoming published shifts |
 | `14_employee_checkin.csv` | Employee Checkin | Clock-in / clock-out punches for two past shifts |
 | `15_store_timesheets.csv` | Store Timesheets | Previous-period timesheet with two time-log rows |
 | `16_todo.csv` | ToDo | Staff tasks with Opening / Mid-shift / Closing / Extra |

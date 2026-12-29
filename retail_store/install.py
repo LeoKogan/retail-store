@@ -5,6 +5,7 @@ import os
 
 import frappe
 
+from retail_store.employee import grant_pay_rights
 from retail_store.pos.permissions import grant_till_rights
 
 RETAIL_WAREHOUSE_GROUP = "Retail"
@@ -37,6 +38,7 @@ def before_install():
 
 def after_install():
     grant_till_rights()
+    grant_pay_rights()
     ensure_till_cash_reasons()
     # Patches don't run on a fresh install, so do the same setup here.
     from retail_store.patches.v0_6.allow_till_discounts_by_role import execute as allow_till_discounts

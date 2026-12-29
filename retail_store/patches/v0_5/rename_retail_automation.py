@@ -36,7 +36,7 @@ def execute():
 				else:
 					frappe.db.set_value(doctype, old, "enabled", 0)
 			else:
-				frappe.rename_doc(doctype, old, new, force=True, ignore_permissions=True, show_alert=False)
+				frappe.rename_doc(doctype, old, new, force=True, show_alert=False)
 
 	if frappe.db.table_exists("Portal Menu Item"):
 		legacy_routes = {

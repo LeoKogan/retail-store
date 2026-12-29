@@ -3,12 +3,14 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils.nestedset import get_ancestors_of
 
-from retail_store.goals import prepare_lights_on_goals, update_goals
+from retail_store.goals import add_default_hours, prepare_lights_on_goals, update_goals
 
 
 class StoreOutlets(Document):
 	def validate(self):
 		self.validate_warehouse()
+		if self.is_new():
+			add_default_hours(self)
 		prepare_lights_on_goals(self)
 
 	def on_update(self):
