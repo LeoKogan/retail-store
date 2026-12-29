@@ -226,11 +226,15 @@ doc_events = {
     "Loyalty Point Entry": {
         "before_insert": "retail_store.loyalty.earn_on_pre_tax_amount",
     },
+    "POS Profile": {
+        "before_validate": "retail_store.pos.walk_in.set_default_customer",
+    },
     # Store credit spent and refunded on till invoices. See retail_store/store_credit.py.
     ("POS Invoice", "Sales Invoice"): {
         "validate": [
             "retail_store.backfill.validate_invoice",  # past sales from another system
             "retail_store.store_credit.validate_invoice",
+            "retail_store.pos.walk_in.skip_loyalty_points",
         ],
         "on_submit": "retail_store.store_credit.on_submit_invoice",
         "on_cancel": "retail_store.store_credit.on_cancel_invoice",
@@ -246,6 +250,14 @@ auto_cancel_exempted_doctypes = ["Store Credit Entry"]
 # The POS sets a customer's loyalty program twice at once. See retail_store/loyalty.py.
 override_whitelisted_methods = {
     "erpnext.accounts.doctype.sales_invoice.sales_invoice.set_loyalty_program": "retail_store.loyalty.set_loyalty_program",
+    # Till staff can't read Address, and don't need to. See retail_store/pos/address.py.
+    "frappe.contacts.doctype.address.address.get_address_display": "retail_store.pos.address.get_address_display",
+    "erpnext.accounts.party.get_party_details": "retail_store.pos.address.get_party_details",
+}
+
+extend_doctype_class = {
+    "POS Invoice": ["retail_store.pos.address.TillAddressMixin"],
+    "Sales Invoice": ["retail_store.pos.address.TillAddressMixin"],
 }
 
 doctype_js = {
