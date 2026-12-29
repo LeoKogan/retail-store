@@ -14,5 +14,6 @@ retail_store.patches.v0_6.grant_store_associate_till_rights
 retail_store.patches.v0_6.set_walk_in_customer
 retail_store.patches.v0_6.make_cash_default
 retail_store.patches.v0_6.allow_till_discounts_by_role
+retail_store.patches.v0_6.fill_in_discount_limits
 retail_store.patches.v0_7.move_employee_settings
 retail_store.patches.v0_7.set_default_goals_and_hours

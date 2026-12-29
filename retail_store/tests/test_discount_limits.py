@@ -44,7 +44,13 @@ class DiscountLimitTest(unittest.TestCase):
 		frappe.get_meta = mock.Mock(return_value=types.SimpleNamespace(has_field=lambda f: True))
 		self.settings = {"max_discount_employee": 25, "max_discount_manager": 50}
 		frappe.db = mock.Mock()
-		frappe.db.get_single_value = lambda dt, f: self.settings.get(f)
+		# As in Frappe: a Percent field that was never saved reads as 0.0 here ...
+		frappe.db.get_single_value = lambda dt, f: float(self.settings.get(f) or 0)
+		# ... and only the stored row shows that it is missing.
+		frappe.db.get_values = lambda dt, filters, *a, **k: (
+			((self.settings[filters["field"]],),) if filters["field"] in self.settings else ()
+		)
+		frappe.db.set_single_value = lambda dt, f, value: self.settings.update({f: value})
 		utils = types.ModuleType("frappe.utils")
 		utils.flt = lambda v, precision=None: round(float(v or 0), precision if precision is not None else 9)
 		utils.cint = lambda v: int(float(v or 0))
@@ -159,11 +165,38 @@ class DiscountLimitTest(unittest.TestCase):
 		self.settings["max_discount_employee"] = 10
 		self.assertBlocked(self.invoice(line(rate=85)), "Max discount for your role is 10%")
 
-	def test_empty_setting_uses_default_but_zero_is_kept(self):
-		self.settings["max_discount_employee"] = None
+	def test_limit_never_saved_uses_default(self):
+		self.settings.clear()
 		self.check(self.invoice(line(rate=75)))
-		self.settings["max_discount_employee"] = 0
-		self.assertBlocked(self.invoice(line(rate=99)), "Max discount for your role is 0%")
+		self.assertBlocked(self.invoice(line(rate=74)), "Max discount for your role is 25%")
+		self.as_user("manager@example.com", "Store Manager")
+		self.check(self.invoice(line(rate=50)))
+		self.assertBlocked(self.invoice(line(rate=49)), "Max discount for your role is 50%")
+
+	def test_empty_setting_uses_default_but_zero_is_kept(self):
+		for empty in (None, ""):
+			self.settings["max_discount_employee"] = empty
+			self.check(self.invoice(line(rate=75)))
+		for zero in (0, "0", "0.0"):
+			self.settings["max_discount_employee"] = zero
+			self.assertBlocked(self.invoice(line(rate=99)), "Max discount for your role is 0%")
+
+	def run_patch(self):
+		names = ("allow_till_discounts_by_role", "fill_in_discount_limits")
+		for name in names:
+			sys.modules.pop(f"retail_store.patches.v0_6.{name}", None)
+			self.addCleanup(sys.modules.pop, f"retail_store.patches.v0_6.{name}", None)
+		importlib.import_module("retail_store.patches.v0_6.fill_in_discount_limits").execute()
+
+	def test_patch_fills_in_limits_never_saved(self):
+		self.settings.clear()
+		self.run_patch()
+		self.assertEqual(self.settings, {"max_discount_employee": 25, "max_discount_manager": 50})
+
+	def test_patch_keeps_saved_limits_and_zero(self):
+		self.settings.update({"max_discount_employee": "0", "max_discount_manager": "40"})
+		self.run_patch()
+		self.assertEqual(self.settings, {"max_discount_employee": "0", "max_discount_manager": "40"})
 
 
 if __name__ == "__main__":
