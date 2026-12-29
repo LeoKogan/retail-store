@@ -192,6 +192,10 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
       from a store's warehouse count for that store, in its sales today and
       in its goal the next year, so give other sales their own warehouse. The
       company goal doesn't change commissions.
+    - An approved (submitted) timesheet keeps its hours. If the person works more
+      in the same payroll period, that time goes on a second timesheet (its name
+      ends in `_2`), which a manager checks and approves too. Both count for
+      commissions.
     - A manager who approves other people's timesheets in the Desk must have
       **Create User Permission** off on their own Employee record. With it on,
       ERPNext shows them only their own records.
