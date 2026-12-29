@@ -205,7 +205,8 @@
    "fieldname": "base_target",
    "fieldtype": "Currency",
    "label": "Target for the Day",
-   "non_negative": 1
+   "non_negative": 1,
+   "description": "Last year's sales on this weekday plus the outlet's Sales Target Increase. You can type another amount."
   },
   {
    "doctype": "DocField",
@@ -585,7 +586,7 @@
  "actions": [],
  "links": [],
  "states": [],
- "modified": "2026-12-29 05:00:00.000000",
+ "modified": "2026-12-29 06:00:00.000000",
  "field_order": [
   "outlet_name",
   "sales_target_date",

@@ -796,7 +796,7 @@
    "width": null,
    "max_height": null,
    "columns": 0,
-   "description": null,
+   "description": "Added to last year's sales to get the target for the day.",
    "documentation_url": null,
    "placeholder": null,
    "oldfieldname": null,
@@ -1528,7 +1528,7 @@
  "actions": [],
  "links": [],
  "states": [],
- "modified": "2026-12-29 05:00:00.000000",
+ "modified": "2026-12-29 06:00:00.000000",
  "field_order": [
   "outlet_name",
   "color",

@@ -2,12 +2,13 @@
 
 Each outlet has a table with the least it must sell on each day of the week, month by
 month. The goal of a day (Store Sales Targets.sales_target) is that amount or the
-target for the day, whichever is higher.
+target for the day, whichever is higher. The target for the day is last year's sales
+plus the outlet's Sales Target Increase; people can type another one over it.
 """
 
 import frappe
 from frappe import _
-from frappe.utils import flt, getdate, today
+from frappe.utils import add_days, flt, getdate, today
 
 MONTHS = (
 	"January", "February", "March", "April", "May", "June",
@@ -22,6 +23,35 @@ def get_lights_on_goal(outlet, date):
 		if row.month == MONTHS[date.month - 1]:
 			return flt(row.get(DAYS[date.weekday()].lower()))
 	return 0
+
+
+def get_last_years_target(outlet, date):
+	"""Sales on the same weekday last year (52 weeks ago), plus the outlet's increase."""
+	sales = get_store_sales(outlet, add_days(getdate(date), -364))
+	return max(flt(sales * (1 + flt(outlet.sales_target_increase) / 100), 2), 0)
+
+
+def get_store_sales(outlet, date):
+	"""Sales before tax, less returns: as recorded for the day, or else from the invoices."""
+	recorded = frappe.db.get_value(
+		"Store Sales Targets", {"outlet_name": outlet.name, "sales_target_date": date}, "actual_sales"
+	)
+	if flt(recorded) or not outlet.warehouse:
+		return flt(recorded)
+
+	# By warehouse, because sales from before the till was used have no register.
+	invoice = frappe.qb.DocType("Sales Invoice")
+	item = frappe.qb.DocType("Sales Invoice Item")
+	amounts = (
+		frappe.qb.from_(item)
+		.join(invoice)
+		.on(invoice.name == item.parent)
+		.select(item.base_net_amount)
+		.where(invoice.docstatus == 1)
+		.where(invoice.posting_date == date)
+		.where(item.warehouse == outlet.warehouse)
+	).run(pluck=True)
+	return flt(sum(flt(amount) for amount in amounts), 2)
 
 
 def get_hours(outlet):
@@ -61,12 +91,21 @@ def add_todays_target(outlet):
 	if frappe.db.exists("Store Sales Targets", {"outlet_name": outlet.name, "sales_target_date": date}):
 		return
 	lights_on = get_lights_on_goal(outlet, date)
+	base = get_last_years_target(outlet, date)
 	hours = get_hours(outlet).get(DAYS[date.weekday()])
 	closed = hours and hours.open_or_close == "Closed"
-	if not lights_on or closed:
+	if closed or not (lights_on or base):
 		return
 	doc = frappe.new_doc("Store Sales Targets")
-	doc.update({"outlet_name": outlet.name, "sales_target_date": date, "lights_on_target": lights_on, "actual_sales": 0})
+	doc.update(
+		{
+			"outlet_name": outlet.name,
+			"sales_target_date": date,
+			"base_target": base,
+			"lights_on_target": lights_on,
+			"actual_sales": 0,
+		}
+	)
 	doc.insert(ignore_permissions=True, set_name=f"{outlet.name}-{date}")
 
 
@@ -74,15 +113,21 @@ def update_goals(outlet):
 	"""The outlet changed: bring today's and later goals in line."""
 	if outlet.status != "Closed":
 		add_todays_target(outlet)
+	before = outlet.get_doc_before_save()
 	for name in frappe.get_all(
 		"Store Sales Targets",
 		filters={"outlet_name": outlet.name, "sales_target_date": [">=", today()]},
 		pluck="name",
 	):
 		doc = frappe.get_doc("Store Sales Targets", name)
-		if flt(doc.lights_on_target) == get_lights_on_goal(outlet, doc.sales_target_date):
+		old_base, old_lights_on = flt(doc.base_target), flt(doc.lights_on_target)
+		lights_on = get_lights_on_goal(outlet, doc.sales_target_date)
+		# A target that someone typed in stays.
+		if before and old_base == get_last_years_target(before, doc.sales_target_date):
+			doc.base_target = get_last_years_target(outlet, doc.sales_target_date)
+		if flt(doc.base_target) == old_base and lights_on == old_lights_on:
 			continue
-		if not flt(doc.base_target) and not get_lights_on_goal(outlet, doc.sales_target_date) and flt(doc.lights_on_target):
+		if not lights_on and not flt(doc.base_target) and old_lights_on:
 			# The only amount was taken away, so there is no goal for this day any more.
 			if not flt(doc.actual_sales):
 				doc.delete(ignore_permissions=True)

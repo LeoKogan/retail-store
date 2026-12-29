@@ -138,7 +138,9 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
       and Sales Goals): the least the store must sell on each day of the week,
       month by month. Store Managers can change it. The app adds today's Store
       Sales Targets record for every open store. The day's goal is this amount
-      or the **Target for the Day**, whichever is higher. A change counts from
+      or the **Target for the Day**, whichever is higher. The target is the
+      store's sales on the same weekday last year (52 weeks earlier) plus the
+      outlet's **Sales Target Increase**, and can be typed over. A change counts from
       today on; days that are over keep their goal.
     - A manager who approves other people's timesheets in the Desk must have
       **Create User Permission** off on their own Employee record. With it on,
