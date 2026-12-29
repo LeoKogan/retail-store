@@ -350,7 +350,7 @@
    "sort_options": 0,
    "show_dashboard": 0,
    "link_filters": null,
-   "default": "800",
+   "default": null,
    "fetch_from": null,
    "fetch_if_empty": 0,
    "button_color": "",
@@ -469,7 +469,7 @@
  "actions": [],
  "links": [],
  "states": [],
- "modified": "2026-12-29 05:00:00.000000",
+ "modified": "2026-12-29 07:00:00.000000",
  "field_order": [
   "dayoftheweek",
   "open_or_close",
