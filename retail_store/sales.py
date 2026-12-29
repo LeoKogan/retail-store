@@ -112,7 +112,7 @@ def add_up_sales(invoices, outlet_by_warehouse, employee_by_user):
 
 
 def get_invoiced_rows(from_date):
-	"""Rows of invoices made without a till, such as wholesale. Cancelled ones too, as above."""
+	"""Rows of invoices made without a till, such as online orders. Cancelled ones too, as above."""
 	invoice = frappe.qb.DocType("Sales Invoice")
 	item = frappe.qb.DocType("Sales Invoice Item")
 	return (
