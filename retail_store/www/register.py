@@ -17,7 +17,10 @@ def get_context(context):
 	context.full_width = 0
 	context.title = "Register"
 	context.csrf_token = frappe.sessions.get_csrf_token()
+	from frappe.utils import get_assets_json
+
 	context.boot = {
 		"csrf_token": context.csrf_token,
 		"user": frappe.session.user,
+		"assets_json": get_assets_json(),
 	}

@@ -61,9 +61,8 @@
     const b = state.boot;
     const addDisabled = !data.allow_add_product;
     return `
-      <h1>Products</h1>
-      <div class="banner">
-        <div>Add, view and edit your products in one place.</div>
+      <div class="banner rs-page-head">
+        <div><h1>Products</h1><p class="rs-page-desc">Add, view and edit your products in one place.</p></div>
         <div>
           <button class="btn" id="import-btn">Import</button>
           <button class="btn primary" id="add-btn" ${addDisabled ? "disabled title='Add product is off until the Feb 1, 2027 cutover'" : ""}>Add product</button>
@@ -101,8 +100,7 @@
 
   async function promotionsPage() {
     const data = await call("retail_store.pos.catalog.list_promotions");
-    return `<h1>Promotions</h1>
-      <p>Pricing Rules, Promotional Schemes and Coupon Codes.</p>
+    return `<div class="rs-page-head"><div><h1>Promotions</h1><p class="rs-page-desc">Pricing Rules, Promotional Schemes and Coupon Codes.</p></div></div>
       <div class="filters">
         <div><label>Name</label><input id="p-title"></div>
         <div><label>Discount %</label><input id="p-pct" type="number"></div>
@@ -119,7 +117,7 @@
 
   async function priceBooksPage() {
     const rows = await call("retail_store.pos.catalog.list_price_books");
-    return `<h1>Price books</h1>
+    return `<div class="rs-page-head"><div><h1>Price books</h1></div></div>
       <div class="filters"><div><label>Name</label><input id="pb-name"></div></div>
       <button class="btn primary" id="save-pb">Add price book</button>
       <table><thead><tr><th>Name</th><th>Currency</th><th>Selling</th><th>Enabled</th></tr></thead>
@@ -129,8 +127,7 @@
   async function simpleList(title, listMethod, field, saveMethod) {
     const rows = await call(listMethod);
     const addLabel = title === "Brands" ? "Add brand" : title === "Suppliers" ? "Add supplier" : "Add category";
-    return `<h1>${title}</h1>
-      <div class="banner"><div>${title === "Brands" ? "A list of all of your brands." : title === "Suppliers" ? "View and manage your suppliers." : "A list of your product categories."}</div>
+    return `<div class="banner rs-page-head"><div><h1>${title}</h1><p class="rs-page-desc">${title === "Brands" ? "A list of all of your brands." : title === "Suppliers" ? "View and manage your suppliers." : "A list of your product categories."}</p></div>
         <button class="btn primary" id="open-simple" data-method="${saveMethod}" data-field="${field}">${addLabel}</button></div>
       <table><thead><tr><th>Name</th><th>Description</th><th>Number of products</th></tr></thead>
       <tbody>${rows.map((r) => `<tr><td>${esc(r[field] || r.name)}</td><td>${esc(r.description || "")}</td><td>${r.product_count || 0}</td></tr>`).join("")}</tbody></table>`;
@@ -138,15 +135,14 @@
 
   async function tagsPage() {
     const rows = await call("retail_store.pos.catalog.list_tags");
-    return `<h1>Product tags</h1>
-      <div class="banner"><div>A list of all of your product tags.</div><button class="btn primary" id="open-tag">Add tag</button></div>
+    return `<div class="rs-page-head"><div><h1>Product tags</h1><p class="rs-page-desc">A list of all of your product tags.</p></div><button class="btn primary" id="open-tag">Add tag</button></div>
       <table><thead><tr><th>Name</th><th>Number of products</th></tr></thead>
       <tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.item_count}</td></tr>`).join("")}</tbody></table>`;
   }
 
   async function giftCardsPage() {
     const rows = await call("retail_store.pos.gift_cards.list_gift_cards");
-    return `<h1>Gift cards</h1>
+    return `<div class="rs-page-head"><div><h1>Gift cards</h1></div></div>
       <div class="filters">
         <div><label>Card number</label><input id="gc-code"></div>
         <div><label>Amount</label><input id="gc-amt" type="number" step="0.01"></div>

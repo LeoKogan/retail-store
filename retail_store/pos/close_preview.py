@@ -61,6 +61,7 @@ def get_open_close_context(pos_profile: str | None = None) -> dict:
 		"modes": preview,
 		"expected_help": "Expected is the amount the system processed this session for each payment method: submitted POS Invoice payments, minus refunds. Cash also includes the opening float and cash in/out. Compare it with the till and the terminal totals.",
 		"parked_count": count_parked_for_shift(opening.name)["count"],
+		**shift_return_totals(opening),
 		"cash_movements": get_submitted_movements(opening.name),
 	}
 
@@ -183,3 +184,52 @@ def _system_tracked(mode_of_payment: str, mode_type: str | None) -> bool:
 
 def _next_closure_number(company: str) -> int:
 	return frappe.db.count("POS Closing Entry", {"company": company, "docstatus": 1}) + 1
+
+
+
+def shift_return_totals(opening) -> dict:
+	"""Returns and exchanges posted during this opening, as separate lines.
+
+	A return that is linked to a new sale is an exchange. Drawer cash only
+	moves by the net cash on those documents, which is already in expected cash.
+	"""
+	rows = frappe.db.sql(
+		"""
+		select name, grand_total, is_return, retail_exchange_ref
+		from `tabSales Invoice`
+		where docstatus = 1 and is_pos = 1 and pos_profile = %s
+		  and timestamp(posting_date, posting_time) >= %s
+		""",
+		(opening.pos_profile, opening.period_start_date),
+		as_dict=True,
+	) if frappe.db.has_column('Sales Invoice', 'retail_exchange_ref') else frappe.db.sql(
+		"""
+		select name, grand_total, is_return, null as retail_exchange_ref
+		from `tabSales Invoice`
+		where docstatus = 1 and is_pos = 1 and pos_profile = %s
+		  and timestamp(posting_date, posting_time) >= %s
+		""",
+		(opening.pos_profile, opening.period_start_date),
+		as_dict=True,
+	)
+	returns = 0.0
+	exchanges = 0.0
+	return_count = 0
+	exchange_count = 0
+	for row in rows:
+		if not row.is_return:
+			continue
+		ref = row.retail_exchange_ref
+		paired = bool(ref) and ref != row.name and frappe.db.get_value('Sales Invoice', ref, 'is_return') == 0
+		if paired:
+			exchanges += abs(flt(row.grand_total))
+			exchange_count += 1
+		else:
+			returns += abs(flt(row.grand_total))
+			return_count += 1
+	return {
+		'returns_total': round(returns, 2),
+		'returns_count': return_count,
+		'exchanges_total': round(exchanges, 2),
+		'exchanges_count': exchange_count,
+	}

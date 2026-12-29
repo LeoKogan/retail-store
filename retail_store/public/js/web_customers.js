@@ -16,7 +16,7 @@
   }
 
   function paint(rows, query) {
-    root.innerHTML = '<section class="rs-page"><h1>Customers</h1>' +
+    root.innerHTML = '<section class="rs-page"><div class="rs-page-head"><div><h1>Customers</h1><p class="rs-page-desc">Search and view your customers.</p></div></div>' +
       '<div class="rs-search"><input id="cust-q" placeholder="Search customers" value="' + esc(query || "") + '"></div>' +
       '<table class="rs-table"><thead><tr><th>Customer</th><th>Group</th><th>Email</th><th>Phone</th></tr></thead><tbody>' +
       rows.map((r) => "<tr><td>" + esc(r.customer_name || r.name) + "</td><td>" + esc(r.customer_group || "") + "</td><td>" + esc(r.email_id || "") + "</td><td>" + esc(r.mobile_no || "") + "</td></tr>").join("") +

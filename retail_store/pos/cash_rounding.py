@@ -116,3 +116,35 @@ def _settled_in_cash(doc) -> bool:
 		if mode_type != "Cash" or "rounding" in name:
 			return False
 	return True
+
+
+def _patch_set_rounded_total():
+	"""Keep nickel rounding while ERPNext recalculates totals.
+
+	Global Defaults disables rounded totals, which otherwise clears the cash
+	nickel adjustment before POS full-payment validation.
+	"""
+	from erpnext.controllers.taxes_and_totals import calculate_taxes_and_totals
+
+	if getattr(calculate_taxes_and_totals.set_rounded_total, "_retail_cash_rounding", False):
+		return
+	original = calculate_taxes_and_totals.set_rounded_total
+
+	def set_rounded_total(self):
+		doc = self.doc
+		if doc.doctype in ("Sales Invoice", "POS Invoice") and (doc.get("is_pos") or doc.doctype == "POS Invoice"):
+			if _settled_in_cash(doc):
+				preview = rounding_preview(doc.grand_total, doc.currency)
+				if preview["rounding_adjustment"]:
+					doc.rounded_total = preview["cash_due"]
+					doc.base_rounded_total = preview["cash_due"]
+					doc.rounding_adjustment = preview["rounding_adjustment"]
+					doc.base_rounding_adjustment = preview["rounding_adjustment"]
+					return
+		return original(self)
+
+	set_rounded_total._retail_cash_rounding = True
+	calculate_taxes_and_totals.set_rounded_total = set_rounded_total
+
+
+_patch_set_rounded_total()

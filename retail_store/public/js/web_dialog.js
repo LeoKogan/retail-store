@@ -20,9 +20,13 @@
       var msg = document.createElement("p");
       msg.textContent = opts.message || "";
       box.appendChild(title);
-      box.appendChild(msg);
+      if (!opts.prompt) box.appendChild(msg);
       var input = null;
       if (opts.prompt) {
+        var label = document.createElement("label");
+        label.className = "rs-dialog-label";
+        label.textContent = opts.message || "Value";
+        box.appendChild(label);
         input = document.createElement(opts.multiline ? "textarea" : "input");
         input.className = "form-control";
         input.value = opts.value || "";
@@ -30,7 +34,7 @@
         box.appendChild(input);
       }
       var row = document.createElement("div");
-      row.className = "row";
+      row.className = "rs-dialog-actions";
       function done(value) {
         host.innerHTML = "";
         resolve(value);
@@ -63,7 +67,8 @@
     var toast = document.createElement("div");
     toast.className = "rs-toast";
     toast.textContent = message;
-    document.body.appendChild(toast);
+    var host = document.querySelector(".rs-pay-right") || document.body;
+    host.appendChild(toast);
     setTimeout(function () { toast.remove(); }, 4000);
     return Promise.resolve(true);
   };

@@ -32,7 +32,8 @@ def get_context(context):
 		raise frappe.PermissionError(frappe._("The staff portal is only available to staff."))
 
 	context.no_cache = 1
-	context.show_sidebar = False
+	context.show_sidebar = True
+	context.website_sidebar = "Employee Side Bar"
 
 	cards = list(STAFF_CARDS)
 	if has_any_role(SCHEDULE_MANAGER_ROLES, user):
@@ -52,7 +53,7 @@ def get_context(context):
 
 	context.title = "Staff portal"
 	company = frappe.db.get_default("company")
-	context.brand_html = escape(company) if company else "Retail"
+	context.brand_html = "<span>Home</span>"
 	context.first_name = frappe.db.get_value("User", user, "first_name") or frappe.utils.get_fullname(user) or user
 	context.show_desk = frappe.db.get_value("User", user, "user_type") == "System User"
 	context.staff_cards = [{"title": t, "route": r, "hint": h} for (t, r, h) in cards]
@@ -68,3 +69,15 @@ def get_context(context):
 		context.portal_role = "Associate"
 	else:
 		context.portal_role = "Staff"
+
+
+def update_website_context(context):
+	"""Give staff the same top bar and sidebar on My Account."""
+	request = getattr(frappe.local, "request", None)
+	path = request.path if request else ""
+	if path.rstrip("/") == "/me" and frappe.session.user != "Guest":
+		if is_staff(frappe.session.user) or "System Manager" in frappe.get_roles():
+			context.show_sidebar = True
+			context.website_sidebar = "Employee Side Bar"
+			context.brand_html = "<span>Home</span>"
+			context.template = "retail_store/templates/staff_account.html"

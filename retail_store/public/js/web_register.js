@@ -79,21 +79,70 @@
     };
   }
 
+  
+  async function applyCustomer(customer, customerName) {
+    state.cart.customer = customer;
+    state.cart.customer_name = customerName;
+    if (state.cart.coupon_code || state.cart.pricing_rule) {
+      try {
+        const rules = await call("retail_store.pos.register_discounts.list_selectable_discounts", { pos_profile: state.boot.pos_profile, customer: customer || state.boot.customer });
+        const code = (state.cart.coupon_code || "").toUpperCase();
+        const rule = state.cart.pricing_rule;
+        const ok = (rules || []).some((r) => (rule && r.name === rule) || (code && String(r.coupon_code || "").toUpperCase() === code));
+        if (!ok) {
+          state.cart.coupon_code = "";
+          state.cart.pricing_rule = null;
+          state.cart.pricing_rule_title = null;
+          state.cart.additional_discount_percentage = 0;
+          state.cart.discount_amount = 0;
+          rsAlert("The discount was removed because it is not available for this customer.");
+        }
+      } catch (e) { rsAlert(e.message); }
+    }
+    await price();
+    render();
+  }
+
   async function price() {
     if (cartEmpty()) { state.priced = { items: [], grand_total: 0, net_total: 0, taxes: [], item_count: 0 }; render(); return; }
     state.priced = await call("retail_store.pos.register.price_cart", { cart: cartPayload() });
     render();
   }
 
+  function parkedKey() {
+    return "rs-parked:" + ((state.boot && state.boot.pos_profile) || "register") + ":" + deviceId();
+  }
+  function readParked() {
+    try { return JSON.parse(localStorage.getItem(parkedKey()) || "[]") || []; }
+    catch (e) { return []; }
+  }
+  function writeParked(rows) {
+    localStorage.setItem(parkedKey(), JSON.stringify(rows || []));
+    state.parked = rows || [];
+  }
   async function refreshParked() {
-    if (!state.boot.pos_profile) { state.parked = []; return; }
-    state.parked = await call("retail_store.pos.register.list_parked", { pos_profile: state.boot.pos_profile, device_id: deviceId() });
+    state.parked = readParked();
+  }
+
+
+  async function loadReturnSource() {
+    const raw = new URLSearchParams(location.search).get("return_against");
+    if (!raw) return;
+    const [doctype, name] = raw.split(":");
+    try {
+      const src = await call("retail_store.pos.exchange.get_return_source", { doctype, name });
+      state.returnSource = src;
+      state.cart.customer = src.customer;
+      state.cart.customer_name = src.customer_name;
+      state.page = "sell";
+    } catch (e) { rsAlert(e.message); }
   }
 
   async function boot() {
     state.boot = await call("retail_store.pos.register.get_boot");
     if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
     await refreshParked();
+    await loadReturnSource();
     const view = new URLSearchParams(location.search).get("view");
     if (view && ["sell", "open", "history", "cash"].includes(view)) state.page = view;
     else if (!state.boot.shift) state.page = "open";
@@ -103,20 +152,168 @@
     if (state.page === "cash") loadCash();
   }
 
+
+  let completeTimer = null;
+  let completeLeft = 30;
+  let completePaused = false;
+  let printWatch = null;
+  function stopCompleteCountdown() {
+    if (completeTimer) { clearInterval(completeTimer); completeTimer = null; }
+    if (printWatch) { clearInterval(printWatch); printWatch = null; }
+  }
+  function paintCompleteButton() {
+    const btn = root.querySelector("#complete-sale");
+    if (btn) btn.textContent = "Complete sale (" + completeLeft + ")";
+  }
+  function startCompleteCountdown() {
+    stopCompleteCountdown();
+    completeLeft = 30;
+    completePaused = false;
+    completeTimer = setInterval(() => {
+      if (state.page !== "done") { stopCompleteCountdown(); return; }
+      const email = root.querySelector("#receipt-email");
+      if (completePaused || (email && document.activeElement === email)) { paintCompleteButton(); return; }
+      completeLeft -= 1;
+      paintCompleteButton();
+      if (completeLeft <= 0) finishCompletedSale();
+    }, 1000);
+  }
+  function finishCompletedSale() {
+    stopCompleteCountdown();
+    state.completed = null;
+    state.cart = emptyCart();
+    if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
+    state.page = "sell";
+    state.priced = null;
+    state.payAmount = "";
+    refreshParked().then(render);
+  }
+  function openReceipt(doctype, name, gift) {
+    const fmt = doctype === "POS Invoice" ? "Retail POS Receipt" : "Retail POS Receipt Sales Invoice";
+    const url = "/printview?doctype=" + encodeURIComponent(doctype) + "&name=" + encodeURIComponent(name) + "&format=" + encodeURIComponent(fmt) + "&no_letterhead=1" + (gift ? "&gift=1" : "");
+    completePaused = true;
+    const win = window.open(url, "_blank");
+    if (printWatch) clearInterval(printWatch);
+    printWatch = setInterval(() => {
+      if (!win || win.closed) {
+        completePaused = false;
+        clearInterval(printWatch);
+        printWatch = null;
+      }
+    }, 500);
+  }
+  function completionScreen() {
+    const c = state.completed || {};
+    const inv = c.invoice || {};
+    const p = c.priced || inv;
+    const items = p.items || inv.items || [];
+    const payments = c.payments || inv.payments || [];
+    const discount = Number(p.discount_amount || inv.discount_amount || 0);
+    const subtotal = items.length ? items.reduce((n, i) => n + Number(i.amount || 0), 0) : Number(p.net_total || 0) + discount;
+    const rounding = Number(inv.rounding_adjustment || p.rounding_adjustment || 0);
+    const total = rounding ? Number(inv.rounded_total || p.rounded_total || p.grand_total || 0) : Number(inv.grand_total || p.grand_total || 0);
+    const when = "";
+    return '<div class="rs-pay-screen rs-done-screen">' +
+      '<section class="rs-pay-left">' +
+        items.map((i) => '<div class="rs-total-row"><span>' + esc(i.qty) + ' &nbsp; ' + esc(i.item_name) + '</span><span>' + money(i.amount) + '</span></div>').join("") +
+        (discount ? '<div class="rs-total-row"><span>' + esc(c.title || "Discount") + '</span><span>−' + money(discount) + '</span></div>' : '') +
+        '<div class="rs-total-row"><span>Subtotal</span><span>' + money(subtotal) + '</span></div>' +
+        ((p.taxes || inv.taxes || []).map((t) => '<div class="rs-total-row"><span>Tax ' + esc(t.description || "") + '</span><span>' + money(t.tax_amount) + '</span></div>').join("")) +
+        '<div class="rs-total-row"><strong>SALE TOTAL</strong><strong>' + money(inv.grand_total || p.grand_total) + '</strong></div>' +
+        payments.map((pay) => '<div class="rs-total-row"><span>' + esc(pay.mode_of_payment) + '</span><span>' + money(pay.amount) + '</span></div>').join("") +
+        (rounding ? '<div class="rs-total-row"><span>Cash rounding</span><span>' + (rounding > 0 ? "+" : "−") + money(Math.abs(rounding)) + '</span></div>' : '') +
+        '<div class="rs-total-row"><span>TO PAY</span><span>' + money(0) + '</span></div>' +
+        (Number(c.change || inv.change || 0) ? '<div class="rs-total-row"><span>Change due</span><span>' + money(c.change || inv.change) + '</span></div>' : '') +
+      '</section>' +
+      '<section class="rs-pay-right rs-done-card">' +
+        '<div class="rs-done-check" aria-hidden="true">✓</div>' +
+        '<h1>Sale completed</h1>' +
+        (Number(c.change || 0) ? '<p class="rs-done-change">Change due ' + money(c.change) + '</p>' : '') +
+        '<p><button class="rs-link" id="print-receipt">Print receipt</button> · <button class="rs-link" id="gift-receipt">Gift receipt</button></p>' +
+        '<label for="receipt-email">Add a customer to email them a receipt</label>' +
+        '<div class="customer" style="position:relative"><input id="receipt-email" placeholder="Customer email" value="' + esc(c.email || "") + '"><div id="cust-results"></div></div>' +
+        '<p><button class="rs-btn" id="email-receipt">Email receipt</button></p>' +
+        '<button class="rs-btn primary rs-complete" id="complete-sale">Complete sale (30)</button>' +
+      '</section></div>';
+  }
+  function bindCompletion() {
+    const c = state.completed || {};
+    const inv = c.invoice || {};
+    const printBtn = root.querySelector("#print-receipt");
+    if (printBtn) printBtn.onclick = () => openReceipt(inv.doctype || "Sales Invoice", inv.name, false);
+    const giftBtn = root.querySelector("#gift-receipt");
+    if (giftBtn) giftBtn.onclick = () => openReceipt(inv.doctype || "Sales Invoice", inv.name, true);
+    const done = root.querySelector("#complete-sale");
+    if (done) done.onclick = () => finishCompletedSale();
+    const email = root.querySelector("#receipt-email");
+    if (email) {
+      email.onfocus = () => { completePaused = true; };
+      email.onblur = () => { completePaused = false; };
+      email.oninput = () => { completePaused = true; };
+    }
+    const send = root.querySelector("#email-receipt");
+    if (send) send.onclick = async () => {
+      try {
+        const value = (root.querySelector("#receipt-email").value || "").trim();
+        const res = await call("retail_store.pos.register.email_receipt", { invoice: inv.name, email: value.includes("@") ? value : "", customer: value.includes("@") ? "" : (c.customer || "") });
+        rsAlert("Receipt sent to " + res.email);
+      } catch (e) { rsAlert(e.message); }
+    };
+    paintCompleteButton();
+  }
+
   function render() {
     if (!state.boot) { root.innerHTML = "<p style='padding:24px'>Loading register…</p>"; return; }
     if (state.page === "pay") { root.innerHTML = payScreen(); bind(); formatMoneyInputs(); return; }
+    if (state.page === "done") {
+      root.innerHTML = '<div class="rs-register-head">' + (state.boot.pos_profile ? '<p class="rs-profile-sub">' + esc(state.boot.pos_profile) + '</p>' : '') + '<span class="rs-status-badge ' + (state.boot.shift ? 'open' : 'closed') + '">' + (state.boot.shift ? 'Open' : 'Closed') + '</span></div>' + completionScreen();
+      bindCompletion();
+      return;
+    }
     const profile = state.boot.pos_profile ? ('<p class="rs-profile-sub">' + esc(state.boot.pos_profile) + '</p>') : '';
     const badge = '<span class="rs-status-badge ' + (state.boot.shift ? 'open' : 'closed') + '">' + (state.boot.shift ? 'Open' : 'Closed') + '</span>';
-    root.innerHTML = profile + badge + `
+    root.innerHTML = '<div class="rs-register-head">' + profile + badge + '</div>' + `
       ${state.page === "sell" ? sellView() : `<section class="rs-page">${pageView()}</section>`}
       ${state.modal ? modalView() : ""}`;
+    const page = root.querySelector(":scope > .rs-page");
+    const title = page && page.querySelector(":scope > h1");
+    if (title) {
+      const head = document.createElement("div");
+      head.className = "rs-page-head";
+      title.before(head);
+      head.appendChild(title);
+      const info = root.querySelector(":scope > .rs-register-head");
+      if (info) head.appendChild(info);
+    }
     bind();
     formatMoneyInputs();
   }
 
   function registerIsOpen() {
     return !!(state.boot && state.boot.shift);
+  }
+
+
+  function preDiscountSubtotal(p) {
+    const items = (p && p.items) || [];
+    if (items.length) return items.reduce((n, i) => n + Number(i.amount || 0), 0);
+    return Number((p && p.net_total) || 0) + Number((p && p.discount_amount) || 0);
+  }
+  function discountLine(p) {
+    const amount = Number((p && p.discount_amount) || 0);
+    if (!amount) return "";
+    const title = state.cart.pricing_rule_title || (state.cart.coupon_code ? state.cart.coupon_code + " discount" : "Discount");
+    return '<div class="rs-total-row"><span>' + esc(title) + '</span><span>−' + money(amount) + '</span></div>';
+  }
+  function cashRoundingLine(p) {
+    const adj = Number((p && p.rounding_adjustment) || 0);
+    if (!adj) return "";
+    return '<div class="rs-total-row"><span>Cash rounding</span><span>' + (adj > 0 ? "+" : "−") + money(Math.abs(adj)) + '</span></div>';
+  }
+  function receiptUrl(name, gift) {
+    const dt = (state.completed && state.completed.doctype) || "Sales Invoice";
+    const fmt = dt === "POS Invoice" ? "Retail POS Receipt" : "Retail POS Receipt Sales Invoice";
+    return "/printview?doctype=" + encodeURIComponent(dt) + "&name=" + encodeURIComponent(name) + "&format=" + encodeURIComponent(fmt) + "&no_letterhead=1" + (gift ? "&gift=1" : "");
   }
 
   function sellView() {
@@ -140,6 +337,7 @@
             <span class="kbd" title="Shortcut S"><svg class="rs-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
           </div>
           <div id="results" class="rs-results" hidden></div>
+          ${state.returnSource ? `<div class="rs-banner">Return / exchange for ${esc(state.returnSource.name)}<div>${(state.returnSource.items || []).map((i) => `<button class="rs-btn" data-return-item="${esc(i.item_code)}" ${i.returnable_qty ? "" : "disabled"}>Return ${esc(i.item_name)} (${i.returnable_qty} left)</button>`).join(" ")}</div></div>` : ""}
           <div class="rs-tiles">
             ${(state.boot.quick_tiles || []).map((t) => `<button class="rs-tile" data-item="${esc(t.item)}">${esc(t.label)}</button>`).join("")}
           </div>
@@ -183,9 +381,10 @@
               <div class="help">Customers will be able to see this note on their receipt</div>
               <textarea id="sale-note" placeholder="Enter a note about this sale">${esc(state.cart.remarks || "")}</textarea>
             </div>` : ""}
-            <div class="rs-total-row"><span>Subtotal</span><span>${money(p.net_total || 0)}</span></div>
-            ${(state.cart.additional_discount_percentage || state.cart.discount_amount || state.cart.pricing_rule_title || state.cart.coupon_code) ? `<div class="rs-total-row"><button class="link" id="discount">${esc(state.cart.pricing_rule_title || "Discount")}</button><span>-${money(p.discount_amount || 0)}</span></div>` : ""}
+            ${discountLine(p)}
+            <div class="rs-total-row"><span>Subtotal</span><span>${money(p.discount_amount ? preDiscountSubtotal(p) : (p.net_total || 0))}</span></div>
             ${(p.taxes || []).map((t) => `<div class="rs-total-row"><button class="link" id="tax-pick">Tax ${esc(t.description || "")}</button><span>${money(t.tax_amount)}</span></div>`).join("") || `<div class="rs-total-row"><button class="link" id="tax-pick">Tax</button><span>${money(0)}</span></div>`}
+            ${cashRoundingLine(p)}
             <button class="rs-pay" id="pay" ${cartEmpty() || !registerIsOpen() ? "disabled" : ""}><span>Pay ${itemCount()} item${itemCount() === 1 ? "" : "s"}</span><span>${money(p.grand_total || 0)}</span></button>
           </div>
         </aside>
@@ -261,18 +460,18 @@
         <button class="rs-btn primary" id="h-search">Search</button>
       </div>
       <div style="display:flex;justify-content:space-between"><span>Displaying ${d.rows.length} of ${d.total} sales</span><button class="rs-link" id="h-export">Export list</button></div>
-      <table class="rs-table">
+      <table class="rs-table rs-history-table">
         <thead><tr><th></th><th>Receipt</th><th>Customer</th><th>Sold by</th><th>Note</th><th>Sale total</th><th>Status</th><th></th></tr></thead>
         <tbody>
           ${d.rows.map((r) => `<tr>
             <td><button class="rs-link" data-expand="${esc(r.doctype)}:${esc(r.name)}">▸</button></td>
-            <td>${esc(r.name)}<div>${esc(formatSiteDate(r.posting_date))} ${esc(formatSiteTime(r.posting_time))}</div></td>
+            <td class="rs-history-receipt">${esc(r.name)}${r.exchange_ref ? `<div class="rs-history-exchange">Exchange for #${esc(r.exchange_ref)}</div>` : ""}<div>${esc(formatSiteDate(r.posting_date))} ${esc(formatSiteTime(r.posting_time))}</div></td>
             <td>${esc(r.customer_name || "")}<div>${esc(r.email || "")} ${esc(r.phone || "")}</div></td>
             <td>${esc(r.owner)}<div>${esc(r.outlet || "")}</div></td>
             <td>${esc(r.remarks || "")}</td>
             <td>${money(r.grand_total)}</td>
             <td>${esc(r.status_label || r.status)}</td>
-            <td>${canReturnSale(r) ? `<button class="rs-btn" data-return="${esc(r.doctype)}:${esc(r.name)}">Return</button>` : ""}</td>
+            <td class="rs-history-actions"><div class="rs-history-buttons">${canReturnSale(r) ? `<button class="rs-btn" data-return="${esc(r.doctype)}:${esc(r.name)}">Return</button>` : ""} <button class="rs-btn" data-print="${esc(r.doctype)}:${esc(r.name)}">Print receipt</button> <button class="rs-btn" data-gift-print="${esc(r.doctype)}:${esc(r.name)}">Gift receipt</button></div></td>
           </tr>
           ${h.expanded === r.doctype + ":" + r.name ? `<tr><td colspan="8">
             <div class="rs-tabs"><button class="active">Sale details</button></div>
@@ -284,7 +483,7 @@
             ${(r.payments || []).map((p) => `<div class="rs-total-row"><span>${esc(p.mode_of_payment)}</span><span>${money(p.amount)}</span></div>`).join("")}
             <div class="rs-total-row"><span>Balance</span><span>${money(r.outstanding_amount || 0)}</span></div>
             <p>${canReturnSale(r) ? `<button class="rs-btn primary" data-return="${esc(r.doctype)}:${esc(r.name)}">Return items</button>` : ""}
-            <button class="rs-btn" onclick="window.print()">Print receipt</button></p>
+            ${Number(r.docstatus || 1) === 1 ? `<button class="rs-btn" data-print="${esc(r.doctype)}:${esc(r.name)}">Print receipt</button> <button class="rs-btn" data-gift-print="${esc(r.doctype)}:${esc(r.name)}">Gift receipt</button>` : ""}</p>
           </td></tr>` : ""}`).join("")}
         </tbody>
       </table>
@@ -312,23 +511,32 @@
       <section class="rs-pay-left">
         <button class="rs-link" id="back-cart">← Sale</button>
         ${(p.items || []).map((i) => `<div class="rs-total-row"><span>${i.qty} &nbsp; ${esc(i.item_name)}</span><span>${money(i.amount)}</span></div>`).join("")}
-        <div class="rs-total-row"><span>Subtotal</span><span>${money(p.net_total)}</span></div>
+        ${discountLine(p)}
+        <div class="rs-total-row"><span>Subtotal</span><span>${money(p.discount_amount ? preDiscountSubtotal(p) : p.net_total)}</span></div>
+        ${p.discount_amount ? `<div class="rs-total-row"><span>Net</span><span>${money(p.net_total)}</span></div>` : ""}
+        ${cashRoundingLine(p)}
         ${(p.taxes || []).map((t) => `<div class="rs-total-row"><span>Tax ${esc(t.description || "")}</span><span>${money(t.tax_amount)}</span></div>`).join("")}
         <div class="rs-total-row"><strong>SALE TOTAL ${p.item_count || itemCount()} item</strong><strong>${money(p.grand_total)}</strong></div>
         ${(state.cart.payments || []).map((pay) => `<div class="rs-total-row"><span>${esc(pay.mode_of_payment)}</span><span>${money(pay.amount)}</span></div>`).join("")}
         <div class="rs-total-row"><span>Balance</span><span>${money((p.grand_total || 0) - (state.cart.payments || []).reduce((n, x) => n + Number(x.amount), 0))}</span></div>
       </section>
       <section class="rs-pay-right">
+        <div class="customer" style="position:relative">
+            <input id="customer" placeholder="Add a customer" value="${esc(state.cart.customer_name || "")}">
+            <span class="kbd" title="Shortcut C" style="position:absolute;right:8px;top:8px"><svg class="rs-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20c1.5-4 14.5-4 16 0" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
+            <div id="cust-results"></div>
+          </div>
         <div class="rs-top"><h1>Pay</h1></div>
+        <div id="pay-notice" class="rs-pay-notice" hidden></div>
+        ${state.cardWait ? `<div class="rs-card-wait"><p>Waiting for card on terminal...</p><button class="rs-btn" id="card-cancel">Cancel</button></div>` : ""}
         <input id="pay-amount" type="number" step="0.01" value="${esc(Number(state.payAmount || p.remaining || p.grand_total || 0).toFixed(2))}" style="text-align:right;font-size:22px;font-weight:700">
         <p>Edit to make a partial payment</p>
         <div class="rs-modes" style="margin-top:16px">
           ${modes.map((m) => `<button data-mode="${esc(m.mode_of_payment)}" data-cash="${m.is_cash ? 1 : 0}" data-card="${m.is_card ? 1 : 0}" data-gift="${m.is_gift_card || m.is_expired_gift_card ? 1 : 0}">${m.n} - ${esc(m.mode_of_payment).toUpperCase()}</button>`).join("")}
         </div>
-        <p style="margin-top:16px">Add a customer to pay with the following options:</p>
+        ${hasCustomer ? "" : '<p style="margin-top:16px">Add a customer to pay with the following options:</p>'}
         <div class="rs-modes">
           <button data-special="loyalty" ${hasCustomer ? "" : "disabled"}>Loyalty</button>
-          <button data-special="layaway" ${hasCustomer ? "" : "disabled"}>Layaway</button>
           <button data-special="credit" ${hasCustomer ? "" : "disabled"}>Store credit</button>
           <button data-special="account" ${hasCustomer ? "" : "disabled"}>On account</button>
         </div>
@@ -401,7 +609,7 @@
       <div class="row"><button class="rs-btn" id="modal-close">Cancel</button><button class="rs-btn primary" id="cash-confirm">Confirm</button></div>`);
     if (m.type === "more") return overlay(`<h2>More actions</h2>
       <p><button class="rs-btn" id="discard" ${cartEmpty() ? "disabled" : ""}>Discard sale</button></p>
-      <p><button class="rs-btn" id="print-last">Print receipt</button></p>`);
+      `);
     if (m.type === "gift") return overlay(`<h2>Gift card</h2><input id="gift-code" placeholder="Card number">
       <div class="row"><button class="rs-btn" id="modal-close">Cancel</button><button class="rs-btn primary" id="gift-ok">Redeem</button></div>`);
     return "";
@@ -465,6 +673,13 @@
     const back = root.querySelector("#back-cart"); if (back) back.onclick = () => { state.page = "sell"; render(); };
     const payAmount = root.querySelector("#pay-amount"); if (payAmount) payAmount.onchange = () => { state.payAmount = payAmount.value; };
     root.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => takeMode(b));
+    const cardCancel = root.querySelector("#card-cancel");
+    if (cardCancel) cardCancel.onclick = () => {
+      stopCardPoll();
+      state.cardWait = null;
+      render();
+      showPayNotice("Stopped waiting. The reader may still finish. No payment is recorded unless the terminal approves.");
+    };
     root.querySelectorAll("[data-special]").forEach((b) => b.onclick = () => takeSpecial(b.dataset.special));
     const close = root.querySelector("#modal-close"); if (close) close.onclick = () => { state.modal = null; render(); };
     const parkConfirm = root.querySelector("#park-confirm"); if (parkConfirm) parkConfirm.onclick = doPark;
@@ -506,7 +721,7 @@
         box.className = "rs-cust-drop";
         box.innerHTML = (rows.length ? rows.map((c) => `<button data-cust="${esc(c.name)}" data-name="${esc(c.customer_name)}"><strong>${esc(c.customer_name)}</strong><small>${esc(c.customer_group || "")}</small><small>${esc(c.name)} | ${esc(c.mobile_no || c.email_id || "")}</small></button>`).join("") : (q ? `<div style="padding:8px">No results for “${esc(q)}”</div>` : ""))
           + (q ? `<button id="new-cust">+ Add “${esc(q)}” as a new customer</button>` : "");
-        box.querySelectorAll("[data-cust]").forEach((b) => b.onclick = () => { state.cart.customer = b.dataset.cust; state.cart.customer_name = b.dataset.name; box.innerHTML = ""; price(); });
+        box.querySelectorAll("[data-cust]").forEach((b) => b.onclick = () => { box.innerHTML = ""; applyCustomer(b.dataset.cust, b.dataset.name); });
         const nc = root.querySelector("#new-cust");
         if (nc) nc.onclick = async () => {
           const opts = await call("retail_store.pos.register.customer_form_options", { pos_profile: state.boot.pos_profile });
@@ -541,11 +756,23 @@
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data.csv], { type: "text/csv" })); a.download = data.filename; a.click();
     };
     root.querySelectorAll("[data-expand]").forEach((b) => b.onclick = () => { state.history.expanded = state.history.expanded === b.dataset.expand ? null : b.dataset.expand; render(); });
+    root.querySelectorAll("[data-return-item]").forEach((b) => b.onclick = async () => {
+      const src = (state.returnSource.items || []).find((i) => i.item_code === b.dataset.returnItem);
+      if (!src || !src.returnable_qty) return;
+      const existing = state.cart.items.find((i) => i.item_code === src.item_code && Number(i.qty) < 0);
+      if (existing) {
+        if (Math.abs(existing.qty) >= src.returnable_qty) { rsAlert("Cannot return more than the quantity still returnable."); return; }
+        existing.qty -= 1;
+      } else {
+        state.cart.items.push({ item_code: src.item_code, item_name: src.item_name, qty: -1, rate: src.rate });
+      }
+      await price();
+    });
+    root.querySelectorAll("[data-print]").forEach((b) => b.onclick = () => { const [dt, name] = b.dataset.print.split(":"); openReceipt(dt, name, false); });
+    root.querySelectorAll("[data-gift-print]").forEach((b) => b.onclick = () => { const [dt, name] = b.dataset.giftPrint.split(":"); openReceipt(dt, name, true); });
     root.querySelectorAll("[data-return]").forEach((b) => b.onclick = async () => {
       const [doctype, name] = b.dataset.return.split(":");
-      if (!(await rsConfirm("Process a return for " + name + "?"))) return;
-      const ret = await call("retail_store.pos.register.process_return", { doctype, name, pos_profile: state.boot.pos_profile });
-      rsAlert("Return draft " + ret.name + " created. Open it in Desk to submit the refund.");
+      location.href = "/register?view=sell&return_against=" + encodeURIComponent(doctype + ":" + name);
     });
   }
 
@@ -567,25 +794,33 @@
   }
 
   async function doPark() {
+    if (cartEmpty()) return;
     const note = (root.querySelector("#park-note") || {}).value || "";
-    await call("retail_store.pos.register.park_sale", { cart: { ...cartPayload(), park_note: note } });
+    const rows = readParked();
+    const saved = JSON.parse(JSON.stringify(state.cart));
+    saved.name = "park-" + Date.now();
+    saved.park_note = note;
+    saved.modified = new Date().toISOString().slice(0, 16).replace("T", " ");
+    saved.grand_total = (state.priced && state.priced.grand_total) || 0;
+    rows.push(saved);
+    writeParked(rows);
     state.cart = emptyCart();
     if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
     state.modal = null; state.priced = null;
-    await refreshParked();
     render();
   }
   async function doRetrieve(name) {
-    const row = (state.parked || []).find((p) => p.name === name) || {};
-    const sale = await call("retail_store.pos.register.retrieve_sale", { name, device_id: deviceId(), doctype: row.doctype });
+    const rows = readParked();
+    const sale = rows.find((p) => p.name === name);
+    if (!sale) { rsAlert("That parked sale is no longer on this browser."); return; }
     state.cart = {
-      items: sale.items, customer: sale.customer, customer_name: sale.customer_name, remarks: sale.remarks || "",
+      items: sale.items || [], customer: sale.customer, customer_name: sale.customer_name, remarks: sale.remarks || "",
       coupon_code: sale.coupon_code || "", additional_discount_percentage: sale.additional_discount_percentage || 0,
       discount_amount: sale.discount_amount || 0, taxes_and_charges: sale.taxes_and_charges, payments: [],
-      name: sale.name, park_note: sale.park_note || "",
+      name: null, park_note: sale.park_note || "", pricing_rule: sale.pricing_rule || null, pricing_rule_title: sale.pricing_rule_title || null,
     };
+    writeParked(rows.filter((p) => p.name !== name));
     state.modal = null; state.page = "sell";
-    await refreshParked();
     await price();
   }
   async function discardSale() {
@@ -601,7 +836,22 @@
   async function applyDiscount() {
     const value = Number(root.querySelector("#disc-val").value || 0);
     const limit = state.boot.discount_limit;
-    state.cart.pricing_rule = null; state.cart.pricing_rule_title = null; state.cart.coupon_code = "";
+    const couponName = state.cart.pricing_rule_title || state.cart.coupon_code;
+    if ((state.cart.coupon_code || state.cart.pricing_rule) && value > 0 && limit != null) {
+      const base = preDiscountSubtotal(state.priced || {}) || 0;
+      const couponPct = base ? (Number((state.priced && state.priced.discount_amount) || 0) / base) * 100 : 0;
+      const typedPct = state.modal.kind === "%" ? value : (base ? (value / base) * 100 : 0);
+      if (couponPct + typedPct > limit + 0.01) {
+        const msg = couponPct + 0.01 >= limit
+          ? "Typed discount removed: the " + couponName + " is already at your " + limit + "% limit"
+          : "Typed discount removed: the " + couponName + " plus this discount is over your " + limit + "% limit";
+        const err = root.querySelector("#disc-err");
+        if (err) err.textContent = msg; else rsAlert(msg);
+        return;
+      }
+    } else {
+      state.cart.pricing_rule = null; state.cart.pricing_rule_title = null; state.cart.coupon_code = "";
+    }
     if (state.modal.kind === "%") {
       if (limit != null && value > limit) { root.querySelector("#disc-err").textContent = "Max discount for your role is " + limit + "%. A manager is needed for a larger discount."; return; }
       state.cart.additional_discount_percentage = value; state.cart.discount_amount = 0;
@@ -629,9 +879,9 @@
     };
     try {
       const created = await call("retail_store.pos.customer.quick_create_customer", payload);
-      if (created.existing) { state.cart.customer = created.existing; state.cart.customer_name = created.existing_name; }
-      else { state.cart.customer = created.customer; state.cart.customer_name = created.customer_name; }
-      state.modal = null; await price();
+      state.modal = null;
+      if (created.existing) await applyCustomer(created.existing, created.existing_name);
+      else await applyCustomer(created.customer, created.customer_name);
     } catch (e) { const err = root.querySelector("#cust-err"); if (err) err.textContent = e.message; }
   }
   async function applyPromo() {
@@ -650,12 +900,21 @@
       state.modal = { type: "cash", mode, due }; render(); return;
     }
     if (btn.dataset.gift === "1") { state.modal = { type: "gift", mode, amount }; render(); return; }
+    if (btn.dataset.card === "1" && /helcim/i.test(mode || "")) { await startCardPayment(mode, amount); return; }
     await submitTender(mode, amount);
   }
   function updateChange() {
     const given = Number(root.querySelector("#cash-given").value || 0);
     const due = state.modal.due.cash_due;
-    root.querySelector("#cash-change").textContent = given ? ("Change due " + money(Math.max(0, given - due))) : "";
+    const change = root.querySelector("#cash-change");
+    const confirmBtn = root.querySelector("#cash-confirm");
+    if (!given) { change.textContent = ""; if (confirmBtn) confirmBtn.disabled = true; return; }
+    if (given + 0.001 < due) {
+      change.textContent = "Still owing " + money(due - given) + ". This records a partial cash payment of " + money(given) + ".";
+    } else {
+      change.textContent = "Change due " + money(Math.max(0, given - due));
+    }
+    if (confirmBtn) confirmBtn.disabled = false;
   }
   async function confirmCash() {
     const given = Number(root.querySelector("#cash-given").value || 0);
@@ -667,7 +926,152 @@
     const amount = Math.min(state.modal.amount, card.balance);
     await submitTender(state.modal.mode, amount, code);
   }
+  function showPayNotice(message) {
+    const box = root.querySelector("#pay-notice");
+    if (!box) { rsAlert(message); return; }
+    box.hidden = !message;
+    box.textContent = message || "";
+  }
+  function stopCardPoll() {
+    if (state.cardTimer) { clearTimeout(state.cardTimer); state.cardTimer = null; }
+  }
+  async function finishApprovedCard(result) {
+    stopCardPoll();
+    state.cardWait = null;
+    state.cart.payments = result.payments || [];
+    state.cart.name = result.name;
+    state.priced = result;
+    if (result.settled) {
+      const submitted = await call("retail_store.pos.register.submit_sale", { cart: cartPayload() });
+      if (!submitted || Number(submitted.docstatus) !== 1) {
+        throw new Error("The sale was not submitted. Stay on Pay and try again.");
+      }
+      state.completed = {
+        invoice: submitted,
+        priced: state.priced,
+        payments: (state.cart.payments || []).slice(),
+        customer: state.cart.customer,
+        customer_name: state.cart.customer_name,
+        change: Number(submitted.change || result.change || 0),
+        title: state.cart.pricing_rule_title || state.cart.coupon_code || "Discount",
+      };
+      state.page = "done";
+      startCompleteCountdown();
+    }
+    render();
+  }
+  const CARD_TIMEOUT_MS = 60000;
+  function scheduleCardPoll() {
+    if (state.cardTimer) clearTimeout(state.cardTimer);
+    state.cardTimer = null;
+    if (!state.cardWait) return;
+    const left = state.cardWait.deadline - Date.now();
+    state.cardTimer = setTimeout(pollCardOnce, Math.max(0, Math.min(2000, left > 0 ? left : 2000)));
+  }
+  function endCardWait(message) {
+    stopCardPoll();
+    state.cardWait = null;
+    state.cart.payments = (state.cart.payments || []).filter((pay) => !/helcim/i.test(pay.mode_of_payment || ""));
+    render();
+    showPayNotice(message);
+  }
+  async function pollCardOnce() {
+    const waiting = state.cardWait;
+    if (!waiting) return;
+    try {
+      const result = await call("retail_store.pos.helcim.poll_card_payment", { transaction: waiting.transaction, cart: cartPayload() });
+      if (state.cardWait !== waiting) return;
+      if (result.status === "Approved") {
+        await finishApprovedCard(result);
+        return;
+      }
+      if (["Timed Out", "Declined", "Cancelled"].includes(result.status)) {
+        endCardWait(result.status === "Timed Out" ? "Terminal timed out, no charge" : (result.message || "Card payment was not approved. No payment was recorded."));
+        return;
+      }
+      if (Date.now() >= waiting.deadline) {
+        const expired = await call("retail_store.pos.helcim.poll_card_payment", { transaction: waiting.transaction, cart: cartPayload() });
+        if (state.cardWait !== waiting) return;
+        if (expired.status === "Approved") {
+          await finishApprovedCard(expired);
+          return;
+        }
+        if (expired.status === "Pending" && Date.now() - waiting.deadline < 5000) {
+          // Allow a small difference between browser and server clocks.
+          state.cardTimer = setTimeout(pollCardOnce, 1000);
+          return;
+        }
+        if (expired.status === "Pending") {
+          endCardWait("The terminal has not answered. Check the terminal before taking another payment. No card payment was added here.");
+          return;
+        }
+        endCardWait(expired.status === "Timed Out" ? "Terminal timed out, no charge" : (expired.message || "Card payment was not approved. No payment was recorded."));
+        return;
+      }
+      scheduleCardPoll();
+    } catch (e) {
+      if (state.cardWait !== waiting) return;
+      stopCardPoll();
+      state.cardWait = null;
+      render();
+      showPayNotice(e.message);
+    }
+  }
+  async function startCardPayment(mode, amount) {
+    try {
+      const started = await call("retail_store.pos.helcim.start_card_payment", { cart: cartPayload(), amount });
+      if (started.invoice) state.cart.name = started.invoice;
+      if (started.status === "Approved") {
+        await finishApprovedCard(started);
+        return;
+      }
+      if (started.status && started.status !== "Pending") {
+        render();
+        showPayNotice(started.status === "Timed Out" ? "Terminal timed out, no charge" : (started.message || "The card payment was not approved. No payment was recorded."));
+        return;
+      }
+      state.cardWait = { transaction: started.transaction, mode, deadline: Date.now() + CARD_TIMEOUT_MS };
+      render();
+      stopCardPoll();
+      scheduleCardPoll();
+      const cancel = root.querySelector("#card-cancel");
+      if (cancel) cancel.onclick = () => {
+        stopCardPoll();
+        state.cardWait = null;
+        render();
+        showPayNotice("Stopped waiting. The reader may still finish. No payment is recorded unless the terminal approves.");
+      };
+    } catch (e) {
+      state.cardWait = null;
+      render();
+      showPayNotice(e.message);
+    }
+  }
+
   async function submitTender(mode, amount, gift_card) {
+    if (state.returnSource) {
+      try {
+        const returned = state.cart.items.filter((i) => Number(i.qty) < 0).map((i) => ({ item_code: i.item_code, qty: Math.abs(Number(i.qty)) }));
+        const added = state.cart.items.filter((i) => Number(i.qty) > 0).map((i) => ({ item_code: i.item_code, qty: Number(i.qty) }));
+        if (!returned.length) { rsAlert('Add at least one returned item.'); return; }
+        const result = await call('retail_store.pos.exchange.submit_exchange', {
+          original_doctype: state.returnSource.doctype,
+          original_name: state.returnSource.name,
+          return_items: returned,
+          new_items: added,
+          pos_profile: state.boot.pos_profile,
+          refund_mode: mode,
+          collect_mode: mode,
+        });
+        rsAlert('Exchange submitted. Return ' + result.return_invoice + (result.sale_invoice ? ' and sale ' + result.sale_invoice : '') + '. Refund ' + money(result.refund) + ', collect ' + money(result.collect) + '.');
+        state.returnSource = null;
+        state.cart = emptyCart();
+        state.page = 'sell';
+        state.priced = null;
+        render();
+      } catch (e) { rsAlert(e.message); }
+      return;
+    }
     try {
       const result = await call("retail_store.pos.register.take_payment", { cart: cartPayload(), tender: { mode_of_payment: mode, amount, gift_card } });
       state.cart.payments = result.payments;
@@ -676,14 +1080,30 @@
       state.modal = null;
       if (result.settled) {
         const submitted = await call("retail_store.pos.register.submit_sale", { cart: cartPayload() });
-        rsAlert("Sale " + submitted.name + " completed.");
-        state.cart = emptyCart();
-        if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
-        state.page = "sell"; state.priced = null;
-        await refreshParked();
+        if (!submitted || Number(submitted.docstatus) !== 1) {
+          throw new Error("The sale was not submitted. Stay on Pay and try again.");
+        }
+        state.completed = {
+          invoice: submitted,
+          priced: state.priced,
+          payments: (state.cart.payments || []).slice(),
+          customer: state.cart.customer,
+          customer_name: state.cart.customer_name,
+          change: Number(submitted.change || result.change || 0),
+          title: state.cart.pricing_rule_title || state.cart.coupon_code || "Discount",
+        };
+        state.page = "done";
+        state.modal = null;
+        startCompleteCountdown();
       }
       render();
-    } catch (e) { rsAlert(e.message); }
+    } catch (e) {
+      if (/helcim|card/i.test(mode || "")) {
+        state.cart.payments = (state.cart.payments || []).filter((pay) => !/helcim/i.test(pay.mode_of_payment || ""));
+      }
+      rsAlert(e.message);
+      render();
+    }
   }
   async function takeSpecial(kind) {
     if (kind === "account") {
@@ -702,13 +1122,6 @@
       await price();
       rsAlert("Loyalty points will be redeemed on this sale when it is paid.");
       return;
-    }
-    if (kind === "layaway") {
-      const depositText = await rsPrompt("Layaway deposit amount", "0"); if (depositText == null) return; const deposit = Number(depositText || 0);
-      const mode = (state.boot.modes.find((m) => m.is_cash) || state.boot.modes[0] || {}).mode_of_payment;
-      const lay = await call("retail_store.pos.layaway.create_layaway", { pos_profile: state.boot.pos_profile, customer: state.cart.customer, items: state.cart.items, deposit, mode_of_payment: mode });
-      rsAlert("Layaway " + lay.name + " created.");
-      state.cart = emptyCart(); state.page = "sell"; render();
     }
   }
 
@@ -780,6 +1193,9 @@
           <tr><td>Totals</td><td></td><td>${money(totalCounted(ctx))}</td><td></td></tr>
         </tbody>
       </table>
+      <h3>Returns and exchanges</h3>
+      <p>Returns: ${esc(ctx.returns_count || 0)} · ${money(ctx.returns_total || 0)}</p>
+      <p>Exchanges: ${esc(ctx.exchanges_count || 0)} · ${money(ctx.exchanges_total || 0)}</p>
       <h3>Closing summary</h3>
       <label>Note</label>
       <textarea id="close-note" placeholder="Type to add a register closure note">${esc(state.close.note)}</textarea>
@@ -791,8 +1207,10 @@
     root.querySelectorAll("[data-count]").forEach((inp) => inp.onchange = () => { state.close.counted[inp.dataset.count] = inp.value; loadOpenClose(); });
     const note = root.querySelector("#close-note"); if (note) note.onchange = () => { state.close.note = note.value; };
     root.querySelector("#do-close").onclick = async () => {
-      if (ctx.parked_count) {
-        if (!(await rsConfirm(ctx.parked_count + " parked sale(s) will be deleted when this shift closes. Continue?"))) return;
+      const parkedNow = readParked();
+      if (parkedNow.length) {
+        const lines = parkedNow.map((p) => (p.park_note || "No note") + " " + money(p.grand_total || 0)).join("; ");
+        if (!(await rsConfirm(parkedNow.length + " parked sale(s) in this browser will be deleted when this register closes: " + lines))) return;
       }
       const cash = (ctx.modes || []).find((m) => m.is_cash);
       const cash_amounts = {};
@@ -802,7 +1220,7 @@
       await call("retail_store.pos.cash.close_register", {
         pos_opening_entry: ctx.pos_opening_entry, cash_amounts, other_amounts: other, notes: state.close.note,
       });
-      state.boot.shift = null; state.page = "open"; await boot();
+      writeParked([]); state.boot.shift = null; state.page = "open"; await boot();
     };
   }
 

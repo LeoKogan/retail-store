@@ -246,6 +246,7 @@ doc_events = {
     },
     # Store credit spent and refunded on till invoices. See retail_store/store_credit.py.
     ("POS Invoice", "Sales Invoice"): {
+        "before_validate": "retail_store.pos.cash_rounding.restore_cash_rounding",
         "validate": [
             "retail_store.backfill.validate_invoice",  # past sales from another system
             "retail_store.store_credit.validate_invoice",
@@ -359,13 +360,13 @@ after_sync = "retail_store.install.after_sync"
 after_migrate = "retail_store.install.after_migrate"
 
 web_include_css = [
-    "/assets/retail_store/css/web_register.css?v=open1",
+    "/assets/retail_store/css/web_register.css?v=cons9",
 ]
 
 web_include_js = [
     "/assets/retail_store/js/clock_login.js",
-    "/assets/retail_store/js/web_desk_switch.js",
-    "/assets/retail_store/js/portal_pos_nav.js?v=open1",
+    "/assets/retail_store/js/web_desk_switch.js?v=cons9",
+    "/assets/retail_store/js/portal_pos_nav.js?v=cons9",
 ]
 
 standard_portal_menu_items = [
@@ -424,5 +425,7 @@ scheduler_events = {
 
 # The company's goal on the Sales Goals page.
 jinja = {
-    "methods": ["retail_store.goals.get_company_goal"],
+    "methods": ["retail_store.goals.get_company_goal", "retail_store.pos.receipt.code128_svg", "retail_store.pos.receipt.receipt_logo", "retail_store.pos.receipt.receipt_legal_name", "retail_store.pos.receipt.receipt_gst_number", "retail_store.pos.receipt.cashier_first_name", "retail_store.pos.receipt.receipt_datetime", "retail_store.pos.receipt.payment_datetime", "retail_store.pos.receipt.is_gift_receipt"],
 }
+
+update_website_context = "retail_store.www.staff.update_website_context"

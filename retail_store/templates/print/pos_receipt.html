@@ -1,22 +1,86 @@
-{# Customer receipt for a till sale (Sales Invoice or POS Invoice). The sale note is printed for the customer. #}
-<div style="font-family: sans-serif; max-width: 320px;">
-  <h2>{{ doc.company }}</h2>
-  <p>{{ doc.name }}<br>{{ doc.posting_date }} {{ doc.posting_time }}</p>
-  <p>{{ doc.customer_name }}</p>
-  <table style="width:100%; border-collapse: collapse;">
-    {% for item in doc.items %}
-    <tr>
-      <td>{{ item.qty }} × {{ item.item_name }}</td>
-      <td style="text-align:right">{{ frappe.utils.fmt_money(item.amount, currency=doc.currency) }}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  <p>Subtotal: {{ frappe.utils.fmt_money(doc.net_total, currency=doc.currency) }}</p>
-  {% for tax in doc.taxes %}
-  <p>{{ tax.description }}: {{ frappe.utils.fmt_money(tax.tax_amount, currency=doc.currency) }}</p>
+{# Customer receipt for a till sale. Gift receipt (?gift=1) hides prices, totals and payments. #}
+{% set gift = retail_store.pos.receipt.is_gift_receipt() %}
+{% set logo = retail_store.pos.receipt.receipt_logo(doc.company) %}
+{% set items_count = doc.items | sum(attribute='qty') %}
+{% set paid_rows = doc.payments | selectattr('amount') | list if doc.payments else [] %}
+<div class="rs-receipt" style="font-family: 'Courier New', Courier, monospace; width: 280px; max-width: 100%; margin: 0 auto; color: #000; font-size: 12px; line-height: 1.35;">
+  <div style="text-align:center;">
+    {# Swap the logo here: set the Company logo, or replace this image. #}
+    {% if logo %}
+      <img src="{{ logo }}" alt="CRAFTED" style="max-width: 180px; max-height: 70px;">
+    {% else %}
+      <div style="font-weight: 700; font-size: 28px; letter-spacing: 4px;">CRAFTED</div>
+    {% endif %}
+    <div>{{ retail_store.pos.receipt.receipt_legal_name(doc.company) }}</div>
+    <div><a href="https://www.craftedgoods.ca">www.craftedgoods.ca</a></div>
+    <div>Instagram: @crafted.shop</div>
+  </div>
+  <div style="margin-top: 8px;">
+    <div>{{ doc.pos_profile or doc.company }}</div>
+    <div>Served by: {{ retail_store.pos.receipt.cashier_first_name(doc.owner) }}</div>
+    <div>Register: {{ doc.pos_profile or "" }}</div>
+  </div>
+  {% if gift %}
+  <div style="text-align:center; margin-top: 8px;">* * Gift receipt * *</div>
+  {% endif %}
+  <div style="border-top: 1px dashed #000; margin: 6px 0;"></div>
+  <div>Receipt / Tax Invoice #{{ doc.name }}</div>
+  {% if doc.retail_exchange_ref %}<div>Exchange for #{{ doc.retail_exchange_ref }}</div>{% endif %}
+  <div>{{ retail_store.pos.receipt.receipt_datetime(doc) }}</div>
+  <div style="border-top: 1px dashed #000; margin: 6px 0;"></div>
+  {% for item in doc.items %}
+    <div>{{ item.item_name }} / SKU: {{ item.item_code }}</div>
+    {% if gift %}
+    <div>&nbsp;&nbsp;{{ item.qty }}</div>
+    {% else %}
+    <div style="display:flex; justify-content:space-between;">
+      <span>&nbsp;&nbsp;{{ item.qty }} @ {{ "$%.2f"|format(item.rate) }}</span>
+      <span>{{ "$%.2f"|format(item.amount) }}</span>
+    </div>
+    {% endif %}
+    {% if not gift and item.discount_percentage %}
+      <div>&nbsp;&nbsp;Discount {{ "%.0f"|format(item.discount_percentage) }}%</div>
+    {% endif %}
   {% endfor %}
-  <p><strong>Total: {{ frappe.utils.fmt_money(doc.grand_total, currency=doc.currency) }}</strong></p>
+  {% if not gift %}
+    {% if doc.discount_amount %}
+      <div style="display:flex; justify-content:space-between;"><span>Discount</span><span>-{{ "$%.2f"|format(doc.discount_amount) }}</span></div>
+    {% endif %}
+    <div style="display:flex; justify-content:space-between;"><span>Subtotal</span><span>{{ "$%.2f"|format(doc.net_total + (doc.discount_amount or 0)) }}</span></div>
+    {% for tax in doc.taxes %}
+      <div style="display:flex; justify-content:space-between;"><span>Tax ({{ tax.description }}, {{ tax.rate }}%)</span><span>{{ "$%.2f"|format(tax.tax_amount) }}</span></div>
+    {% endfor %}
+    <div style="border-top: 1px solid #000; margin: 6px 0;"></div>
+    <div style="display:flex; justify-content:space-between; font-size: 16px; font-weight: 700;">
+      <span>TOTAL ({{ items_count | int }} item{{ "" if items_count == 1 else "s" }})</span>
+      <span>{{ "$%.2f"|format(doc.rounded_total or doc.grand_total) }}</span>
+    </div>
+    <div style="border-top: 1px solid #000; margin: 6px 0;"></div>
+    {% for pay in paid_rows %}
+      <div style="display:flex; justify-content:space-between; gap: 6px;">
+        <span>{{ loop.index }} - {{ pay.mode_of_payment | upper }}</span>
+        <span>{{ retail_store.pos.receipt.payment_datetime(doc) }}</span>
+        <span>{{ "$%.2f"|format(pay.amount) }}</span>
+      </div>
+    {% endfor %}
+    {% if doc.rounding_adjustment %}
+      <div style="display:flex; justify-content:space-between;"><span>Cash rounding</span><span>{{ "%+.2f"|format(doc.rounding_adjustment) }}</span></div>
+    {% endif %}
+    <div style="display:flex; justify-content:space-between;"><span>TO PAY</span><span>$0.00</span></div>
+    {% if doc.change_amount %}
+      <div style="display:flex; justify-content:space-between;"><span>Change</span><span>{{ "$%.2f"|format(doc.change_amount) }}</span></div>
+    {% endif %}
+  {% endif %}
+  <div style="text-align:center; margin-top: 8px;">
+    {{ retail_store.pos.receipt.code128_svg(doc.name) | safe }}
+  </div>
+  <div style="border-top: 1px solid #000; margin: 6px 0;"></div>
+  <div>GST/HST: {{ retail_store.pos.receipt.receipt_gst_number(doc.company) }}</div>
+  <div style="margin-top: 8px; font-weight: 700;">Return/Exchange Policy</div>
+  <div>ALL SALES ARE FINAL</div>
+  <div style="margin-top: 8px;">Thanks for supporting local makers.</div>
+  <div>Tag us on instagram @crafted.shop for 10% off your next purchase!</div>
   {% if doc.remarks %}
-  <p><strong>Note</strong><br>{{ doc.remarks }}</p>
+    <div style="margin-top: 6px;">{{ doc.remarks }}</div>
   {% endif %}
 </div>

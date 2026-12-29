@@ -202,6 +202,13 @@ def _publish_display(pos_profile: str, payload: dict) -> None:
 	frappe.cache().set_value(f"{DISPLAY_KEY}:{pos_profile}", payload)
 
 
+def _amount_due(doc) -> float:
+	"""Cash sales settle at the nickel-rounded total. Other sales stay at the cent."""
+	if flt(doc.get("rounding_adjustment")) and doc.get("rounded_total") is not None:
+		return flt(doc.rounded_total)
+	return flt(doc.grand_total)
+
+
 def _invoice_payload(doc) -> dict:
 	items = []
 	for row in doc.items:
@@ -225,6 +232,8 @@ def _invoice_payload(doc) -> dict:
 			"mode_of_payment": p.mode_of_payment,
 			"amount": p.amount,
 			"gift_card": p.get("gift_card"),
+			"reference_no": p.get("reference_no"),
+			"helcim_transaction": p.get("helcim_transaction"),
 		}
 		for p in (doc.payments or [])
 		if flt(p.amount)
@@ -248,8 +257,8 @@ def _invoice_payload(doc) -> dict:
 		"remarks": doc.remarks,
 		"taxes_and_charges": doc.taxes_and_charges,
 		"item_count": sum(flt(i["qty"]) for i in items),
-		"remaining": remaining(doc.grand_total, payments),
-		"change": change_due(doc.grand_total, payments),
+		"remaining": remaining(_amount_due(doc), payments),
+		"change": change_due(_amount_due(doc), payments),
 		"docstatus": doc.docstatus,
 		"cash_rounding": rounding_preview(doc.grand_total, doc.currency),
 		"rounded_total": doc.get("rounded_total"),
@@ -359,6 +368,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 				child[field] = pay.get(field)
 		doc.append("payments", child)
 
+	apply_cash_rounding(doc)
 	return doc
 
 
@@ -426,14 +436,17 @@ def _payment_modes(profile) -> list[dict]:
 	gift = gift_card_mode()
 	expired = get_expired_mode()
 	credit = store_credit_mode()
+	visible_n = 0
 	for i, mode in enumerate(modes, start=1):
-		mode["n"] = i
+		mode["hidden"] = _mode_hidden(profile, mode["mode_of_payment"])
+		if not mode["hidden"]:
+			visible_n += 1
+		mode["n"] = visible_n if not mode["hidden"] else i
 		mode["is_card"] = is_card_mode(mode["mode_of_payment"], mode.get("type"))
 		mode["is_gift_card"] = mode["mode_of_payment"] == gift
 		mode["is_expired_gift_card"] = mode["mode_of_payment"] == expired
 		mode["is_store_credit"] = mode["mode_of_payment"] == credit
 		mode["needs_customer"] = mode["is_store_credit"]
-		mode["hidden"] = _mode_hidden(profile, mode["mode_of_payment"])
 	return modes
 
 
@@ -789,6 +802,7 @@ def _assert_helcim_payments_approved(doc) -> None:
 			frappe.throw(_("This Helcim payment has no approved transaction, so the sale cannot be submitted."))
 
 
+@frappe.whitelist(methods=["POST"])
 def take_payment(cart=None, tender=None) -> dict:
 	"""Add one tender. Card modes go through the Helcim hook first."""
 	require_till()
@@ -1015,7 +1029,7 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 		"status", "owner", "remarks", "pos_profile", "set_warehouse", "is_return", "outstanding_amount",
 		"net_total", "total_taxes_and_charges",
 	]
-	si_fields = pos_fields + ["is_pos", "update_stock", "is_consolidated", "is_created_using_pos"]
+	si_fields = pos_fields + ["is_pos", "update_stock", "is_consolidated", "is_created_using_pos"] + (["retail_exchange_ref"] if frappe.db.has_column("Sales Invoice", "retail_exchange_ref") else [])
 	rows = []
 	for row in frappe.get_all("POS Invoice", filters={"docstatus": 1}, fields=pos_fields, order_by="creation desc", limit=2000):
 		row["doctype"] = "POS Invoice"
@@ -1059,8 +1073,10 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 		row["email"] = frappe.db.get_value("Customer", row.customer, "email_id") if row.customer else None
 		row["phone"] = frappe.db.get_value("Customer", row.customer, "mobile_no") if row.customer else None
 		row["outlet"] = None
+		row["exchange_ref"] = row.get("retail_exchange_ref")
 		if row.get("set_warehouse"):
 			row["outlet"] = frappe.db.get_value("Store Outlets", {"warehouse": row.set_warehouse}, "name")
+
 		row["items"] = frappe.get_all(
 			"POS Invoice Item" if row.doctype == "POS Invoice" else "Sales Invoice Item",
 			filters={"parent": row.name},
@@ -1175,7 +1191,13 @@ def apply_coupon(cart=None, coupon_code: str | None = None) -> dict:
 				frappe.throw(discount_limit_message(limit, "promotion"), title=_("Manager needed"))
 	data["coupon_code"] = coupon.coupon_code or coupon.name
 	data["pricing_rule"] = coupon.get("pricing_rule")
-	return price_cart(data)
+	payload = price_cart(data)
+	applied = flt(payload.get("discount_amount"))
+	for row in payload.get("items") or []:
+		applied += flt(row.get("discount_percentage"))
+	if applied <= 0:
+		frappe.throw(_("This coupon doesn't apply to the items in this sale."))
+	return payload
 
 
 def _coupon_doc(code: str):
@@ -1214,3 +1236,29 @@ def get_tax_templates(pos_profile: str) -> list[dict]:
 	require_till()
 	profile = _profile_doc(pos_profile)
 	return list_tax_templates(profile.company)
+
+@frappe.whitelist(methods=["POST"])
+def email_receipt(invoice: str, email: str | None = None, customer: str | None = None) -> dict:
+	"""Email the submitted receipt using the Retail POS Receipt print format."""
+	require_till()
+	doc = _load_sale(invoice)
+	if cint(doc.docstatus) != 1:
+		frappe.throw(_("The sale must be submitted before its receipt can be emailed."))
+	recipient = (email or "").strip()
+	if not recipient and customer:
+		recipient = frappe.db.get_value("Customer", customer, "email_id") or ""
+	if not recipient and doc.customer:
+		recipient = frappe.db.get_value("Customer", doc.customer, "email_id") or ""
+	if not recipient or "@" not in recipient:
+		frappe.throw(_("Add an email address to send the receipt."))
+	fmt = "Retail POS Receipt Sales Invoice" if doc.doctype == "Sales Invoice" else "Retail POS Receipt"
+	html = frappe.get_print(doc.doctype, doc.name, print_format=fmt)
+	frappe.sendmail(
+		recipients=[recipient],
+		subject=_("Your receipt {0}").format(doc.name),
+		message=html,
+		reference_doctype=doc.doctype,
+		reference_name=doc.name,
+	)
+	return {"sent": True, "email": recipient, "invoice": doc.name}
+
