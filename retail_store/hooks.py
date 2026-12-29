@@ -203,8 +203,11 @@ website_redirects = [
     {"source": r"/employee-clock-in-out(/.*)?", "target": "/clock"},
 ]
 
+# Associates land on their clock-in page (/clock) right after login;
+# managers keep the staff hub.
 role_home_page = {
-    "Sales Associate": "staff",
+    "Sales Associate": "clock",
+    "Store Associate": "clock",
     "Store Manager": "staff",
     "Sales Store Manager": "staff",
 }
