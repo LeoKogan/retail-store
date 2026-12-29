@@ -350,3 +350,10 @@ help_menu = [
 	{"label": "Request Feature", "url": "https://github.com/LeoKogan/retail-store/issues/new?template=feature_request.yml", "target": "_blank"},
 	{"label": "Support on Ko-fi", "url": "https://ko-fi.com/leonardokogan", "target": "_blank"},
 ]
+
+# Just before the hourly commission script, so that it uses the latest sales.
+scheduler_events = {
+    "cron": {
+        "50 * * * *": ["retail_store.sales.fill_sales_from_till"],
+    },
+}

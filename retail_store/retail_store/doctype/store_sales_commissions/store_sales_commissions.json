@@ -1235,12 +1235,24 @@
    "email": 1,
    "impersonate": 0,
    "doctype": "DocPerm"
+  },
+  {
+   "role": "Store Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Sales Store Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1
   }
  ],
  "actions": [],
  "links": [],
  "states": [],
- "modified": "2026-12-29 02:30:00.000000",
+ "modified": "2026-12-29 04:00:00.000000",
  "field_order": [
   "commission_per_hour",
   "total_payable_team_comm",

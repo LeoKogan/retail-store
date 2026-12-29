@@ -127,8 +127,13 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
     - Set a **Leave Approver** on each employee, so that requests from the
       **Block Time Off** page reach a manager. Blocked days need no leave
       allocation and don't change pay.
-    - **Actual Sales** on Store Sales Targets and Store Sales By Employee are
-      entered by hand or imported. The app does not fill them from the till.
+    - Every hour the app fills **Actual Sales** on Store Sales Targets, and
+      Store Sales By Employee, from the till: before tax, after discounts and
+      less returns, for the current payroll period. This replaces amounts
+      typed in for days that have till sales. A store needs a Store Sales
+      Targets record for each day, its warehouse on the Store Outlet, and a
+      register (POS Profile) that uses that warehouse. Sales count for the
+      employee whose own user is signed in at the till.
     - A manager who approves other people's timesheets in the Desk must have
       **Create User Permission** off on their own Employee record. With it on,
       ERPNext shows them only their own records.
