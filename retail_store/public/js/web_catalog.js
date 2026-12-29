@@ -12,7 +12,9 @@
     ["categories", "Product categories"],
     ["giftcards", "Gift cards"],
   ];
-  const state = { page: "products", boot: null, filters: { channel_status: "Active" }, rows: [], selected: {} };
+  const requested = new URLSearchParams(location.search).get("page");
+  const pages = ["products", "promotions", "pricebooks", "brands", "suppliers", "tags", "categories", "giftcards"];
+  const state = { page: pages.includes(requested) ? requested : "products", boot: null, filters: { channel_status: "Active" }, rows: [], selected: {} };
 
   async function call(method, args) {
     const res = await fetch("/api/method/" + method, {
@@ -48,11 +50,7 @@
     else if (page === "categories") body = await simpleList("Product categories", "retail_store.pos.catalog.list_categories", "item_group_name", "save_category");
     else if (page === "giftcards") body = await giftCardsPage();
     root.innerHTML = `
-      <aside class="nav">
-        <div style="padding:0 16px 12px;font-weight:700">Catalog</div>
-        ${NAV.map(([id, label]) => `<button data-page="${id}" class="${page === id ? "active" : ""}">${label}</button>`).join("")}
-        <div style="padding:16px"><a href="/register">Register</a> · <a href="/app">Desk</a></div>
-      </aside>
+
       <main class="main">${body}</main>`;
     bind();
   }
@@ -183,10 +181,10 @@
     root.querySelectorAll(".edit-item").forEach((btn) => btn.onclick = () => editProduct(btn.dataset.sku));
     const imp = root.querySelector("#import-btn");
     if (imp) imp.onclick = async () => {
-      const csv = prompt("Paste CSV with columns item_code,item_name,retail_price,barcode,brand,item_group,supplier");
+      const csv = await rsPrompt("Paste CSV with columns item_code,item_name,retail_price,barcode,brand,item_group,supplier", "", true);
       if (!csv) return;
       const result = await call("retail_store.pos.catalog.import_products", { csv_text: csv });
-      alert(`Created ${result.created}, updated ${result.updated}, skipped ${result.skipped}`);
+      rsAlert(`Created ${result.created}, updated ${result.updated}, skipped ${result.skipped}`);
       render();
     };
     const sp = root.querySelector("#save-promo");
@@ -198,16 +196,16 @@
     if (pb) pb.onclick = async () => { await call("retail_store.pos.catalog.save_price_book", { price_book: { price_list_name: val("#pb-name") } }); render(); };
     const openSimple = root.querySelector("#open-simple");
     if (openSimple) openSimple.onclick = async () => {
-      const name = prompt(openSimple.dataset.field === "brand" ? "Brand name" : openSimple.dataset.field === "supplier_name" ? "Supplier name" : "Category name");
+      const name = await rsPrompt(openSimple.dataset.field === "brand" ? "Brand name" : openSimple.dataset.field === "supplier_name" ? "Supplier name" : "Category name");
       if (!name) return;
       const payload = {}; payload[openSimple.dataset.field] = name;
-      if (openSimple.dataset.field === "brand") payload.description = prompt("Description") || "";
+      if (openSimple.dataset.field === "brand") payload.description = (await rsPrompt("Description")) || "";
       await call("retail_store.pos.catalog." + openSimple.dataset.method, { [openSimple.dataset.method.replace("save_", "")]: payload });
       render();
     };
     const openTag = root.querySelector("#open-tag");
     if (openTag) openTag.onclick = async () => {
-      const tag = prompt("Tag name");
+      const tag = await rsPrompt("Tag name");
       if (!tag) return;
       await call("retail_store.pos.catalog.save_tag", { tag });
       render();
@@ -218,11 +216,11 @@
 
   async function editProduct(sku) {
     const current = sku ? await call("retail_store.pos.catalog.get_product", { item_code: sku }) : {};
-    if (!sku && !state.boot.allow_add_product) { alert("Add product is turned off until the cutover."); return; }
-    const item_code = prompt("SKU / item code", current.item_code || "");
+    if (!sku && !state.boot.allow_add_product) { rsAlert("Add product is turned off until the cutover."); return; }
+    const item_code = await rsPrompt("SKU / item code", current.item_code || "");
     if (!item_code) return;
-    const item_name = prompt("Product name", current.item_name || item_code);
-    const retail_price = prompt("Retail price", current.retail_price || "");
+    const item_name = await rsPrompt("Product name", current.item_name || item_code);
+    const retail_price = await rsPrompt("Retail price", current.retail_price || "");
     await call("retail_store.pos.catalog.save_product", { product: { item_code, item_name, retail_price, brand: current.brand, item_group: current.item_group } });
     render();
   }

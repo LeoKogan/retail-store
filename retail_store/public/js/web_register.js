@@ -105,11 +105,14 @@
 
   function render() {
     if (!state.boot) { root.innerHTML = "<p style='padding:24px'>Loading register…</p>"; return; }
-    if (state.page === "pay") { root.innerHTML = payScreen(); bind(); return; }
-    root.innerHTML = `
+    if (state.page === "pay") { root.innerHTML = payScreen(); bind(); formatMoneyInputs(); return; }
+    const profile = state.boot.pos_profile ? ('<p class="rs-profile-sub">' + esc(state.boot.pos_profile) + '</p>') : '';
+    const badge = '<span class="rs-status-badge ' + (state.boot.shift ? 'open' : 'closed') + '">' + (state.boot.shift ? 'Open' : 'Closed') + '</span>';
+    root.innerHTML = profile + badge + `
       ${state.page === "sell" ? sellView() : `<section class="rs-page">${pageView()}</section>`}
       ${state.modal ? modalView() : ""}`;
     bind();
+    formatMoneyInputs();
   }
 
   function registerIsOpen() {
@@ -317,7 +320,7 @@
       </section>
       <section class="rs-pay-right">
         <div class="rs-top"><h1>Pay</h1></div>
-        <input id="pay-amount" type="number" step="0.01" value="${esc(state.payAmount || p.remaining || p.grand_total || "")}" style="text-align:right;font-size:22px;font-weight:700">
+        <input id="pay-amount" type="number" step="0.01" value="${esc(Number(state.payAmount || p.remaining || p.grand_total || 0).toFixed(2))}" style="text-align:right;font-size:22px;font-weight:700">
         <p>Edit to make a partial payment</p>
         <div class="rs-modes" style="margin-top:16px">
           ${modes.map((m) => `<button data-mode="${esc(m.mode_of_payment)}" data-cash="${m.is_cash ? 1 : 0}" data-card="${m.is_card ? 1 : 0}" data-gift="${m.is_gift_card || m.is_expired_gift_card ? 1 : 0}">${m.n} - ${esc(m.mode_of_payment).toUpperCase()}</button>`).join("")}
@@ -478,7 +481,7 @@
         const priced = await call("retail_store.pos.register_discounts.apply_selectable_discount", { cart: cartPayload(), pricing_rule: b.dataset.rule });
         Object.assign(state.cart, priced.cart || {});
         state.priced = priced; state.modal = null; render();
-      } catch (e) { const err = root.querySelector("#disc-err"); if (err) err.textContent = e.message; else alert(e.message); }
+      } catch (e) { const err = root.querySelector("#disc-err"); if (err) err.textContent = e.message; else rsAlert(e.message); }
     });
     root.querySelectorAll("[data-cust-tab]").forEach((b) => b.onclick = () => { state.modal.tab = b.dataset.custTab; render(); });
     const custSave = root.querySelector("#cust-save"); if (custSave) custSave.onclick = saveNewCustomer;
@@ -540,9 +543,9 @@
     root.querySelectorAll("[data-expand]").forEach((b) => b.onclick = () => { state.history.expanded = state.history.expanded === b.dataset.expand ? null : b.dataset.expand; render(); });
     root.querySelectorAll("[data-return]").forEach((b) => b.onclick = async () => {
       const [doctype, name] = b.dataset.return.split(":");
-      if (!confirm("Process a return for " + name + "?")) return;
+      if (!(await rsConfirm("Process a return for " + name + "?"))) return;
       const ret = await call("retail_store.pos.register.process_return", { doctype, name, pos_profile: state.boot.pos_profile });
-      alert("Return draft " + ret.name + " created. Open it in Desk to submit the refund.");
+      rsAlert("Return draft " + ret.name + " created. Open it in Desk to submit the refund.");
     });
   }
 
@@ -587,7 +590,7 @@
   }
   async function discardSale() {
     if (cartEmpty()) return;
-    if (!confirm("Discard this sale?")) return;
+    if (!(await rsConfirm("Discard this sale?"))) return;
     if (state.cart.name) await call("retail_store.pos.register.discard_sale", { name: state.cart.name, device_id: deviceId() });
     state.cart = emptyCart();
     if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
@@ -606,7 +609,7 @@
       state.cart.discount_amount = value; state.cart.additional_discount_percentage = 0;
     }
     state.modal = null;
-    try { await price(); } catch (e) { alert(e.message); }
+    try { await price(); } catch (e) { rsAlert(e.message); }
   }
   async function saveNewCustomer() {
     const payload = {
@@ -673,20 +676,20 @@
       state.modal = null;
       if (result.settled) {
         const submitted = await call("retail_store.pos.register.submit_sale", { cart: cartPayload() });
-        alert("Sale " + submitted.name + " completed.");
+        rsAlert("Sale " + submitted.name + " completed.");
         state.cart = emptyCart();
         if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
         state.page = "sell"; state.priced = null;
         await refreshParked();
       }
       render();
-    } catch (e) { alert(e.message); }
+    } catch (e) { rsAlert(e.message); }
   }
   async function takeSpecial(kind) {
     if (kind === "account") {
-      if (!confirm("Put the remaining balance on account?")) return;
+      if (!(await rsConfirm("Put the remaining balance on account?"))) return;
       const submitted = await call("retail_store.pos.register.submit_sale", { cart: cartPayload(), on_account: 1 });
-      alert("On-account invoice " + submitted.name);
+      rsAlert("On-account invoice " + submitted.name);
       state.cart = emptyCart(); state.page = "sell"; render(); return;
     }
     if (kind === "credit") {
@@ -697,14 +700,14 @@
     if (kind === "loyalty") {
       state.cart.redeem_loyalty_points = 1;
       await price();
-      alert("Loyalty points will be redeemed on this sale when it is paid.");
+      rsAlert("Loyalty points will be redeemed on this sale when it is paid.");
       return;
     }
     if (kind === "layaway") {
-      const deposit = Number(prompt("Layaway deposit amount", "0") || 0);
+      const depositText = await rsPrompt("Layaway deposit amount", "0"); if (depositText == null) return; const deposit = Number(depositText || 0);
       const mode = (state.boot.modes.find((m) => m.is_cash) || state.boot.modes[0] || {}).mode_of_payment;
       const lay = await call("retail_store.pos.layaway.create_layaway", { pos_profile: state.boot.pos_profile, customer: state.cart.customer, items: state.cart.items, deposit, mode_of_payment: mode });
-      alert("Layaway " + lay.name + " created.");
+      rsAlert("Layaway " + lay.name + " created.");
       state.cart = emptyCart(); state.page = "sell"; render();
     }
   }
@@ -789,7 +792,7 @@
     const note = root.querySelector("#close-note"); if (note) note.onchange = () => { state.close.note = note.value; };
     root.querySelector("#do-close").onclick = async () => {
       if (ctx.parked_count) {
-        if (!confirm(ctx.parked_count + " parked sale(s) will be deleted when this shift closes. Continue?")) return;
+        if (!(await rsConfirm(ctx.parked_count + " parked sale(s) will be deleted when this shift closes. Continue?"))) return;
       }
       const cash = (ctx.modes || []).find((m) => m.is_cash);
       const cash_amounts = {};
@@ -852,6 +855,15 @@
 
   function val(sel) { const el = root.querySelector(sel); return el ? el.value : ""; }
   function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+
+  function formatMoneyInputs() {
+    root.querySelectorAll("#pay-amount, #cash-given, #cash-total-only, #cash-amt, #disc-val").forEach((el) => {
+      if (el.value !== "" && !Number.isNaN(Number(el.value))) el.value = Number(el.value).toFixed(2);
+      el.addEventListener("blur", () => {
+        if (el.value !== "" && !Number.isNaN(Number(el.value))) el.value = Number(el.value).toFixed(2);
+      });
+    });
+  }
 
   boot().catch((e) => { root.innerHTML = "<p style='padding:24px'>" + esc(e.message) + "</p>"; });
 })();

@@ -111,14 +111,32 @@ def _preferred_profile(profiles: list[str], shift) -> str | None:
 	return profiles[0]
 
 
-def _open_shift(user: str | None = None):
+def _open_shift(user: str | None = None, pos_profile: str | None = None):
+	"""Open POS Opening Entry for this cashier, or for their profile if another user opened it."""
 	user = user or frappe.session.user
-	return frappe.db.get_value(
+	fields = ["name", "pos_profile", "company", "period_start_date", "user"]
+	own = frappe.db.get_value(
 		"POS Opening Entry",
 		{"user": user, "status": "Open", "docstatus": 1},
-		["name", "pos_profile", "company", "period_start_date"],
+		fields,
 		as_dict=True,
 	)
+	if own and (not pos_profile or own.pos_profile == pos_profile):
+		return own
+	profile = pos_profile
+	if not profile:
+		profiles = list_pos_profiles()
+		profile = _preferred_profile(profiles, own)
+	if not profile:
+		return own
+	shared = frappe.db.get_value(
+		"POS Opening Entry",
+		{"pos_profile": profile, "status": "Open", "docstatus": 1},
+		fields,
+		as_dict=True,
+		order_by="period_start_date desc",
+	)
+	return shared or own
 
 
 def _profile_doc(pos_profile: str):
@@ -258,6 +276,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 		frappe.throw(_("Set a walk-in Customer on the POS Profile, or add a customer to the sale."))
 
 	doc.customer = customer
+	doc.customer_group = frappe.db.get_value("Customer", customer, "customer_group") or doc.customer_group
 	doc.company = profile.company
 	doc.pos_profile = profile.name
 	mark_pos_sale(doc, _opening_name(profile.name))
@@ -320,6 +339,10 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	if not doc.taxes_and_charges:
 		doc.taxes = []
 	doc.calculate_taxes_and_totals()
+	if not doc.ignore_pricing_rule:
+		from erpnext.accounts.doctype.pricing_rule.utils import apply_pricing_rule_on_transaction
+		apply_pricing_rule_on_transaction(doc)
+		doc.calculate_taxes_and_totals()
 	from retail_store.pos.register_discounts import validate_selected_discount
 
 	validate_selected_discount(doc)
@@ -331,6 +354,9 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 		child = {"mode_of_payment": pay["mode_of_payment"], "amount": flt(pay["amount"], 2)}
 		if pay.get("gift_card") and doc.meta.get_field("payments") and frappe.get_meta("Sales Invoice Payment").has_field("gift_card"):
 			child["gift_card"] = pay.get("gift_card")
+		for field in ("reference_no", "helcim_transaction"):
+			if pay.get(field) and frappe.get_meta("Sales Invoice Payment").has_field(field):
+				child[field] = pay.get(field)
 		doc.append("payments", child)
 
 	return doc
@@ -728,6 +754,41 @@ def customer_pay_options(customer: str | None, pos_profile: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
+
+def _clear_unapproved_card_payments(draft_name: str | None) -> None:
+	"""Drop Helcim payment rows that have no approved transaction, and reset paid amount."""
+	if not draft_name or not frappe.db.exists(get_sale_doctype(), draft_name):
+		return
+	doc = frappe.get_doc(get_sale_doctype(), draft_name)
+	if cint(doc.docstatus) != 0:
+		return
+	kept = []
+	changed = False
+	for pay in doc.payments or []:
+		mode = pay.mode_of_payment or ""
+		if "helcim" in mode.lower() and flt(pay.amount) and not pay.get("helcim_transaction"):
+			changed = True
+			continue
+		kept.append(pay)
+	if not changed:
+		return
+	doc.payments = []
+	for pay in kept:
+		doc.append("payments", pay.as_dict())
+	doc.paid_amount = sum(flt(p.amount) for p in doc.payments)
+	doc.save()
+
+
+def _assert_helcim_payments_approved(doc) -> None:
+	for pay in doc.payments or []:
+		if "helcim" not in (pay.mode_of_payment or "").lower() or not flt(pay.amount):
+			continue
+		txn = pay.get("helcim_transaction")
+		status = frappe.db.get_value("Helcim Transaction", txn, "status") if txn else None
+		if not txn or status != "Approved":
+			frappe.throw(_("This Helcim payment has no approved transaction, so the sale cannot be submitted."))
+
+
 def take_payment(cart=None, tender=None) -> dict:
 	"""Add one tender. Card modes go through the Helcim hook first."""
 	require_till()
@@ -747,8 +808,9 @@ def take_payment(cart=None, tender=None) -> dict:
 	if not is_cash:
 		amount = cap_non_cash(amount, left)
 
+	card_reference = None
 	if is_card_mode(mode, mode_type):
-		charge_card(
+		result = charge_card(
 			{
 				"amount": amount,
 				"currency": priced.currency,
@@ -756,10 +818,19 @@ def take_payment(cart=None, tender=None) -> dict:
 				"mode_of_payment": mode,
 				"customer": data.get("customer"),
 			}
-		)
+		) or {}
+		if not result.get("processed") or not result.get("reference"):
+			_clear_unapproved_card_payments(data.get("name"))
+			frappe.throw(
+				result.get("message")
+				or _("The card payment was not approved. No payment was recorded.")
+			)
+		card_reference = result.get("reference")
 
 	payments = list(data.get("payments") or [])
 	row = {"mode_of_payment": mode, "amount": amount}
+	if card_reference:
+		row["reference_no"] = card_reference
 	if tender.get("gift_card"):
 		row["gift_card"] = tender.get("gift_card")
 	payments.append(row)
@@ -791,6 +862,7 @@ def submit_sale(cart=None, on_account: int | str = 0) -> dict:
 	for mode in _profile_doc(data["pos_profile"]).payments:
 		if mode.mode_of_payment not in have:
 			doc.append("payments", {"mode_of_payment": mode.mode_of_payment, "amount": 0})
+	_assert_helcim_payments_approved(doc)
 	doc.save()
 	doc.submit()
 	result = _invoice_payload(doc)
@@ -813,6 +885,7 @@ def _submit_on_account(data: dict) -> dict:
 
 	invoice = frappe.new_doc("Sales Invoice")
 	invoice.customer = customer
+	invoice.customer_group = frappe.db.get_value("Customer", customer, "customer_group") or invoice.customer_group
 	invoice.company = profile.company
 	invoice.is_pos = 0
 	invoice.update_stock = 1

@@ -147,3 +147,29 @@ def quick_create_customer(
 		)
 		address.insert()
 	return {"customer": doc.name, "customer_name": doc.customer_name}
+
+
+@frappe.whitelist()
+def list_customers(query: str = "") -> list[dict]:
+	"""Minimal customer list for the staff portal."""
+	from retail_store.pos.access import require_till
+
+	require_till()
+	query = (query or "").strip()
+	filters = {}
+	or_filters = None
+	if query:
+		or_filters = [
+			["customer_name", "like", f"%{query}%"],
+			["name", "like", f"%{query}%"],
+			["email_id", "like", f"%{query}%"],
+			["mobile_no", "like", f"%{query}%"],
+		]
+	return frappe.get_all(
+		"Customer",
+		filters=filters,
+		or_filters=or_filters,
+		fields=["name", "customer_name", "customer_group", "email_id", "mobile_no"],
+		order_by="customer_name asc",
+		limit=100,
+	)

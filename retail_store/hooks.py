@@ -358,10 +358,14 @@ before_migrate = "retail_store.install.before_migrate"
 after_sync = "retail_store.install.after_sync"
 after_migrate = "retail_store.install.after_migrate"
 
+web_include_css = [
+    "/assets/retail_store/css/web_register.css?v=open1",
+]
+
 web_include_js = [
     "/assets/retail_store/js/clock_login.js",
     "/assets/retail_store/js/web_desk_switch.js",
-    "/assets/retail_store/js/portal_pos_nav.js",
+    "/assets/retail_store/js/portal_pos_nav.js?v=open1",
 ]
 
 standard_portal_menu_items = [
