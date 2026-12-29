@@ -14,7 +14,7 @@ filled in when it is empty.
 
 import frappe
 
-from retail_store.pos.discounts import DEFAULT_EMPLOYEE_LIMIT, DEFAULT_MANAGER_LIMIT
+from retail_store.pos.discounts import DEFAULT_EMPLOYEE_LIMIT, DEFAULT_MANAGER_LIMIT, saved_limit
 
 PROFILE_SWITCHES = ("allow_discount_change", "allow_rate_change")
 LIMITS = {
@@ -59,6 +59,5 @@ def set_default_limits():
 	for fieldname, default in LIMITS.items():
 		if not meta.has_field(fieldname):
 			continue
-		current = frappe.db.get_single_value("Retail Store Settings", fieldname)
-		if current in (None, ""):
+		if saved_limit(fieldname) is None:
 			frappe.db.set_single_value("Retail Store Settings", fieldname, default)
