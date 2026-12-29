@@ -46,6 +46,38 @@ def validate_checkin_employee(doc, method=None):
 	require_own_employee(doc)
 
 
+def set_web_form_leave_details(doc, method=None):
+	"""Block Time Off form: the person only fills in the dates and the reason."""
+	if not frappe.flags.in_web_form:
+		return
+
+	# Only an approver can approve, in the Desk.
+	doc.status = "Open"
+	if not doc.is_new():
+		return
+
+	if not doc.employee:
+		employees = frappe.get_all(
+			"Employee",
+			filters={"user_id": frappe.session.user, "status": "Active"},
+			fields=["name", "leave_approver"],
+			limit=2,
+		)
+		if len(employees) != 1:
+			frappe.throw(_("No active employee record is linked to your account. Please contact your manager."))
+		doc.employee = employees[0].name
+		doc.leave_approver = doc.leave_approver or employees[0].leave_approver
+
+	doc.leave_type = doc.leave_type or "Blocked Time Off"
+	doc.posting_date = doc.posting_date or frappe.utils.today()
+
+
+def clear_web_form_leave_warnings(doc, method=None):
+	"""The request is saved: leave balance and email template warnings are not for the person asking."""
+	if frappe.flags.in_web_form:
+		frappe.clear_messages()
+
+
 def validate_web_form_employee(doc, method=None):
 	"""Web forms save without checking document permissions, so check the employee here."""
 	if frappe.flags.in_web_form:

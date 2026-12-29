@@ -124,6 +124,14 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
    Without an SMS gateway, Retail skips these messages.
 11. Ensure the scheduler is enabled. Create **Store Schedule** shifts and
     **Sales Targets** as needed.
+    - Set a **Leave Approver** on each employee, so that requests from the
+      **Block Time Off** page reach a manager. Blocked days need no leave
+      allocation and don't change pay.
+    - **Actual Sales** on Store Sales Targets and Store Sales By Employee are
+      entered by hand or imported. The app does not fill them from the till.
+    - A manager who approves other people's timesheets in the Desk must have
+      **Create User Permission** off on their own Employee record. With it on,
+      ERPNext shows them only their own records.
 12. To load fictional store, staff, and wholesale records, import the CSV files
     in [`sample_data/`](sample_data/README.md) with **Data Import**, in the
     order listed there.

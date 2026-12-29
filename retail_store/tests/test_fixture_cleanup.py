@@ -1,5 +1,5 @@
 """Guards for the v0.4 clean-up. Runs without a site:
-python3 -m unittest retail.tests.test_fixture_cleanup
+python3 -m unittest retail_store.tests.test_fixture_cleanup
 """
 
 import json
@@ -47,7 +47,7 @@ class TestFixtureCleanup(unittest.TestCase):
 		self.assertEqual(n["event"], "New")
 		fields = {
 			f["fieldname"]
-			for f in json.loads(read("retail", "doctype", "register_cash_count", "register_cash_count.json"))["fields"]
+			for f in json.loads(read("retail_store", "doctype", "register_cash_count", "register_cash_count.json"))["fields"]
 		}
 		for used in ("count_type", "difference", "pos_profile", "user", "counted_at", "mode_of_payment",
 			"expected_amount", "counted_amount", "notes", "pos_closing_entry"):
@@ -55,15 +55,15 @@ class TestFixtureCleanup(unittest.TestCase):
 			self.assertIn("doc." + used, n["condition"] + n["subject"] + n["message"])
 
 	def test_scripts_have_one_copy(self):
-		self.assertFalse(os.path.exists(os.path.join(APP, "retail", "automation", "server_scripts")))
-		self.assertFalse(os.path.exists(os.path.join(APP, "retail", "web_page")))
+		self.assertFalse(os.path.exists(os.path.join(APP, "retail_store", "automation", "server_scripts")))
+		self.assertFalse(os.path.exists(os.path.join(APP, "retail_store", "web_page")))
 		self.assertEqual(
-			sorted(os.listdir(os.path.join(APP, "retail", "automation"))),
+			sorted(os.listdir(os.path.join(APP, "retail_store", "automation"))),
 			["README.md"],
 		)
 
 	def test_patch_is_registered(self):
-		self.assertIn("retail.patches.v0_4.remove_cashier_close_merge_store_roles", read("patches.txt"))
+		self.assertIn("retail_store.patches.v0_4.remove_cashier_close_merge_store_roles", read("patches.txt"))
 
 
 if __name__ == "__main__":

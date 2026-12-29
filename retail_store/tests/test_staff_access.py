@@ -45,6 +45,29 @@ class StaffAccessTest(unittest.TestCase):
 		self.f.db.get_value.return_value = "me@example.com"
 		self.staff.validate_web_form_employee(doc)
 
+	def test_time_off_form_fills_in_the_rest(self):
+		def request(**kw):
+			fields = dict(employee=None, leave_approver=None, leave_type=None, posting_date=None, status="Approved")
+			return types.SimpleNamespace(**{**fields, **kw})
+
+		self.f.utils = types.SimpleNamespace(today=lambda: "2026-12-29")
+		self.f.throw = mock.Mock(side_effect=ValueError)
+		me = types.SimpleNamespace(name="EMP-1", leave_approver="boss@example.com")
+		self.f.get_all = mock.Mock(return_value=[me])
+		doc = request(is_new=lambda: True)
+		self.staff.set_web_form_leave_details(doc)
+		self.assertEqual(
+			(doc.employee, doc.leave_approver, doc.leave_type, doc.posting_date, doc.status),
+			("EMP-1", "boss@example.com", "Blocked Time Off", "2026-12-29", "Open"),
+		)
+		# Nobody approves their own request by editing it on the website.
+		doc = request(is_new=lambda: False)
+		self.staff.set_web_form_leave_details(doc)
+		self.assertEqual(doc.status, "Open")
+		self.f.get_all.return_value = []
+		with self.assertRaises(ValueError):
+			self.staff.set_web_form_leave_details(request(is_new=lambda: True))
+
 	def test_checkin_for_others_needs_a_manager(self):
 		self.f.flags.in_web_form = False
 		doc = types.SimpleNamespace(employee="EMP-1", is_new=lambda: True)

@@ -1,26 +1,33 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-{% include "includes/portal_style.html" ignore missing %}
-<div class="cx-wrap">
-  {% include "templates/includes/staff_nav.html" ignore missing %}
-
-  <div class="cx-toolbar">
-    <div>
-      <h2>Staff portal</h2>
-      <p class="cx-sub">Hi {{ full_name }} — employee tools (shifts, tasks, clock, POS, cash, labels).</p>
-    </div>
-    <div class="cx-toolbar-actions">
-      <a class="cx-btn cx-btn-secondary" href="/logout">Log out</a>
-    </div>
+<style>
+  .rs-staff-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 24px 0 20px; }
+  .rs-staff-head h2 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+  .rs-staff-head p { margin: 0; color: var(--text-muted, #525252); }
+  .rs-staff-actions { display: flex; gap: 8px; }
+  .rs-staff-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 32px; }
+  .rs-staff-grid a { display: block; padding: 16px; background: #fff; border: 1px solid var(--border-color, #ededed); border-radius: 8px; color: var(--gray-900, #171717); text-decoration: none; }
+  .rs-staff-grid a:hover, .rs-staff-grid a:focus-visible { background: var(--gray-50, #f8f8f8); border-color: var(--gray-400, #c7c7c7); }
+  .rs-staff-grid strong { display: block; font-weight: 600; }
+  .rs-staff-grid span { color: var(--text-muted, #525252); font-size: 13px; }
+  @media (max-width: 575px) {
+    .rs-staff-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rs-staff-head { margin-top: 12px; }
+  }
+</style>
+<div class="rs-staff-head">
+  <div>
+    <h2>{{ _("Hello, {0}").format(first_name | e) }}</h2>
+    <p>{{ portal_role }}</p>
   </div>
-
-  <div class="cx-grid">
-    {% for card in staff_cards %}
-    <a href="{{ card.route }}"{% if card.route.startswith('http') %} target="_blank" rel="noopener"{% endif %}>
-      <strong>{{ card.title }}</strong>
-      <span class="cx-muted">{{ card.hint }}</span>
-    </a>
-    {% endfor %}
+  <div class="rs-staff-actions">
+    {% if show_desk %}<a class="btn btn-default btn-sm" href="/app">{{ _("Desk") }}</a>{% endif %}
+    <a class="btn btn-default btn-sm" href="/logout">{{ _("Log out") }}</a>
   </div>
+</div>
+<div class="rs-staff-grid">
+  {% for card in staff_cards %}
+  <a href="{{ card.route }}"><strong>{{ card.title }}</strong><span>{{ card.hint }}</span></a>
+  {% endfor %}
 </div>
 {% endblock %}

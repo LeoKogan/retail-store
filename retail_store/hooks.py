@@ -194,6 +194,11 @@ website_route_rules = [
     {"from_route": "/staff", "to_route": "staff"},
 ]
 
+# The old clock form was replaced by /clock.
+website_redirects = [
+    {"source": r"/employee-clock-in-out(/.*)?", "target": "/clock"},
+]
+
 role_home_page = {
     "Sales Associate": "staff",
     "Store Manager": "staff",
@@ -207,6 +212,8 @@ doc_events = {
         "on_update": "retail_store.install.setup_new_company",
     },
     "Leave Application": {
+        "before_validate": "retail_store.staff.set_web_form_leave_details",
+        "on_update": "retail_store.staff.clear_web_form_leave_warnings",
         "validate": "retail_store.staff.validate_web_form_employee",
     },
     "Employee Checkin": {
@@ -305,13 +312,13 @@ standard_portal_menu_items = [
         "role": "Employee"
     },
     {
-        "title": "Tasks",
+        "title": "My Tasks",
         "route": "/my-tasks",
         "reference_doctype": "ToDo",
         "role": "Employee"
     },
     {
-        "title": "Block time Off",
+        "title": "Block Time Off",
         "route": "/block-time-off",
         "reference_doctype": "Leave Application",
         "role": "Employee"
@@ -325,11 +332,11 @@ standard_portal_menu_items = [
     {
         "title": "Sales Goals",
         "route": "/sales-goals",
-        "reference_doctype": "Sales Targets",
+        "reference_doctype": "Store Sales Targets",
         "role": "Employee"
     },
     {
-        "title": "POS System",
+        "title": "Point of Sale",
         "route": "/app/point-of-sale",
         "reference_doctype": "POS Invoice",
         "role": "Employee"

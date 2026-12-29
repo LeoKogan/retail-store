@@ -428,7 +428,7 @@
    "print_hide": 0,
    "print_hide_if_no_value": 0,
    "report_hide": 0,
-   "depends_on": null,
+   "depends_on": "eval:doc.sales_goal",
    "collapsible": 0,
    "collapsible_depends_on": null,
    "hide_border": 0,
@@ -469,7 +469,7 @@
  "actions": [],
  "links": [],
  "states": [],
- "modified": "2026-12-27 12:51:00.000000",
+ "modified": "2026-12-29 02:30:00.000000",
  "field_order": [
   "dayoftheweek",
   "open_or_close",

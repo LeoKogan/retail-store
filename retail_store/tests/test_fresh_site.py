@@ -32,6 +32,8 @@ def fixture(name):
 def make_frappe():
 	f = types.ModuleType("frappe")
 	f._ = lambda s: s
+	f.whitelist = lambda *a, **k: (lambda fn: fn)
+	f.has_permission = lambda *a, **k: True
 	f.PermissionError = type("PermissionError", (Exception,), {})
 	f.Redirect = type("Redirect", (Exception,), {})
 	f.session = D(user="Administrator", csrf_token="token")
@@ -48,7 +50,7 @@ def make_frappe():
 	f.log_error = lambda *a, **k: f.errors.append((a, k))
 	f.get_all = mock.Mock(return_value=[])
 	f.get_roles = mock.Mock(return_value=[])
-	f.get_installed_apps = mock.Mock(return_value=["frappe", "erpnext", "hrms", "retail"])
+	f.get_installed_apps = mock.Mock(return_value=["frappe", "erpnext", "hrms", "retail_store"])
 	f.db = D(
 		get_all=mock.Mock(return_value=[]),
 		get_value=mock.Mock(return_value=None),
@@ -91,7 +93,7 @@ class FreshSiteTest(unittest.TestCase):
 		self.f = make_frappe()
 		self.patcher = mock.patch.dict(sys.modules, {"frappe": self.f, "frappe.utils": self.f.utils})
 		self.patcher.start()
-		self.modules = ["retail_store.loyalty", "retail_store.www.staff", "retail_store.retail_store.events.employee_checkin"]
+		self.modules = ["retail_store.loyalty", "retail_store.staff", "retail_store.www.staff", "retail_store.retail_store.events.employee_checkin"]
 		for m in self.modules:
 			sys.modules.pop(m, None)
 
@@ -108,7 +110,7 @@ class FreshSiteTest(unittest.TestCase):
 		return env
 
 	def test_loyalty_uses_pre_tax_amount(self):
-		loyalty = importlib.import_module("retail.loyalty")
+		loyalty = importlib.import_module("retail_store.loyalty")
 
 		def get_value(dt, filters, fields=None, **kwargs):
 			if dt == "Loyalty Program Collection":
@@ -124,13 +126,13 @@ class FreshSiteTest(unittest.TestCase):
 		self.assertEqual(doc.loyalty_points, 500)
 
 	def test_loyalty_skips_redemptions(self):
-		loyalty = importlib.import_module("retail.loyalty")
+		loyalty = importlib.import_module("retail_store.loyalty")
 		doc = D(invoice_type="Sales Invoice", invoice="INV-1", redeem_against="X", loyalty_points=-10)
 		loyalty.earn_on_pre_tax_amount(doc)
 		self.assertEqual(doc.loyalty_points, -10)
 
 	def test_staff_portal(self):
-		staff = importlib.import_module("retail.www.staff")
+		staff = importlib.import_module("retail_store.www.staff")
 		self.f.session.user = "employee"
 		self.f.get_roles.return_value = ["Employee"]
 		context = D()
@@ -140,7 +142,7 @@ class FreshSiteTest(unittest.TestCase):
 		self.assertIn("/app/point-of-sale", routes)
 
 	def test_staff_portal_denies_non_staff(self):
-		staff = importlib.import_module("retail.www.staff")
+		staff = importlib.import_module("retail_store.www.staff")
 		self.f.session.user = "visitor"
 		self.f.get_roles.return_value = ["Customer"]
 		with self.assertRaises(self.f.PermissionError):
@@ -157,7 +159,7 @@ class FreshSiteTest(unittest.TestCase):
 	def test_scheduled_jobs_without_payroll_periods(self):
 		for name in [
 			"Create Temporary Timesheet for Employees working",
-			"Retail Sales Commissions Hourly Calculation",
+			"Retail Store Sales Commissions Hourly Calculation",
 			"Roll Store Schedule to Next Payroll Period",
 			"Retail Alert on Missed Clock-In",
 			"Clock Out Employee After shift is over",
@@ -174,7 +176,7 @@ class FreshSiteTest(unittest.TestCase):
 		self.assertIsNone(doc.payroll_period)
 
 	def test_outlets_field_is_standard(self):
-		with open(os.path.join(APP, "retail", "doctype", "outlets", "outlets.json"), encoding="utf-8") as f:
+		with open(os.path.join(APP, "retail_store", "doctype", "store_outlets", "store_outlets.json"), encoding="utf-8") as f:
 			outlets = json.load(f)
 		field = next(x for x in outlets["fields"] if x["fieldname"] == "show_in_shift_schedule")
 		self.assertEqual(field["fieldtype"], "Check")

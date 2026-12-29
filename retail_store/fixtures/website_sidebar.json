@@ -7,43 +7,43 @@
   "sidebar_items": [
    {
     "idx": 1,
+    "title": "Staff Home",
+    "route": "/staff",
+    "doctype": "Website Sidebar Item"
+   },
+   {
+    "idx": 2,
     "title": "My Shifts",
     "route": "/manage-shifts",
     "doctype": "Website Sidebar Item"
    },
    {
-    "idx": 2,
-    "title": "Tasks",
+    "idx": 3,
+    "title": "My Tasks",
     "route": "/my-tasks",
     "doctype": "Website Sidebar Item"
    },
    {
-    "idx": 3,
-    "title": "Block time Off",
+    "idx": 4,
+    "title": "Block Time Off",
     "route": "/block-time-off",
     "doctype": "Website Sidebar Item"
    },
    {
-    "idx": 4,
+    "idx": 5,
     "title": "Clock In/Out",
     "route": "/clock",
     "doctype": "Website Sidebar Item"
    },
    {
-    "idx": 5,
+    "idx": 6,
     "title": "Sales Goals",
     "route": "/sales-goals",
     "doctype": "Website Sidebar Item"
    },
    {
-    "idx": 6,
-    "title": "My Account",
-    "route": "/me",
-    "doctype": "Website Sidebar Item"
-   },
-   {
     "idx": 7,
-    "title": "POS System",
+    "title": "Point of Sale",
     "route": "/app/point-of-sale",
     "doctype": "Website Sidebar Item"
    }

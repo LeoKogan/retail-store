@@ -3,18 +3,22 @@ from html import escape
 
 import frappe
 
-from retail_store.staff import is_staff
+from retail_store.staff import has_any_role, is_staff
+
+# The roles that /manage-shifts opens for editing.
+SCHEDULE_MANAGER_ROLES = {"System Manager", "Store Manager", "Sales Store Manager"}
 
 # Title, route, short hint
 STAFF_CARDS = [
+	("Clock In/Out", "/clock", "Start or end your shift"),
 	("My Shifts", "/manage-shifts", "Your schedule"),
-	("Tasks", "/my-tasks", "ToDos assigned to you"),
-	("Block time Off", "/block-time-off", "Leave / time off"),
-	("Clock In/Out", "/clock", "Attendance check-in"),
-	("Sales Goals", "/sales-goals", "Store goals"),
-	("POS System", "/app/point-of-sale", "Point of Sale"),
-	("My Account", "/me", "Account & portal home"),
+	("My Tasks", "/my-tasks", "What to do today"),
+	("Block Time Off", "/block-time-off", "Ask for days off"),
+	("Sales Goals", "/sales-goals", "Targets and commissions"),
+	("Point of Sale", "/app/point-of-sale", "Open the till"),
+	("My Account", "/me", "Profile and password"),
 ]
+
 
 def get_context(context):
 	user = frappe.session.user
@@ -30,20 +34,26 @@ def get_context(context):
 	context.show_sidebar = False
 
 	cards = list(STAFF_CARDS)
+	if has_any_role(SCHEDULE_MANAGER_ROLES, user):
+		cards = [
+			("Manage Shifts", r, "Plan the schedule") if r == "/manage-shifts" else (t, r, h)
+			for (t, r, h) in cards
+		]
 
 	# Only show POS link if user can create Sales Invoice
 	if not frappe.has_permission("Sales Invoice", "create"):
 		cards = [(t, r, h) for (t, r, h) in cards if r != "/app/point-of-sale"]
 
 	if frappe.db.exists("Web Page", {"route": "labels", "published": 1}):
-		cards.insert(-1, ("Labels", "/labels", "Label Creator"))
+		cards.insert(-1, ("Labels", "/labels", "Print product labels"))
 	elif frappe.db.exists("Web Page", {"route": "label-creator", "published": 1}):
-		cards.insert(-1, ("Labels", "/label-creator", "Label Creator"))
+		cards.insert(-1, ("Labels", "/label-creator", "Print product labels"))
 
 	context.title = "Staff portal"
 	company = frappe.db.get_default("company")
 	context.brand_html = escape(company) if company else "Retail"
-	context.full_name = frappe.utils.get_fullname(user) or user
+	context.first_name = frappe.db.get_value("User", user, "first_name") or frappe.utils.get_fullname(user) or user
+	context.show_desk = frappe.db.get_value("User", user, "user_type") == "System User"
 	context.staff_cards = [{"title": t, "route": r, "hint": h} for (t, r, h) in cards]
 
 	# Determine user's display role
