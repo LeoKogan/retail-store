@@ -264,7 +264,7 @@ def save_product(product=None) -> dict:
 	if creating and not allow_add_product():
 		frappe.throw(
 			_(
-				"New products cannot be created in ERPNext yet. Lightspeed stays the product master until the cutover. A System Manager can turn on Allow Add Product in Retail Store Settings after that."
+				"New products cannot be created in ERPNext yet. The previous till stays the product master until the cutover. A System Manager can turn on Allow Add Product in Retail Store Settings after that."
 			),
 			title=_("Add product is turned off"),
 		)

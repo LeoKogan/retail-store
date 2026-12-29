@@ -141,7 +141,7 @@ def expected_rows(opening) -> list[dict]:
 	profile = frappe.get_cached_doc("POS Profile", opening.pos_profile)
 	merged = {}
 	for name, row in rows.items():
-		# One row per payment type. Lightspeed listed Loyalty four times; we merge.
+		# One row per payment type. Duplicate Loyalty rows are merged.
 		key = name
 		mode_type = frappe.db.get_value("Mode of Payment", name, "type")
 		expected = flt(row.expected_amount, 2)

@@ -363,7 +363,7 @@ def search_items(query: str, pos_profile: str, limit: int = 20) -> list[dict]:
 		fields=["item_code"],
 		limit=cint(limit) or 20,
 	)
-	# Supplier part numbers (Lightspeed "supplier code").
+	# Supplier part numbers (supplier code).
 	if frappe.db.exists("DocType", "Item Supplier"):
 		for parent in frappe.get_all(
 			"Item Supplier", filters={"supplier_part_no": ["like", like]}, pluck="parent", limit=10

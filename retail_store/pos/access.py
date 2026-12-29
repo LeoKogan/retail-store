@@ -81,8 +81,8 @@ def parse_json(value, default=None):
 def allow_add_product() -> bool:
 	"""New Items stay blocked until Retail Store Settings turns the flag on.
 
-	Default is off: Lightspeed remains the product master until the Feb 1, 2027
-	cutover, and products sync one way into ERPNext until then.
+	Default is off: the previous till remains the product master until the
+	Feb 1, 2027 cutover, and products sync one way into ERPNext until then.
 	"""
 	if not frappe.get_meta("Retail Store Settings").has_field("allow_add_product"):
 		return False

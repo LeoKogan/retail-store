@@ -83,7 +83,7 @@
    "fieldname": "allow_add_product",
    "fieldtype": "Check",
    "label": "Allow Add Product",
-   "description": "Off by default. Lightspeed stays the product master until the 1 Feb 2027 cutover, so new Items cannot be created from the catalog or the till until this is turned on."
+   "description": "Off by default. The previous till stays the product master until the 1 Feb 2027 cutover, so new Items cannot be created from the catalog or the till until this is turned on."
   },
   {
    "fieldname": "gift_card_mode_of_payment",

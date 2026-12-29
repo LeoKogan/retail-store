@@ -10,14 +10,14 @@ business data.
 ## Features
 
 ### Point of sale
-- **Web register** at `/register`: Lightspeed-style sell screen on ERPNext
-  POS Invoices. Open and close the shift, search or scan items, park and
-  retrieve sales on the same browser, take split payments, and print a
-  receipt that includes the sale note. Customer display: `/register-display`.
+- **Web register** at `/register`: sell screen on ERPNext POS Invoices.
+  Open and close the shift, search or scan items, park and retrieve sales
+  on the same browser, take split payments, and print a receipt that
+  includes the sale note. Customer display: `/register-display`.
 - **Catalog** at `/catalog`: products, promotions, price books, brands,
   suppliers, tags, categories and gift cards. **Add product** stays off
   until **Retail Store Settings > Allow Add Product** is turned on
-  (Lightspeed remains the product master until the 1 Feb 2027 cutover).
+  (the previous till stays the product master until the 1 Feb 2027 cutover).
 - **Enhanced POS UI**: a clean layout for the standard ERPNext Point of Sale,
   with barcode scanning and item search, and the cart on the right.
 - **Register cash counts**: open and close the register by counting bills and

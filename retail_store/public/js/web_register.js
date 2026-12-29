@@ -1,4 +1,4 @@
-/* Web register at /register. Lightspeed-style layout, Frappe theme tokens. */
+/* Web register at /register. Till layout, Frappe theme tokens. */
 (function () {
   const root = document.getElementById("rs-register");
   const csrf = root.dataset.csrf;
