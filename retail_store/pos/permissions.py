@@ -10,8 +10,11 @@ someone changes them in Role Permissions Manager afterwards, updates leave that 
 
 import frappe
 from frappe.permissions import add_permission, update_permission_property
+from frappe.utils import add_to_date
 
-TILL_ROLES = ("Sales Associate", "Store Manager", "Sales Store Manager")
+# Store Associate comes from the consignment app, so a site may not have it.
+CONSIGNMENT_ROLE = "Store Associate"
+TILL_ROLES = ("Sales Associate", "Store Manager", "Sales Store Manager", CONSIGNMENT_ROLE)
 
 READ = ("select", "read")
 SELL = (*READ, "write", "create", "submit", "print", "email")
@@ -51,10 +54,15 @@ ALL_RIGHTS = (
 )  # fmt: skip
 
 
-def grant_till_rights(doctypes=None):
+def till_roles():
+	return [role for role in TILL_ROLES if frappe.db.exists("Role", role)]
+
+
+def grant_till_rights(doctypes=None, roles=None):
+	roles = roles or till_roles()
 	for doctype in doctypes or TILL_RIGHTS:
 		rights = TILL_RIGHTS[doctype]
-		for role in TILL_ROLES:
+		for role in roles:
 			if not _rule(doctype, role):
 				add_permission(doctype, role, 0, rights[0])
 				for right in DEFAULT_RIGHTS:
@@ -62,16 +70,29 @@ def grant_till_rights(doctypes=None):
 						update_permission_property(doctype, role, 0, right, 0, validate=False)
 			for right in rights:
 				update_permission_property(doctype, role, 0, right, 1, validate=False)
-	grant_till_page()
+	grant_till_page(roles)
+
+
+def grant_store_associate(app_name=None):
+	"""Also runs after another app is installed, because that may be what adds the role."""
+	if not frappe.db.exists("Role", CONSIGNMENT_ROLE):
+		return
+	if not _rule("POS Opening Entry", CONSIGNMENT_ROLE):
+		grant_till_rights(roles=[CONSIGNMENT_ROLE])
 
 
 def clear_unasked_export():
 	"""The first version of these rights also ticked Export. Untick it, but only on rules
-	that are otherwise exactly as we made them, so a manager's own choices stay."""
+	that patch created and nobody has changed since. A rule that was there before it, or
+	that a manager changed, keeps its Export."""
+	ran_at = frappe.db.get_value("Patch Log", {"patch": "retail_store.patches.v0_6.grant_till_rights"}, "creation")
+	if not ran_at:
+		return  # installed new, without that version
+	made_after = add_to_date(ran_at, minutes=-5)
 	for doctype, rights in TILL_RIGHTS.items():
 		for role in TILL_ROLES:
 			rule = _rule(doctype, role)
-			if rule and {right for right in ALL_RIGHTS if rule.get(right)} == {*rights, "export"}:
+			if rule and rule.creation >= made_after and {right for right in ALL_RIGHTS if rule.get(right)} == {*rights, "export"}:
 				update_permission_property(doctype, role, 0, "export", 0, validate=False)
 
 
@@ -79,7 +100,7 @@ def _rule(doctype, role):
 	return frappe.db.get_value(
 		"Custom DocPerm",
 		{"parent": doctype, "role": role, "permlevel": 0, "if_owner": 0},
-		["name", *(f"`{right}`" for right in ALL_RIGHTS)],
+		["name", "creation", *(f"`{right}`" for right in ALL_RIGHTS)],
 		as_dict=True,
 	)
 
@@ -98,7 +119,7 @@ def get_account_currency(pos_profile: str, account: str) -> str | None:
 	)
 
 
-def grant_till_page():
+def grant_till_page(roles):
 	"""Let the store roles open the POS page, beside the roles ERPNext allows."""
 	page = "point-of-sale"
 	name = frappe.db.get_value("Custom Role", {"page": page})
@@ -109,7 +130,7 @@ def grant_till_page():
 		for row in frappe.get_doc("Page", page).roles:
 			doc.append("roles", {"role": row.role})
 	have = {row.role for row in doc.roles}
-	for role in TILL_ROLES:
+	for role in roles:
 		if role not in have:
 			doc.append("roles", {"role": role})
 	doc.save(ignore_permissions=True)

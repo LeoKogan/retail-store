@@ -290,6 +290,7 @@ page_js = {
 
 before_install = "retail_store.install.before_install"
 after_install = "retail_store.install.after_install"
+after_app_install = "retail_store.pos.permissions.grant_store_associate"
 before_migrate = "retail_store.install.before_migrate"
 after_sync = "retail_store.install.after_sync"
 after_migrate = "retail_store.install.after_migrate"
