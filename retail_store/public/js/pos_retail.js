@@ -292,6 +292,30 @@
 		};
 	});
 
+	// ERPNext shows the HTML code of item descriptions in the cart, and saves its
+	// shortened text on the invoice. Give both panels a copy with plain text.
+	const plainText = (html) => {
+		if (!/<[a-z!/]|&[a-z#0-9]+;/i.test(html || "")) return html;
+		const spaced = html.replace(/<(br|\/(p|div|li|h[1-6]|tr|td))\b[^>]*>/gi, " $&");
+		const page = new DOMParser().parseFromString(spaced, "text/html");
+		page.querySelectorAll("script, style").forEach((node) => node.remove());
+		return page.body.textContent.replace(/\s+/g, " ").trim();
+	};
+	window.retail_pos?.on_bundle(() => {
+		const cart = erpnext.PointOfSale.ItemCart.prototype;
+		const cartItem = cart.render_cart_item;
+		cart.render_cart_item = function (item, ...rest) {
+			return cartItem.call(this, { ...item, description: plainText(item.description) }, ...rest);
+		};
+
+		const details = erpnext.PointOfSale.ItemDetails.prototype;
+		const detailsDom = details.render_dom;
+		details.render_dom = function (item) {
+			const text = frappe.utils.escape_html(plainText(item.description) || "");
+			return detailsDom.call(this, { ...item, description: text });
+		};
+	});
+
 	// Capture-phase so we see ERPNext's own input/clear (set_search_value
 	// triggers "input") and reveal or hide results immediately.
 	document.addEventListener(
