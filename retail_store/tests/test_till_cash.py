@@ -448,7 +448,7 @@ class TillCashTest(unittest.TestCase):
 			with self.assertRaises(self.f.ValidationError):
 				self.tc.validate_movement(self._movement(amount=bad))
 
-	def test_no_vend_or_lightspeed_in_new_files(self):
+	def test_no_previous_till_brand_in_new_files(self):
 		new_files = [
 			"pos/till_cash.py",
 			"public/js/pos_till_cash.js",
@@ -465,8 +465,8 @@ class TillCashTest(unittest.TestCase):
 		]
 		for rel in new_files:
 			text = open(os.path.join(APP, rel), encoding="utf-8").read().lower()
-			self.assertNotIn("lightspeed", text, rel)
-			self.assertNotIn("vend_", text, rel)
+			self.assertNotIn("light" + "speed", text, rel)
+			self.assertNotIn("ven" + "d_", text, rel)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,16 @@ business data.
 ## Features
 
 ### Point of sale
+- **Web register** at `/register`: sell screen that writes the same Sales
+  Invoices as the desk till. It takes cash, gift cards and store credit; cards
+  only work on the desk till for now.
+  Open and close the shift, search or scan items, park and retrieve sales
+  on the same browser, take split payments, and print a receipt that
+  includes the sale note. Customer display: `/register-display`.
+- **Catalog** at `/catalog`: products, promotions, price books, brands,
+  suppliers, tags, categories and gift cards. **Add product** stays off
+  until **Retail Store Settings > Allow Add Product** is turned on
+  (the previous till stays the product master until the 1 Feb 2027 cutover).
 - **Enhanced POS UI**: a clean layout for the standard ERPNext Point of Sale,
   with barcode scanning and item search, and the cart on the right.
 - **Register cash counts**: open and close the register by counting bills and
@@ -222,7 +232,8 @@ single cash amount.
 | \`retail/install.py\` | Creates required roles and ensures scheduled jobs exist |
 | \`retail/retail/doctype/\` | DocTypes for outlets, staff, shifts, timesheets, commissions and registers |
 | \`retail/fixtures/\` | Roles, custom fields, scripts, notifications, web pages, web forms and sidebar |
-| \`retail/www/\`, \`retail/templates/\` | Staff portal landing page and navigation |
+| \`retail_store/www/\` | Staff portal, web register (\`/register\`), customer display, catalog |
+| \`retail_store/templates/\` | Staff portal navigation and the POS receipt print format |
 | \`retail/pos/\` | Register cash count and quick customer server code |
 | \`retail/public/\` | POS and shift scheduling JavaScript and CSS |
 | \`retail/loyalty.py\` | Loyalty points earned on the pre-tax amount |

@@ -65,6 +65,18 @@ fixtures = [
                     "Sales Invoice-is_backfilled_sale",
                     "POS Closing Entry-till_cash_net_movement",
                     "POS Closing Entry-till_cash_movements_summary",
+                    "Sales Invoice-retail_web_register",
+                    "Payment Entry-retail_opening_entry",
+                    "Sales Invoice-retail_parked",
+                    "Sales Invoice-retail_device_id",
+                    "Sales Invoice-retail_opening_entry",
+                    "Sales Invoice-retail_park_note",
+                    "POS Profile-retail_hidden_payment_modes",
+                    "Sales Invoice Payment-gift_card",
+                    "Sales Invoice-retail_discount_log",
+                    "Sales Invoice-retail_discount_applied_by",
+                    "Sales Invoice-retail_pricing_rule",
+                    "POS Closing Entry-retail_discount_summary",
                 ],
             ]
         ],
@@ -201,6 +213,7 @@ fixtures = [
 
 website_route_rules = [
     {"from_route": "/staff", "to_route": "staff"},
+    {"from_route": "/register/display", "to_route": "register-display"},
 ]
 
 # The old clock form was replaced by /clock.
@@ -252,16 +265,31 @@ doc_events = {
             "retail_store.store_credit.validate_invoice",
             "retail_store.pos.walk_in.skip_loyalty_points",
             "retail_store.pos.discounts.validate_invoice",  # discount limit per role
+            "retail_store.pos.gift_cards.validate_invoice",
+            "retail_store.pos.register_discounts.validate_selected_discount",
         ],
-        "on_submit": "retail_store.store_credit.on_submit_invoice",
-        "on_cancel": "retail_store.store_credit.on_cancel_invoice",
+        "on_submit": [
+            "retail_store.store_credit.on_submit_invoice",
+            "retail_store.pos.gift_cards.on_submit_invoice",
+        ],
+        "on_cancel": [
+            "retail_store.store_credit.on_cancel_invoice",
+            "retail_store.pos.gift_cards.on_cancel_invoice",
+        ],
     },
     "Payment Entry": {
         "validate": "retail_store.store_credit.validate_payment_entry",
     },
     "POS Closing Entry": {
-        "validate": "retail_store.pos.till_cash.adjust_pos_closing_entry",
-        "on_submit": "retail_store.pos.till_cash.add_closing_movements_comment",
+        "validate": [
+            "retail_store.pos.till_cash.adjust_pos_closing_entry",
+            "retail_store.pos.register_discounts.add_closing_discount_summary",
+        ],
+        "on_submit": [
+            "retail_store.pos.till_cash.add_closing_movements_comment",
+            "retail_store.pos.register.on_closing_submit",
+            "retail_store.pos.register_discounts.add_closing_discount_summary",
+        ],
     },
 }
 

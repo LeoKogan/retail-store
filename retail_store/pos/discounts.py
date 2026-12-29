@@ -33,6 +33,26 @@ DEFAULT_MANAGER_LIMIT = 50
 TOLERANCE = 0.01
 
 
+def discount_is_subject_to_role_limit(source="manual"):
+	"""Whether this discount is checked against the cashier's role limit.
+
+	``source`` is ``manual`` (% / $ typed on the till) or ``promotion``
+	(a Pricing Rule or Coupon Code).
+
+	Owner decision: promotions are not exempt. Every discount counts toward
+	the role limit (managers 50%, others 25%).
+	"""
+	return True
+
+
+def discount_limit_message(limit, source="manual"):
+	"""Clear refusal text. A promotion over the cashier's limit needs a manager."""
+	text = _("Max discount for your role is {0}%.").format(_fmt(limit))
+	if source == "promotion":
+		text += " " + _("This promotion is over your limit. A manager is needed to apply it.")
+	return text
+
+
 def get_discount_limit(user=None):
 	"""The highest limit among the user's roles, in percent. None means no limit."""
 	user = user or frappe.session.user
@@ -120,6 +140,10 @@ def validate_invoice(doc, method=None):
 	if doc.get("is_backfilled_sale"):
 		return
 
+	source = "promotion" if (doc.get("coupon_code") or doc.get("retail_pricing_rule")) else "manual"
+	if not discount_is_subject_to_role_limit(source):
+		return
+
 	limit = get_discount_limit()
 	if limit is None:
 		return
@@ -144,7 +168,7 @@ def validate_invoice(doc, method=None):
 		for item, percent in over
 	)
 	frappe.throw(
-		_("Max discount for your role is {0}%.").format(_fmt(limit)) + "<br>" + lines,
+		discount_limit_message(limit, source) + "<br>" + lines,
 		title=_("Discount too high"),
 	)
 
