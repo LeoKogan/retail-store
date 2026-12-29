@@ -134,7 +134,7 @@
           ${closed ? `<div class="rs-banner">Open the register before selling. <button class="rs-btn primary" id="go-open">Open register</button></div>` : ""}
           <div class="rs-search">
             <input id="search" placeholder="Start typing or scanning" autocomplete="off" ${closed ? "disabled" : ""}>
-            <span class="kbd">S</span>
+            <span class="kbd" title="Shortcut S"><svg class="rs-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
           </div>
           <div id="results" class="rs-results" hidden></div>
           <div class="rs-tiles">
@@ -144,7 +144,7 @@
         <aside class="rs-cart">
           <div class="customer" style="position:relative">
             <input id="customer" placeholder="Add a customer" value="${esc(state.cart.customer_name || "")}">
-            <span class="kbd" style="position:absolute;right:8px;top:8px">C</span>
+            <span class="kbd" title="Shortcut C" style="position:absolute;right:8px;top:8px"><svg class="rs-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20c1.5-4 14.5-4 16 0" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
             <div id="cust-results"></div>
           </div>
           <div class="rs-lines">
@@ -167,7 +167,7 @@
           </div>
           <div class="rs-footer">
             <div class="rs-add">
-              <strong>ADD</strong>
+              <strong class="rs-add-label" title="Add"><svg class="rs-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2"/></svg></strong>
               <div class="links">
                 <button class="rs-link" id="discount">Discount</button>
                 <button class="rs-link" id="promo">Promo code</button>
@@ -200,6 +200,33 @@
     return "";
   }
 
+
+  function siteDateFormat() {
+    return (state.boot && state.boot.date_format) || (window.frappe && frappe.boot && frappe.boot.sysdefaults && frappe.boot.sysdefaults.date_format) || "yyyy-mm-dd";
+  }
+  function formatSiteDate(value) {
+    if (!value) return "";
+    const raw = String(value).slice(0, 10);
+    const parts = raw.split("-");
+    if (parts.length !== 3) return raw;
+    const fmt = siteDateFormat();
+    return fmt.replace("yyyy", parts[0]).replace("mm", parts[1]).replace("dd", parts[2]);
+  }
+  function formatSiteTime(value) {
+    if (!value) return "";
+    return String(value).split(".")[0];
+  }
+  function optionList(values, selected) {
+    const opts = ['<option value="">All</option>'].concat((values || []).map((v) => `<option value="${esc(v)}" ${v === selected ? "selected" : ""}>${esc(v)}</option>`));
+    return opts.join("");
+  }
+  function canReturnSale(r) {
+    if (Number(r.is_return)) return false;
+    if (Number(r.grand_total) < 0) return false;
+    if ((r.status_label || "") === "Returned") return false;
+    return true;
+  }
+
   function historyView() {
     const h = state.history;
     const d = h.data || { rows: [], total: 0 };
@@ -214,17 +241,17 @@
       </div>
       ${h.tab === "continue" ? parkedList() : `
       <div class="filters" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
-        <div><label>Date from</label><input type="date" id="h-from" value="${esc(h.filters.from_date || "")}"></div>
-        <div><label>Date to</label><input type="date" id="h-to" value="${esc(h.filters.to_date || "")}"></div>
+        <div><label>Date from</label><input type="text" id="h-from" placeholder="${esc(siteDateFormat())}" value="${esc(h.filters.from_date || "")}"></div>
+        <div><label>Date to</label><input type="text" id="h-to" placeholder="${esc(siteDateFormat())}" value="${esc(h.filters.to_date || "")}"></div>
         <div><label>Time from</label><input type="time" id="h-tfrom" value="${esc(h.filters.from_time || "")}"></div>
         <div><label>Time to</label><input type="time" id="h-tto" value="${esc(h.filters.to_time || "")}"></div>
         <div><label>Customer</label><input id="h-cust" placeholder="Enter a customer" value="${esc(h.filters.customer || "")}"></div>
         <div><label>Receipt or note</label><input id="h-note" placeholder="Enter a receipt or note" value="${esc(h.filters.receipt_or_note || "")}"></div>
-        <div><label>Register</label><input id="h-profile" value="${esc(h.filters.pos_profile || "")}"></div>
-        <div><label>Sold by</label><input id="h-sold" value="${esc(h.filters.sold_by || "")}"></div>
-        <div><label>Status</label><input id="h-status" placeholder="Completed" value="${esc(h.filters.status || "")}"></div>
-        <div><label>Payment method</label><input id="h-pay" value="${esc(h.filters.payment_method || "")}"></div>
-        <div><label>Warehouse</label><input id="h-wh" value="${esc(h.filters.warehouse || "")}"></div>
+        <div><label>Register</label><select id="h-profile">${optionList(d.registers, h.filters.pos_profile)}</select></div>
+        <div><label>Sold by</label><select id="h-sold">${optionList(d.sold_by, h.filters.sold_by)}</select></div>
+        <div><label>Status</label><select id="h-status">${optionList(["Completed", "Returned", "Unpaid"], h.filters.status)}</select></div>
+        <div><label>Payment method</label><select id="h-pay">${optionList(d.payment_methods, h.filters.payment_method)}</select></div>
+        <div><label>Warehouse</label><select id="h-wh">${optionList(d.warehouses, h.filters.warehouse)}</select></div>
       </div>
       <div style="margin:8px 0;display:flex;gap:8px;justify-content:flex-end">
         <button class="rs-btn" id="h-clear">Clear filters</button>
@@ -236,24 +263,24 @@
         <tbody>
           ${d.rows.map((r) => `<tr>
             <td><button class="rs-link" data-expand="${esc(r.doctype)}:${esc(r.name)}">▸</button></td>
-            <td>${esc(r.name)}<div>${esc(r.posting_date)} ${esc(r.posting_time || "")}</div></td>
+            <td>${esc(r.name)}<div>${esc(formatSiteDate(r.posting_date))} ${esc(formatSiteTime(r.posting_time))}</div></td>
             <td>${esc(r.customer_name || "")}<div>${esc(r.email || "")} ${esc(r.phone || "")}</div></td>
             <td>${esc(r.owner)}<div>${esc(r.outlet || "")}</div></td>
             <td>${esc(r.remarks || "")}</td>
             <td>${money(r.grand_total)}</td>
             <td>${esc(r.status_label || r.status)}</td>
-            <td><button class="rs-btn" data-return="${esc(r.doctype)}:${esc(r.name)}">Return</button></td>
+            <td>${canReturnSale(r) ? `<button class="rs-btn" data-return="${esc(r.doctype)}:${esc(r.name)}">Return</button>` : ""}</td>
           </tr>
           ${h.expanded === r.doctype + ":" + r.name ? `<tr><td colspan="8">
             <div class="rs-tabs"><button class="active">Sale details</button></div>
-            <p>${esc(r.posting_date)} ${esc(r.posting_time || "")} · ${esc(r.customer_name || "No customer")} · Sold by ${esc(r.owner)} · ${money(r.grand_total)} · ${esc(r.status_label || "")}</p>
+            <p>${esc(formatSiteDate(r.posting_date))} ${esc(formatSiteTime(r.posting_time))} · ${esc(r.customer_name || "No customer")} · Sold by ${esc(r.owner)} · ${money(r.grand_total)} · ${esc(r.status_label || "")}</p>
             ${(r.items || []).map((i) => `<div>${esc(i.qty)} &nbsp; ${esc(i.item_name)} @ ${money(i.rate)} <span style="float:right">${money(i.amount)}</span></div>`).join("")}
             <p><strong>Note</strong><br>${esc(r.remarks || "")}</p>
             <div class="rs-total-row"><span>Subtotal</span><span>${money(r.net_total || r.grand_total)}</span></div>
             <div class="rs-total-row"><span>SALE TOTAL</span><span>${money(r.grand_total)}</span></div>
             ${(r.payments || []).map((p) => `<div class="rs-total-row"><span>${esc(p.mode_of_payment)}</span><span>${money(p.amount)}</span></div>`).join("")}
             <div class="rs-total-row"><span>Balance</span><span>${money(r.outstanding_amount || 0)}</span></div>
-            <p><button class="rs-btn primary" data-return="${esc(r.doctype)}:${esc(r.name)}">Return items</button>
+            <p>${canReturnSale(r) ? `<button class="rs-btn primary" data-return="${esc(r.doctype)}:${esc(r.name)}">Return items</button>` : ""}
             <button class="rs-btn" onclick="window.print()">Print receipt</button></p>
           </td></tr>` : ""}`).join("")}
         </tbody>

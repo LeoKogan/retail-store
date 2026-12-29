@@ -136,3 +136,15 @@ body:has(.rs-web-pos) .page_content { padding: 0 !important; margin: 0 !importan
   .rs-sidebar-toggle { display: inline-flex !important; }
 }
 .rs-sidebar-toggle { display: none; margin: 8px 0; }
+
+.rs-ico { width: 16px; height: 16px; display: block; }
+.rs-search .kbd, .customer .kbd { color: var(--text-muted, #6b7280); display: inline-flex; align-items: center; }
+.rs-pay { background: var(--primary, #171717); color: #fff; }
+.rs-pay:disabled { background: var(--subtle-fg, #e5e7eb); color: var(--text-muted, #6b7280); opacity: 1; cursor: not-allowed; }
+.rs-footer { background: var(--card-bg, #fff); border: 1px solid var(--border-color, #e5e7eb); border-radius: 14px; margin: 12px; }
+.rs-pos-sub { display: flex; flex-direction: column; padding: 4px 0 4px 16px; gap: 2px; }
+.rs-pos-sub a { font-size: 13px; }
+.rs-sidebar-toggle { display: none; }
+@media (max-width: 820px) and (orientation: portrait) {
+  .rs-sidebar-toggle { display: inline-flex; margin: 8px; }
+}

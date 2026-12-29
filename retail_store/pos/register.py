@@ -354,6 +354,7 @@ def get_boot() -> dict:
 		"expired_gift_card_mode": get_expired_mode(),
 		"can_manage_cash": False,
 		"discount_limit": get_discount_limit(),
+		"date_format": frappe.db.get_single_value("System Settings", "date_format") or "yyyy-mm-dd",
 	}
 	from retail_store.pos.till_cash import can_manage_till_cash
 
@@ -932,7 +933,7 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 				return False
 		if filters.get("sold_by") and filters["sold_by"] not in (row.get("owner") or ""):
 			return False
-		if filters.get("status") and _history_status(row) != filters["status"]:
+		if filters.get("status") and _history_status(row).lower() != str(filters["status"]).strip().lower():
 			return False
 		return True
 
@@ -977,7 +978,7 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 				kept.append(row)
 		rows = kept
 
-	rows.sort(key=lambda r: (str(r.get("posting_date") or ""), str(r.get("posting_time") or ""), r.name), reverse=True)
+	rows.sort(key=lambda r: (str(r.get("posting_date") or ""), str(r.get("posting_time") or "").split(".")[0].zfill(8), r.name), reverse=True)
 	total = len(rows)
 	page = rows[start : start + limit]
 	for row in page:
@@ -997,7 +998,23 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 			filters={"parent": row.name, "parenttype": row.doctype},
 			fields=["mode_of_payment", "amount"],
 		)
-	return {"rows": page, "total": total, "start": start, "limit": limit}
+	for row in page:
+		row["posting_time"] = str(row.get("posting_time") or "").split(".")[0]
+	registers = sorted({r.get("pos_profile") for r in rows if r.get("pos_profile")})
+	sold_by = sorted({r.get("owner") for r in rows if r.get("owner")})
+	warehouses = sorted({r.get("set_warehouse") for r in rows if r.get("set_warehouse")})
+	payment_methods = [m.name for m in frappe.get_all("Mode of Payment", filters={"enabled": 1}, fields=["name"], order_by="name")]
+	return {
+		"rows": page,
+		"total": total,
+		"start": start,
+		"limit": limit,
+		"registers": registers,
+		"sold_by": sold_by,
+		"warehouses": warehouses,
+		"payment_methods": payment_methods,
+		"date_format": frappe.db.get_single_value("System Settings", "date_format") or "yyyy-mm-dd",
+	}
 
 
 @frappe.whitelist()
