@@ -23,6 +23,17 @@ business data.
   till, alone or together with cash or card. Returns can be refunded to store
   credit, and every change is listed under **Store Credit Entry**.
 
+- **Discount limits by role**: till users can edit discounts and rates, but a
+  sale is refused when a line ends up more than 25% below its price list rate
+  for employees, or more than 50% for Store Manager and Sales Store Manager.
+  System Manager and Administrator have no limit. The two limits are in
+  **Retail Store Settings > POS Discounts**. The line discount, a rate typed in
+  by hand and the invoice discount count together, so they can't be stacked
+  past the limit. Returns, backfilled sales and Sales Invoices that aren't POS
+  sales aren't checked. On migrate, every POS Profile gets *Allow User to Edit
+  Discount* and *Allow User to Edit Rate* turned on, and new POS Profiles start
+  with both on.
+
 - **Past sales from another system**: import them as Sales Invoices with
   `external_id` (the sale's ID in that system; a second import of the same
   sale is refused) and `is_backfilled_sale = 1`. Marked sales earn no loyalty
