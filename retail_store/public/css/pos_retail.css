@@ -11,17 +11,18 @@
  */
 
 body.retail-pos-ui {
-	--ls-green: #2fb344;
-	--ls-green-hover: #28a03c;
-	--ls-green-muted: #e8f8eb;
-	--ls-nav: #1f1f1f;
-	--ls-nav-text: #f4f4f4;
-	--ls-bg: #f2f3f5;
-	--ls-panel: #ffffff;
-	--ls-border: #e2e4e8;
-	--ls-text: #1a1a1a;
-	--ls-muted: #6b7280;
-	--ls-font: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+	/* Colours come from the ERPNext theme tokens, so the till follows light and dark mode. */
+	--ls-green: var(--btn-primary);
+	--ls-green-hover: var(--btn-primary);
+	--ls-green-muted: var(--subtle-fg);
+	--ls-nav: var(--navbar-bg);
+	--ls-nav-text: var(--text-color);
+	--ls-bg: var(--bg-color);
+	--ls-panel: var(--card-bg);
+	--ls-border: var(--border-color);
+	--ls-text: var(--text-color);
+	--ls-muted: var(--text-muted);
+	--ls-font: var(--font-stack);
 	--btn-primary: var(--ls-green);
 	background: var(--ls-bg) !important;
 	font-family: var(--ls-font);
@@ -34,7 +35,7 @@ body.retail-pos-ui #desk-dock.dock,
 body.retail-pos-ui .dock {
 	background: var(--ls-nav) !important;
 	color: var(--ls-nav-text) !important;
-	border-color: #111 !important;
+	border-color: var(--border-color) !important;
 }
 
 body.retail-pos-ui #desk-dock .dock-item,
@@ -53,12 +54,12 @@ body.retail-pos-ui #desk-dock use {
 }
 
 body.retail-pos-ui #desk-dock .dock-item:hover {
-	background: #2a2a2a !important;
+	background: var(--fg-hover-color) !important;
 }
 
 body.retail-pos-ui #desk-dock .dock-item.active {
-	background: #3a3a3a !important;
-	color: #fff !important;
+	background: var(--sidebar-select-color) !important;
+	color: var(--text-color) !important;
 }
 
 /* Legacy desk chrome, if a skin still uses these. */
@@ -71,7 +72,7 @@ body.retail-pos-ui .standard-sidebar,
 body.retail-pos-ui .sidebar-toggle-icon {
 	background: var(--ls-nav) !important;
 	color: var(--ls-nav-text) !important;
-	border-color: #111 !important;
+	border-color: var(--border-color) !important;
 }
 
 body.retail-pos-ui .navbar .navbar-brand,
@@ -184,9 +185,9 @@ body.retail-pos-ui .items-selector .search-field .form-control,
 body.retail-pos-ui .items-selector .search-field .awesomplete > input {
 	height: 48px !important;
 	min-height: 48px !important;
-	border: 1px solid #c9cdd4 !important;
+	border: 1px solid var(--dark-border-color) !important;
 	border-radius: 8px !important;
-	background: #fff !important;
+	background: var(--control-bg) !important;
 	font-size: 16px !important;
 	padding: 8px 14px 8px 40px !important;
 	box-shadow: none !important;
@@ -233,7 +234,7 @@ body.retail-pos-ui:not(.retail-pos-show-grid):not(.retail-pos-searching) .point-
 	display: block;
 	margin-top: 28vh;
 	text-align: center;
-	color: #9aa0a6;
+	color: var(--text-light);
 	font-size: 15px;
 	pointer-events: none;
 }
@@ -290,10 +291,10 @@ body.retail-pos-ui .customer-section .customer-field input,
 body.retail-pos-ui .customer-section .customer-field .form-control,
 body.retail-pos-ui .customer-section .customer-field .awesomplete > input {
 	height: 40px !important;
-	border: 1px solid #c9cdd4 !important;
+	border: 1px solid var(--dark-border-color) !important;
 	border-radius: 8px !important;
 	font-size: 14px !important;
-	background: #fff !important;
+	background: var(--control-bg) !important;
 }
 
 body.retail-pos-ui .customer-section .customer-display {
@@ -382,7 +383,7 @@ body.retail-pos-ui .add-discount-wrapper {
 	align-items: center;
 	color: var(--ls-green) !important;
 	font-weight: 600;
-	border: 1px dashed #bfe8c6;
+	border: 1px dashed var(--dark-border-color);
 	border-radius: 8px;
 	padding: 8px 10px !important;
 	margin-bottom: 10px;
@@ -409,7 +410,7 @@ body.retail-pos-ui .customer-cart-container .checkout-btn,
 body.retail-pos-ui .cart-totals-section > .checkout-btn,
 body.retail-pos-ui .numpad-section > .checkout-btn {
 	background: var(--ls-green) !important;
-	color: #fff !important;
+	color: var(--neutral) !important;
 	border: 0 !important;
 	border-radius: 10px !important;
 	min-height: 56px !important;
@@ -428,8 +429,9 @@ body.retail-pos-ui .numpad-section > .checkout-btn {
 body.retail-pos-ui .customer-cart-container .checkout-btn:hover,
 body.retail-pos-ui .cart-totals-section > .checkout-btn:hover,
 body.retail-pos-ui .numpad-section > .checkout-btn:hover {
-	background: var(--ls-green-hover) !important;
-	color: #fff !important;
+	background: var(--ls-green) !important;
+	filter: brightness(1.15);
+	color: var(--neutral) !important;
 }
 
 body.retail-pos-ui .edit-cart-btn {
@@ -443,7 +445,7 @@ body.retail-pos-ui .payment-container .complete-btn,
 body.retail-pos-ui .payment-container .submit-btn,
 body.retail-pos-ui .pos-payment .primary-action {
 	background: var(--ls-green) !important;
-	color: #fff !important;
+	color: var(--neutral) !important;
 	border-radius: 10px !important;
 	font-weight: 700 !important;
 }
