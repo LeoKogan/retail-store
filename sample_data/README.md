@@ -91,7 +91,7 @@ Download a blank template from Data Import if you want to compare headers on you
 
 1. Set the default Company to `CRAFTED` (or your company) in Global Defaults.
 2. In **Retail Store Settings**, check that **Outlet Warehouse Group** is `Retail - CGS`.
-3. Create a POS Profile if you want to test the register (warehouse, price list, Cash mode of payment).
+3. To test the registers, click **Set Up Stores** in the **Store Outlets** list. It creates a register and accounts for the sample stores.
 4. Open `/staff`, `/manage-shifts`, `/clock`, `/my-tasks`, and `/sales-goals` as the sample employee or as Administrator.
 
 Purchase Order `PUR-ORD-SAMPLE-0001` is imported as a draft. Submit it from the form if you want a submitted order.
