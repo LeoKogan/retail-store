@@ -95,3 +95,21 @@ def _points(eligible, collection_factor):
 		return 0
 	ratio = Decimal(str(round(eligible, 6))) / Decimal(str(collection_factor))
 	return int(math.floor(ratio))
+
+
+@frappe.whitelist(methods=["POST"])
+def set_loyalty_program(customer: str, loyalty_program: str) -> None:
+	"""Replaces ERPNext's method of the same name (override_whitelisted_methods in hooks.py).
+
+	The POS screen calls it twice at the same moment for every customer with a loyalty
+	program, and each call saves the Customer. The second save then fails, and the
+	cashier sees "Customer has been modified after you have opened it". Here the second
+	call waits for the first, finds the program already set and saves nothing.
+	"""
+	current = frappe.db.get_value("Customer", customer, "loyalty_program", for_update=True)
+	if current == loyalty_program:
+		return
+
+	from erpnext.accounts.doctype.sales_invoice.sales_invoice import set_loyalty_program as standard
+
+	standard(customer, loyalty_program)

@@ -218,6 +218,11 @@ doc_events = {
     },
 }
 
+# The POS sets a customer's loyalty program twice at once. See retail_store/loyalty.py.
+override_whitelisted_methods = {
+    "erpnext.accounts.doctype.sales_invoice.sales_invoice.set_loyalty_program": "retail_store.loyalty.set_loyalty_program",
+}
+
 doctype_js = {
     "Store Schedule": "public/js/store_schedule.js",
 }

@@ -9,6 +9,8 @@
  *   - puts focus back on the search / scan field after each cart change,
  *     unless the cashier is typing in another field
  *   - says "Refund" instead of "Pay" on returns
+ *   - stops Enter in another field (discount, quantity, customer) from adding
+ *     the item that is still in the search box a second time
  *   - shows the standard item results in the left pane while the search
  *     box has text, so a partial query (e.g. THC-HWCT) is clickable;
  *     an exact SKU/barcode still auto-adds when POS Settings say so
@@ -254,6 +256,41 @@
 	} else {
 		onRoute();
 	}
+
+	// ERPNext adds the one item found whenever Enter is pressed while the search
+	// box has text, wherever the cursor is. Confirming a discount with Enter
+	// then puts another unit in the cart. Only let Enter through when the
+	// cashier isn't in another field or a dialog.
+	window.retail_pos?.on_bundle(() => {
+		const proto = erpnext.PointOfSale.ItemSelector.prototype;
+		const standard = proto.attach_shortcuts;
+
+		proto.attach_shortcuts = function () {
+			const selector = this;
+			const keys = frappe.ui.keys;
+			const on = keys.on;
+			keys.on = function (key, handler) {
+				if (key !== "enter") return on.apply(keys, arguments);
+				return on.call(keys, key, function (e) {
+					const target = e?.target;
+					const search = selector.search_field?.$input?.[0];
+					if (
+						target &&
+						target !== search &&
+						target.closest?.("input, textarea, select, [contenteditable=true], .modal")
+					) {
+						return;
+					}
+					return handler.apply(this, arguments);
+				});
+			};
+			try {
+				return standard.apply(this, arguments);
+			} finally {
+				keys.on = on;
+			}
+		};
+	});
 
 	// Capture-phase so we see ERPNext's own input/clear (set_search_value
 	// triggers "input") and reveal or hide results immediately.

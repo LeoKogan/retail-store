@@ -308,7 +308,6 @@ def close_register(
 		row.difference = flt(row.closing_amount - row.expected_amount, 2)
 
 	closing.insert()
-	closing.submit()
 
 	for name, (lines, amount) in counted_cash.items():
 		row = rows[name]
@@ -323,6 +322,10 @@ def close_register(
 			closing_entry=closing.name,
 			notes=notes,
 		)
+
+	# Submit after the counts are saved. ERPNext commits while it submits, so a
+	# count that failed after this would be lost with the register already closed.
+	closing.submit()
 
 	if notes:
 		closing.add_comment("Comment", _("Cashier note: {0}").format(frappe.utils.escape_html(notes)))
