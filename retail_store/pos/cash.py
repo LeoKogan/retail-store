@@ -59,11 +59,20 @@ def _profile_modes(pos_profile: str) -> list[dict]:
 			{
 				"mode_of_payment": row.mode_of_payment,
 				"type": mode_type,
-				"is_cash": mode_type == "Cash",
+				"is_cash": _is_drawer_cash(row.mode_of_payment, mode_type),
 				"default": row.default,
 			}
 		)
 	return modes
+
+
+def _is_drawer_cash(mode_of_payment: str, mode_type: str | None) -> bool:
+	"""Cash that sits in the drawer and gets counted.
+
+	Bookkeeping modes such as "Cash Rounding" are type Cash in ERPNext but hold no
+	bills or coins, so they get no count block of their own.
+	"""
+	return mode_type == "Cash" and "rounding" not in (mode_of_payment or "").lower()
 
 
 def _company_currency(company: str) -> str:
@@ -223,7 +232,7 @@ def get_closing_context(pos_opening_entry: str) -> dict:
 	for name in sorted(opened_modes - known):
 		mode_type = frappe.db.get_value("Mode of Payment", name, "type")
 		context["modes"].append(
-			{"mode_of_payment": name, "type": mode_type, "is_cash": mode_type == "Cash", "default": 0}
+			{"mode_of_payment": name, "type": mode_type, "is_cash": _is_drawer_cash(name, mode_type), "default": 0}
 		)
 	context.update(
 		{
