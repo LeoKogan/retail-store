@@ -167,7 +167,7 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
 11. Ensure the scheduler is enabled. Create **Store Shift** shifts and
     **Sales Targets** as needed.
     - Set a **Leave Approver** on each employee, so that requests from the
-      **Block Time Off** page reach a manager. Blocked days need no leave
+      **Time Off** section of **/clock** reach a manager. Blocked days need no leave
       allocation and don't change pay.
     - Every hour the app fills **Actual Sales** on Store Sales Targets, and
       Store Sales By Employee, from the till: before tax, after discounts and

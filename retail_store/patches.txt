@@ -3,6 +3,7 @@
 [pre_model_sync]
 retail_store.patches.v0_5.rename_retail_automation
 retail_store.patches.v0_7.rename_store_schedule
+retail_store.patches.v0_6.move_time_off_to_clock
 
 [post_model_sync]
 retail_store.patches.v0_4.remove_cashier_close_merge_store_roles

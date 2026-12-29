@@ -1,7 +1,7 @@
 """One menu for the web pages of the retail apps, with only what the person's roles open.
 
 A page shows it when its context has `retail_menu_page` set, or when it uses the
-"Employee Side Bar" (the staff Web Pages, the Block Time Off form and the label page).
+"Employee Side Bar" (the staff Web Pages, the time off form and the label page).
 It is drawn by templates/includes/web_sidebar.html.
 
 Other apps add their own entries with a hook. The function takes no arguments and
@@ -93,7 +93,13 @@ def get_menu_items():
 			also=("/my-shifts",),
 		),
 		item("Staff", "My Tasks", "/my-tasks", "What to do today"),
-		item("Staff", "Block Time Off", "/block-time-off", "Ask for days off"),
+		item(
+			"Staff",
+			"My Time Off Requests",
+			"/clock#time-off",
+			"View or request time off",
+			also=("/block-time-off",),
+		),
 		item("Staff", "Sales Goals", "/sales-goals", "Targets and commissions"),
 	]
 

@@ -378,8 +378,8 @@ standard_portal_menu_items = [
         "role": "Employee"
     },
     {
-        "title": "Block Time Off",
-        "route": "/block-time-off",
+        "title": "My Time Off Requests",
+        "route": "/clock#time-off",
         "reference_doctype": "Leave Application",
         "role": "Employee"
     },
