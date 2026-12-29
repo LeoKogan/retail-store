@@ -100,26 +100,26 @@ class TillSalesTest(unittest.TestCase):
 			self.goals.prepare_lights_on_goals(self.outlet(dict(month="May"), dict(month="May")))
 
 	def test_a_past_sale_belongs_to_the_store_on_its_rows(self):
-		"""Not to the register of whoever ran the import, and never to wholesale."""
+		"""Not to the register of whoever ran the import, and never to online and other sales."""
 		past = dict(base_net_total=60, backfilled=1, item_warehouse="WH-S")
 		for register in ("WH-W", None):
 			outlets, employees = self.add_up(dict(past, warehouse=register))
 			self.assertEqual((outlets, employees), ({("D1", "South"): 60}, {}))
 
-	def test_wholesale_from_a_store_counts_for_that_store(self):
+	def test_an_online_order_from_a_store_counts_for_that_store(self):
 		row = lambda amount, warehouse, docstatus=1: types.SimpleNamespace(
 			docstatus=docstatus, posting_date="D1", warehouse=warehouse, base_net_amount=amount
 		)
 		self.assertEqual(
 			self.sales.add_invoiced_sales(
 				{("D1", "West"): 100},
-				[row(30, "WH-W"), row(-5, "WH-W"), row(40, "WH-S", 2), row(900, "Wholesale")],
+				[row(30, "WH-W"), row(-5, "WH-W"), row(40, "WH-S", 2), row(900, "Online")],
 				{"WH-W": "West", "WH-S": "South"},
 			),
 			{("D1", "West"): 125, ("D1", "South"): 0},
 		)
 
-	def test_wholesale_is_what_the_store_tills_did_not_sell(self):
+	def test_other_sales_are_what_no_store_sold(self):
 		class Row(types.SimpleNamespace):
 			def get(self, key):
 				return getattr(self, key, None)
@@ -129,13 +129,13 @@ class TillSalesTest(unittest.TestCase):
 			return Row(**{**base, **kw})
 
 		self.assertEqual(
-			self.goals.add_up_wholesale(
+			self.goals.add_up_other_sales(
 				[
 					invoice(500, is_pos=1, warehouse="WH-W"),  # a store's till
 					invoice(70, is_pos=1, set_warehouse="WH-S"),
 					invoice(60, is_pos=1, backfilled=1, item_warehouse="WH-S"),  # a past store sale
-					invoice(1000, item_warehouse="Wholesale"),
-					invoice(-100),  # a wholesale return
+					invoice(1000, item_warehouse="Online"),
+					invoice(-100),  # an online return
 					invoice(30, item_warehouse="WH-W"),  # invoiced from a store's warehouse
 				],
 				{"WH-W", "WH-S"},
