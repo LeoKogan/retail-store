@@ -11,29 +11,29 @@
  */
 
 body.retail-pos-ui {
-	--ls-green: #2fb344;
-	--ls-green-hover: #28a03c;
-	--ls-green-muted: #e8f8eb;
-	--ls-nav: #1f1f1f;
-	--ls-nav-text: #f4f4f4;
-	--ls-bg: #f2f3f5;
-	--ls-panel: #ffffff;
-	--ls-border: #e2e4e8;
-	--ls-text: #1a1a1a;
-	--ls-muted: #6b7280;
-	--ls-font: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-	--btn-primary: var(--ls-green);
-	background: var(--ls-bg) !important;
-	font-family: var(--ls-font);
-	color: var(--ls-text);
+	--till-green: #2fb344;
+	--till-green-hover: #28a03c;
+	--till-green-muted: #e8f8eb;
+	--till-nav: #1f1f1f;
+	--till-nav-text: #f4f4f4;
+	--till-bg: #f2f3f5;
+	--till-panel: #ffffff;
+	--till-border: #e2e4e8;
+	--till-text: #1a1a1a;
+	--till-muted: #6b7280;
+	--till-font: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+	--btn-primary: var(--till-green);
+	background: var(--till-bg) !important;
+	font-family: var(--till-font);
+	color: var(--till-text);
 }
 
 /* Dark left dock (Frappe v16 #desk-dock). CSS recolours the existing rail. */
 body.retail-pos-ui #desk-dock,
 body.retail-pos-ui #desk-dock.dock,
 body.retail-pos-ui .dock {
-	background: var(--ls-nav) !important;
-	color: var(--ls-nav-text) !important;
+	background: var(--till-nav) !important;
+	color: var(--till-nav-text) !important;
 	border-color: #111 !important;
 }
 
@@ -42,14 +42,14 @@ body.retail-pos-ui #desk-dock .dock-item-icon,
 body.retail-pos-ui #desk-dock .dock-item-label,
 body.retail-pos-ui #desk-dock .dock-utilities,
 body.retail-pos-ui #desk-dock .shell-header {
-	color: var(--ls-nav-text) !important;
+	color: var(--till-nav-text) !important;
 }
 
 body.retail-pos-ui #desk-dock svg,
 body.retail-pos-ui #desk-dock svg *,
 body.retail-pos-ui #desk-dock use {
-	color: var(--ls-nav-text) !important;
-	stroke: var(--ls-nav-text) !important;
+	color: var(--till-nav-text) !important;
+	stroke: var(--till-nav-text) !important;
 }
 
 body.retail-pos-ui #desk-dock .dock-item:hover {
@@ -69,8 +69,8 @@ body.retail-pos-ui .body-sidebar,
 body.retail-pos-ui .desk-sidebar,
 body.retail-pos-ui .standard-sidebar,
 body.retail-pos-ui .sidebar-toggle-icon {
-	background: var(--ls-nav) !important;
-	color: var(--ls-nav-text) !important;
+	background: var(--till-nav) !important;
+	color: var(--till-nav-text) !important;
 	border-color: #111 !important;
 }
 
@@ -84,15 +84,15 @@ body.retail-pos-ui .body-sidebar a,
 body.retail-pos-ui .body-sidebar .sidebar-item-label,
 body.retail-pos-ui .body-sidebar .item-anchor,
 body.retail-pos-ui .desk-sidebar a {
-	color: var(--ls-nav-text) !important;
+	color: var(--till-nav-text) !important;
 }
 
 body.retail-pos-ui .page-head,
 body.retail-pos-ui .page-head .page-title,
 body.retail-pos-ui .page-head h3,
 body.retail-pos-ui .page-container {
-	background: var(--ls-bg) !important;
-	border-color: var(--ls-border) !important;
+	background: var(--till-bg) !important;
+	border-color: var(--till-border) !important;
 }
 
 body.retail-pos-ui .page-container {
@@ -103,7 +103,7 @@ body.retail-pos-ui .layout-main-section,
 body.retail-pos-ui .layout-main-section-wrapper,
 body.retail-pos-ui .page-body,
 body.retail-pos-ui .page-content {
-	background: var(--ls-bg) !important;
+	background: var(--till-bg) !important;
 	box-shadow: none !important;
 	border: 0 !important;
 }
@@ -111,10 +111,10 @@ body.retail-pos-ui .page-content {
 /* Main POS grid: give the sale/cart panel more width (wide right
    sale column is the visual focus). */
 body.retail-pos-ui .point-of-sale-app {
-	background: var(--ls-bg);
+	background: var(--till-bg);
 	gap: 16px;
 	padding: 12px 16px 16px;
-	font-family: var(--ls-font);
+	font-family: var(--till-font);
 }
 
 body.retail-pos-ui .point-of-sale-app > .items-selector {
@@ -158,8 +158,8 @@ body.retail-pos-ui .point-of-sale-app > .items-selector > .filter-section {
 	grid-template-columns: none !important;
 	align-items: center;
 	gap: 12px;
-	background: var(--ls-panel) !important;
-	border: 1px solid var(--ls-border);
+	background: var(--till-panel) !important;
+	border: 1px solid var(--till-border);
 	border-radius: 10px;
 	box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 	padding: 12px 16px;
@@ -243,8 +243,8 @@ body.retail-pos-ui:not(.retail-pos-show-grid):not(.retail-pos-searching) .point-
    tiles and a list layout (.hide-item-image). */
 body.retail-pos-ui.retail-pos-show-grid .items-selector > .items-container,
 body.retail-pos-ui.retail-pos-searching .items-selector > .items-container {
-	background: var(--ls-panel);
-	border: 1px solid var(--ls-border);
+	background: var(--till-panel);
+	border: 1px solid var(--till-border);
 	border-radius: 10px;
 	margin-top: 12px;
 	flex: 1 1 auto;
@@ -261,8 +261,8 @@ body.retail-pos-ui.retail-pos-searching:not(.retail-pos-show-grid) .point-of-sal
 
 /* Wide right-hand sale / cart panel. */
 body.retail-pos-ui .customer-cart-container {
-	background: var(--ls-panel);
-	border: 1px solid var(--ls-border);
+	background: var(--till-panel);
+	border: 1px solid var(--till-border);
 	border-radius: 12px;
 	box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
 	overflow: hidden;
@@ -282,7 +282,7 @@ body.retail-pos-ui .customer-cart-container .pos-card {
 /* Customer sits at the top of the cart. */
 body.retail-pos-ui .customer-cart-container > .customer-section {
 	padding: 12px 16px !important;
-	border-bottom: 1px solid var(--ls-border) !important;
+	border-bottom: 1px solid var(--till-border) !important;
 	overflow: visible !important;
 }
 
@@ -302,7 +302,7 @@ body.retail-pos-ui .customer-section .customer-display {
 
 body.retail-pos-ui .customer-section .customer-name {
 	font-weight: 600;
-	color: var(--ls-text);
+	color: var(--till-text);
 }
 
 body.retail-pos-ui .cart-container,
@@ -319,13 +319,13 @@ body.retail-pos-ui .cart-label {
 	font-weight: 600;
 	letter-spacing: 0.02em;
 	text-transform: uppercase;
-	color: var(--ls-muted);
+	color: var(--till-muted);
 	padding: 12px 0 8px !important;
 }
 
 body.retail-pos-ui .cart-header {
-	border-bottom: 1px solid var(--ls-border);
-	color: var(--ls-muted);
+	border-bottom: 1px solid var(--till-border);
+	color: var(--till-muted);
 	font-size: 12px;
 	font-weight: 600;
 	text-transform: uppercase;
@@ -346,7 +346,7 @@ body.retail-pos-ui .cart-item-wrapper {
 body.retail-pos-ui .cart-item-wrapper .item-name {
 	font-weight: 600;
 	font-size: 14px;
-	color: var(--ls-text);
+	color: var(--till-text);
 	white-space: normal !important;
 }
 
@@ -356,23 +356,23 @@ body.retail-pos-ui .cart-item-wrapper .item-qty {
 
 body.retail-pos-ui .cart-item-wrapper .item-rate {
 	font-weight: 700;
-	color: var(--ls-text);
+	color: var(--till-text);
 }
 
 body.retail-pos-ui .seperator {
-	border-color: var(--ls-border) !important;
+	border-color: var(--till-border) !important;
 	margin-left: 0 !important;
 	margin-right: 0 !important;
 }
 
 body.retail-pos-ui .no-item-wrapper {
-	color: var(--ls-muted);
+	color: var(--till-muted);
 	padding: 32px 8px;
 }
 
 /* Discount line, totals, then the big green Pay button. */
 body.retail-pos-ui .cart-totals-section {
-	border-top: 1px solid var(--ls-border);
+	border-top: 1px solid var(--till-border);
 	padding-top: 12px !important;
 	margin-top: auto;
 }
@@ -380,20 +380,20 @@ body.retail-pos-ui .cart-totals-section {
 body.retail-pos-ui .add-discount-wrapper {
 	display: flex !important;
 	align-items: center;
-	color: var(--ls-green) !important;
+	color: var(--till-green) !important;
 	font-weight: 600;
 	border: 1px dashed #bfe8c6;
 	border-radius: 8px;
 	padding: 8px 10px !important;
 	margin-bottom: 10px;
-	background: var(--ls-green-muted);
+	background: var(--till-green-muted);
 }
 
 body.retail-pos-ui .item-qty-total-container,
 body.retail-pos-ui .net-total-container,
 body.retail-pos-ui .tax-row,
 body.retail-pos-ui .grand-total-container {
-	color: var(--ls-text);
+	color: var(--till-text);
 	padding: 4px 0 !important;
 	font-size: 14px;
 }
@@ -408,7 +408,7 @@ body.retail-pos-ui .grand-total-container {
 body.retail-pos-ui .customer-cart-container .checkout-btn,
 body.retail-pos-ui .cart-totals-section > .checkout-btn,
 body.retail-pos-ui .numpad-section > .checkout-btn {
-	background: var(--ls-green) !important;
+	background: var(--till-green) !important;
 	color: #fff !important;
 	border: 0 !important;
 	border-radius: 10px !important;
@@ -428,7 +428,7 @@ body.retail-pos-ui .numpad-section > .checkout-btn {
 body.retail-pos-ui .customer-cart-container .checkout-btn:hover,
 body.retail-pos-ui .cart-totals-section > .checkout-btn:hover,
 body.retail-pos-ui .numpad-section > .checkout-btn:hover {
-	background: var(--ls-green-hover) !important;
+	background: var(--till-green-hover) !important;
 	color: #fff !important;
 }
 
@@ -442,15 +442,15 @@ body.retail-pos-ui .edit-cart-btn {
 body.retail-pos-ui .payment-container .complete-btn,
 body.retail-pos-ui .payment-container .submit-btn,
 body.retail-pos-ui .pos-payment .primary-action {
-	background: var(--ls-green) !important;
+	background: var(--till-green) !important;
 	color: #fff !important;
 	border-radius: 10px !important;
 	font-weight: 700 !important;
 }
 
 body.retail-pos-ui .item-details-container {
-	background: var(--ls-panel);
-	border: 1px solid var(--ls-border);
+	background: var(--till-panel);
+	border: 1px solid var(--till-border);
 	border-radius: 12px;
 	box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
 }
