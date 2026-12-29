@@ -11,8 +11,9 @@ def get_context(context):
 		raise frappe.Redirect
 	require_catalog()
 	context.no_cache = 1
-	context.show_sidebar = False
-	context.no_header = 1
-	context.full_width = 1
+	context.show_sidebar = True
+	context.website_sidebar = "Employee Side Bar"
+	context.no_header = 0
+	context.full_width = 0
 	context.title = "Catalog"
 	context.csrf_token = frappe.sessions.get_csrf_token()

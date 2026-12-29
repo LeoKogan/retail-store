@@ -26,6 +26,91 @@ from retail_store.store_credit import get_till_credit, is_walk_in_customer
 DISPLAY_KEY = "retail_web_pos_display"
 
 
+
+def sale_opening_error(shift, pos_profile: str | None) -> str | None:
+	"""Why a checkout must be refused, or None when this cashier has the profile open."""
+	if not shift:
+		return "Open the register before taking a payment."
+	shift_profile = shift.get("pos_profile") if isinstance(shift, dict) else getattr(shift, "pos_profile", None)
+	if pos_profile and shift_profile and shift_profile != pos_profile:
+		return (
+			f"Open the register for {pos_profile} before taking a payment. "
+			f"Your open register is {shift_profile}."
+		)
+	return None
+
+
+def _draft_is_backfilled(data: dict) -> bool:
+	"""History imports post past sales without a shift. Same exemption as the discount limit."""
+	name = (data or {}).get('name')
+	if not name:
+		return False
+	for dt in (get_sale_doctype(), 'Sales Invoice', 'POS Invoice'):
+		if not frappe.db.exists(dt, name):
+			continue
+		if frappe.get_meta(dt).has_field('is_backfilled_sale'):
+			return bool(frappe.db.get_value(dt, name, 'is_backfilled_sale'))
+		return False
+	return False
+
+
+def require_open_register(pos_profile: str | None, data: dict | None = None):
+	"""Reject a sale unless this cashier has an open POS Opening Entry for that profile."""
+	if data and _draft_is_backfilled(data):
+		return _open_shift()
+	shift = _open_shift()
+	message = sale_opening_error(shift, pos_profile)
+	if message:
+		frappe.throw(_(message))
+	return shift
+
+
+def return_block_reason(*, is_return=0, grand_total=0, fully_returned=False) -> str | None:
+	"""Why a return must be refused, or None when the invoice can be returned."""
+	if cint(is_return):
+		return "This invoice is itself a return and cannot be returned."
+	if flt(grand_total) < 0:
+		return "A sale with a negative total cannot be returned."
+	if fully_returned:
+		return "This sale has already been fully returned."
+	return None
+
+
+def _is_fully_returned(doc) -> bool:
+	"""True when submitted returns already cover every sold quantity."""
+	returns = frappe.get_all(
+		doc.doctype,
+		filters={"return_against": doc.name, "docstatus": 1, "is_return": 1},
+		pluck="name",
+	)
+	if not returns:
+		return False
+	sold: dict[str, float] = {}
+	for row in doc.items:
+		sold[row.item_code] = sold.get(row.item_code, 0) + abs(flt(row.qty))
+	returned: dict[str, float] = {}
+	child = doc.doctype + " Item"
+	for row in frappe.get_all(child, filters={"parent": ["in", returns]}, fields=["item_code", "qty"]):
+		returned[row.item_code] = returned.get(row.item_code, 0) + abs(flt(row.qty))
+	return bool(sold) and all(returned.get(code, 0) + 1e-9 >= qty for code, qty in sold.items())
+
+
+def _preferred_profile(profiles: list[str], shift) -> str | None:
+	"""Open shift first, then the profile marked default for this user, then the first allowed profile."""
+	if shift and shift.get("pos_profile"):
+		return shift.pos_profile
+	if not profiles:
+		return None
+	default = frappe.db.get_value(
+		"POS Profile User",
+		{"user": frappe.session.user, "default": 1, "parent": ["in", profiles]},
+		"parent",
+	)
+	if default:
+		return default
+	return profiles[0]
+
+
 def _open_shift(user: str | None = None):
 	user = user or frappe.session.user
 	return frappe.db.get_value(
@@ -256,7 +341,7 @@ def get_boot() -> dict:
 	require_till()
 	shift = _open_shift()
 	profiles = list_pos_profiles()
-	pos_profile = (shift.pos_profile if shift else None) or (profiles[0] if profiles else None)
+	pos_profile = _preferred_profile(profiles, shift)
 	context = {
 		"user": frappe.session.user,
 		"full_name": frappe.utils.get_fullname(frappe.session.user),
@@ -340,13 +425,13 @@ def _mode_hidden(profile, mode_of_payment: str) -> bool:
 
 
 @frappe.whitelist()
-def search_items(query: str, pos_profile: str, limit: int = 20) -> list[dict]:
+def search_items(query: str = "", pos_profile: str | None = None, limit: int = 20) -> list[dict]:
 	"""Match barcode, item code, or name. A barcode scan is an exact hit."""
 	require_till()
-	profile = _profile_doc(pos_profile)
 	query = (query or "").strip()
-	if not query:
+	if not query or not pos_profile:
 		return []
+	profile = _profile_doc(pos_profile)
 
 	exact = frappe.db.get_value("Item Barcode", {"barcode": query}, "parent")
 	if not exact and frappe.db.exists("Item", query):
@@ -651,6 +736,7 @@ def take_payment(cart=None, tender=None) -> dict:
 	amount = money(tender.get("amount"))
 	if not mode or amount <= 0:
 		frappe.throw(_("Choose a payment method and an amount."))
+	require_open_register(data.get("pos_profile"), data)
 
 	priced = _build_invoice({**data, "payments": data.get("payments") or []})
 	left = remaining(priced.grand_total, data.get("payments") or [])
@@ -690,9 +776,7 @@ def submit_sale(cart=None, on_account: int | str = 0) -> dict:
 	"""Submit a fully paid POS Invoice, or an on-account Sales Invoice."""
 	require_till()
 	data = parse_json(cart, {})
-	shift = _open_shift()
-	if not shift:
-		frappe.throw(_("Open the register before taking a payment."))
+	require_open_register(data.get("pos_profile"), data)
 
 	if cint(on_account):
 		return _submit_on_account(data)
@@ -941,6 +1025,16 @@ def process_return(doctype: str, name: str, pos_profile: str) -> dict:
 	check_profile(pos_profile)
 	if doctype not in ("POS Invoice", "Sales Invoice"):
 		frappe.throw(_("Choose a POS Invoice or Sales Invoice."))
+	original = frappe.get_doc(doctype, name)
+	reason = None
+	if not original.get("is_backfilled_sale"):
+		reason = return_block_reason(
+			is_return=original.get("is_return"),
+			grand_total=original.get("grand_total"),
+			fully_returned=_is_fully_returned(original),
+		)
+	if reason:
+		frappe.throw(_(reason))
 	try:
 		if doctype == "POS Invoice":
 			from erpnext.accounts.doctype.pos_invoice.pos_invoice import make_sales_return

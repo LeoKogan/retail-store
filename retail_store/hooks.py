@@ -361,6 +361,7 @@ after_migrate = "retail_store.install.after_migrate"
 web_include_js = [
     "/assets/retail_store/js/clock_login.js",
     "/assets/retail_store/js/web_desk_switch.js",
+    "/assets/retail_store/js/portal_pos_nav.js",
 ]
 
 standard_portal_menu_items = [

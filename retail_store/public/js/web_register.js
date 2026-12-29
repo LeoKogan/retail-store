@@ -29,6 +29,19 @@
     if (!id) { id = "dev-" + Math.random().toString(36).slice(2) + Date.now(); localStorage.setItem(DEVICE_KEY, id); }
     return id;
   }
+  function showRegisterError(message) {
+    let bar = document.getElementById("rs-global-error");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "rs-global-error";
+      bar.setAttribute("role", "alert");
+      bar.style.cssText = "position:fixed;left:16px;right:16px;bottom:16px;z-index:9999;background:#fff4f2;color:#8a1c13;border:1px solid #e0a9a2;padding:12px 16px;border-radius:8px;font-weight:600";
+      document.body.appendChild(bar);
+    }
+    bar.textContent = message || "Request failed";
+    bar.hidden = false;
+  }
+
   async function call(method, args) {
     const res = await fetch("/api/method/" + method, {
       method: "POST",
@@ -36,10 +49,19 @@
       body: JSON.stringify(args || {}),
     });
     const data = await res.json();
-    if (data.exc) {
+    if (!res.ok || data.exc || data.exception) {
       let msg = "Request failed";
-      try { msg = JSON.parse(data._server_messages).map((m) => JSON.parse(m).message).join(" "); } catch (e) {}
-      throw new Error(msg.replace(/<[^>]+>/g, ""));
+      try {
+        const parsed = JSON.parse(data._server_messages || "[]").map((m) => JSON.parse(m).message).filter(Boolean);
+        if (parsed.length) msg = parsed.join(" ");
+        else if (data.message && typeof data.message === "string") msg = data.message;
+        else if (data.exception) msg = String(data.exception).split(":").slice(1).join(":").trim() || String(data.exception);
+      } catch (e) {
+        if (data.exception) msg = String(data.exception);
+      }
+      const clean = msg.replace(/<[^>]+>/g, "");
+      showRegisterError(clean);
+      throw new Error(clean);
     }
     return data.message;
   }
@@ -72,28 +94,32 @@
     state.boot = await call("retail_store.pos.register.get_boot");
     if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
     await refreshParked();
-    if (!state.boot.shift) state.page = "open";
+    const view = new URLSearchParams(location.search).get("view");
+    if (view && ["sell", "open", "history", "cash"].includes(view)) state.page = view;
+    else if (!state.boot.shift) state.page = "open";
     render();
+    if (state.page === "open") loadOpenClose();
+    if (state.page === "history") loadHistory().then(render);
+    if (state.page === "cash") loadCash();
   }
 
   function render() {
     if (!state.boot) { root.innerHTML = "<p style='padding:24px'>Loading register…</p>"; return; }
     if (state.page === "pay") { root.innerHTML = payScreen(); bind(); return; }
     root.innerHTML = `
-      <aside class="rs-nav">
-        <div class="brand">${esc(state.boot.company_name || "Register")}<small>${esc(state.boot.pos_profile || "")}</small></div>
-        ${[["sell","Sell"],["open","Open / Close"],["history","Sales history"],["cash","Cash management"],["display","Customer display"]]
-          .map(([id, label]) => `<button data-page="${id}" class="${state.page === id ? "active" : ""}">${label}</button>`).join("")}
-        <div style="padding:16px"><a href="/catalog">Catalog</a> · <a href="/staff">Staff</a></div>
-      </aside>
       ${state.page === "sell" ? sellView() : `<section class="rs-page">${pageView()}</section>`}
       ${state.modal ? modalView() : ""}`;
     bind();
   }
 
+  function registerIsOpen() {
+    return !!(state.boot && state.boot.shift);
+  }
+
   function sellView() {
     const p = state.priced || {};
     const parkedCount = state.parked.length;
+    const closed = !registerIsOpen();
     return `
       <div class="rs-main">
         <section class="rs-sell">
@@ -105,8 +131,9 @@
               <button class="rs-link" id="more">More actions…</button>
             </div>
           </div>
+          ${closed ? `<div class="rs-banner">Open the register before selling. <button class="rs-btn primary" id="go-open">Open register</button></div>` : ""}
           <div class="rs-search">
-            <input id="search" placeholder="Start typing or scanning" autocomplete="off">
+            <input id="search" placeholder="Start typing or scanning" autocomplete="off" ${closed ? "disabled" : ""}>
             <span class="kbd">S</span>
           </div>
           <div id="results" class="rs-results" hidden></div>
@@ -156,7 +183,7 @@
             <div class="rs-total-row"><span>Subtotal</span><span>${money(p.net_total || 0)}</span></div>
             ${(state.cart.additional_discount_percentage || state.cart.discount_amount || state.cart.pricing_rule_title || state.cart.coupon_code) ? `<div class="rs-total-row"><button class="link" id="discount">${esc(state.cart.pricing_rule_title || "Discount")}</button><span>-${money(p.discount_amount || 0)}</span></div>` : ""}
             ${(p.taxes || []).map((t) => `<div class="rs-total-row"><button class="link" id="tax-pick">Tax ${esc(t.description || "")}</button><span>${money(t.tax_amount)}</span></div>`).join("") || `<div class="rs-total-row"><button class="link" id="tax-pick">Tax</button><span>${money(0)}</span></div>`}
-            <button class="rs-pay" id="pay" ${cartEmpty() ? "disabled" : ""}><span>Pay ${itemCount()} item${itemCount() === 1 ? "" : "s"}</span><span>${money(p.grand_total || 0)}</span></button>
+            <button class="rs-pay" id="pay" ${cartEmpty() || !registerIsOpen() ? "disabled" : ""}><span>Pay ${itemCount()} item${itemCount() === 1 ? "" : "s"}</span><span>${money(p.grand_total || 0)}</span></button>
           </div>
         </aside>
       </div>`;
@@ -400,7 +427,11 @@
     const note = root.querySelector("#sale-note"); if (note) note.onchange = () => { state.cart.remarks = note.value; price(); };
     root.querySelectorAll("#discard").forEach((b) => b.onclick = discardSale);
     const taxPick = root.querySelector("#tax-pick"); if (taxPick) taxPick.onclick = () => { state.modal = { type: "tax" }; render(); };
-    const pay = root.querySelector("#pay"); if (pay) pay.onclick = async () => { await price(); state.page = "pay"; state.payAmount = ""; render(); };
+    const goOpen = root.querySelector("#go-open"); if (goOpen) goOpen.onclick = () => { state.page = "open"; render(); loadOpenClose(); };
+    const pay = root.querySelector("#pay"); if (pay) pay.onclick = async () => {
+      if (!registerIsOpen()) { state.page = "open"; render(); loadOpenClose(); return; }
+      await price(); state.page = "pay"; state.payAmount = ""; render();
+    };
     const back = root.querySelector("#back-cart"); if (back) back.onclick = () => { state.page = "sell"; render(); };
     const payAmount = root.querySelector("#pay-amount"); if (payAmount) payAmount.onchange = () => { state.payAmount = payAmount.value; };
     root.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => takeMode(b));
@@ -493,6 +524,12 @@
   }
 
   async function addItem(item) {
+    if (!registerIsOpen()) {
+      state.page = "open";
+      render();
+      loadOpenClose();
+      return;
+    }
     const existing = state.cart.items.find((i) => i.item_code === item.item_code);
     if (existing) existing.qty += 1;
     else state.cart.items.push({ item_code: item.item_code, item_name: item.item_name, qty: 1, rate: item.rate });
@@ -647,7 +684,18 @@
 
   async function loadOpenClose() {
     const box = root.querySelector("#open-close");
-    const ctx = await call("retail_store.pos.close_preview.get_open_close_context", { pos_profile: state.boot.pos_profile });
+    if (!box) return;
+    if (!state.boot.pos_profile) {
+      box.innerHTML = "<p>No POS Profile is assigned to you. Ask a manager to add you to a register.</p>";
+      return;
+    }
+    let ctx;
+    try {
+      ctx = await call("retail_store.pos.close_preview.get_open_close_context", { pos_profile: state.boot.pos_profile });
+    } catch (e) {
+      box.innerHTML = "<p>" + esc(e.message || "The register could not be loaded.") + "</p>";
+      return;
+    }
     if (ctx.mode === "open") {
       box.innerHTML = `<div class="rs-banner">Count the opening float, then open the register.</div>
         ${denomTable(ctx.denominations)}
@@ -658,8 +706,15 @@
         const cash = (ctx.modes || []).find((m) => m.is_cash);
         const amounts = {};
         if (cash) amounts[cash.mode_of_payment] = denomTotal(ctx.denominations);
-        await call("retail_store.pos.cash.open_register", { pos_profile: ctx.pos_profile, company: ctx.company, cash_amounts: amounts });
-        await boot();
+        try {
+          await call("retail_store.pos.cash.open_register", { pos_profile: ctx.pos_profile, company: ctx.company, cash_amounts: amounts });
+          await boot();
+        } catch (e) {
+          const err = document.createElement("p");
+          err.className = "rs-error";
+          err.textContent = e.message || "The register could not be opened.";
+          box.prepend(err);
+        }
       };
       return;
     }
@@ -748,7 +803,7 @@
 
   async function loadCash() {
     const box = root.querySelector("#cash-box");
-    if (!state.boot.can_manage_cash) { box.innerHTML = "<p>Only store managers can record cash in or out.</p>"; return; }
+    
     if (!state.boot.shift) { box.innerHTML = "<p>Open the register first.</p>"; return; }
     const ctx = await call("retail_store.pos.till_cash.get_till_cash_context", { pos_opening_entry: state.boot.shift.name });
     box.innerHTML = `

@@ -17,18 +17,16 @@ ALLOWED_ROLES = ("Store Manager", "Sales Store Manager", "System Manager")
 
 
 def can_manage_till_cash(user: str | None = None) -> bool:
-	"""True if the user holds one of the roles allowed to move cash in or out of a till."""
+	"""Any signed-in employee may record till cash in, cash out, and float."""
 	user = user or frappe.session.user
-	if user == "Administrator":
-		return True
-	return bool(set(frappe.get_roles(user)).intersection(ALLOWED_ROLES))
+	return bool(user) and user != "Guest"
 
 
 def check_manager_role(user: str | None = None) -> None:
 	"""Server-side role guard for all till cash operations."""
 	if not can_manage_till_cash(user):
 		frappe.throw(
-			_("Only Store Managers, Sales Store Managers, and System Managers can record till cash movements."),
+			_("Sign in to record till cash movements."),
 			exc=frappe.PermissionError,
 			title=_("Not permitted"),
 		)

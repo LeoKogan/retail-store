@@ -1,6 +1,4 @@
 /* Catalog back office (/catalog). Scoped away from desk POS CSS. */
-body:has(.rs-web-catalog) .navbar,
-body:has(.rs-web-catalog) .web-footer,
 body:has(.rs-web-catalog) .page-breadcrumbs { display: none !important; }
 body:has(.rs-web-catalog) .page-content-wrapper,
 body:has(.rs-web-catalog) .page_content { padding: 0 !important; margin: 0 !important; max-width: none !important; }
