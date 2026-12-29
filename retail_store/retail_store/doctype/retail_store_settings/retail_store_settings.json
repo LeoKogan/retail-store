@@ -6,6 +6,7 @@
  "icon": "fa fa-cog",
  "field_order": [
   "outlet_warehouse_group",
+  "wholesale_target_increase",
   "store_credit_section",
   "store_credit_mode_of_payment",
   "store_credit_offset_account"
@@ -17,6 +18,12 @@
    "label": "Outlet Warehouse Group",
    "options": "Warehouse",
    "description": "The group warehouse that holds your store warehouses, normally Retail. An outlet can then only use a warehouse inside this group, at any level. Leave blank to allow every warehouse."
+  },
+  {
+   "fieldname": "wholesale_target_increase",
+   "fieldtype": "Percent",
+   "label": "Wholesale Sales Target Increase",
+   "description": "Added to last year's wholesale to get its part of the company's daily goal. Stores have their own increase on the Store Outlet."
   },
   {
    "fieldname": "store_credit_section",
@@ -41,7 +48,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-29 01:00:00.000000",
+ "modified": "2026-12-29 08:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Store",
  "name": "Retail Store Settings",

@@ -362,3 +362,8 @@ scheduler_events = {
         "50 * * * *": ["retail_store.sales.fill_sales_from_till"],
     },
 }
+
+# The company's goal on the Sales Goals page.
+jinja = {
+    "methods": ["retail_store.goals.get_company_goal"],
+}

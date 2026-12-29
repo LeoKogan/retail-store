@@ -4,6 +4,9 @@ Each outlet has a table with the least it must sell on each day of the week, mon
 month. The goal of a day (Store Sales Targets.sales_target) is that amount or the
 target for the day, whichever is higher. The target for the day is last year's sales
 plus the outlet's Sales Target Increase; people can type another one over it.
+
+The company's goal is all the store goals together, plus last year's wholesale with the
+increase from Retail Store Settings. It doesn't change anyone's commission.
 """
 
 import frappe
@@ -133,3 +136,74 @@ def update_goals(outlet):
 				doc.delete(ignore_permissions=True)
 			continue
 		doc.save(ignore_permissions=True)
+
+
+def get_company_goal(date=None):
+	"""The whole company on a day, for the Sales Goals page (hooks.py, jinja)."""
+	date = getdate(date or today())
+	stores = frappe.get_all(
+		"Store Sales Targets", filters={"sales_target_date": date}, fields=["sales_target", "actual_sales"]
+	)
+	increase = flt(frappe.db.get_single_value("Retail Store Settings", "wholesale_target_increase"))
+	last_year = get_wholesale_last_year(add_days(date, -364))
+	wholesale = frappe._dict(
+		target=max(flt(last_year * (1 + increase / 100), 2), 0), actual=get_wholesale_sales(date)
+	)
+	return frappe._dict(
+		wholesale=wholesale,
+		company=frappe._dict(
+			target=flt(sum(flt(row.sales_target) for row in stores) + wholesale.target, 2),
+			actual=flt(sum(flt(row.actual_sales) for row in stores) + wholesale.actual, 2),
+		),
+	)
+
+
+def get_store_warehouses():
+	return frappe.get_all("Store Outlets", filters={"warehouse": ["is", "set"]}, pluck="warehouse")
+
+
+def get_wholesale_last_year(date):
+	"""Everything invoiced that get_store_sales doesn't count for a store."""
+	invoice = frappe.qb.DocType("Sales Invoice")
+	item = frappe.qb.DocType("Sales Invoice Item")
+	rows = (
+		frappe.qb.from_(item)
+		.join(invoice)
+		.on(invoice.name == item.parent)
+		.select(item.warehouse, item.base_net_amount)
+		.where(invoice.docstatus == 1)
+		.where(invoice.is_opening != "Yes")
+		.where(invoice.posting_date == date)
+	).run(as_dict=True)
+	stores = set(get_store_warehouses())
+	return flt(sum(flt(row.base_net_amount) for row in rows if row.warehouse not in stores), 2)
+
+
+def get_wholesale_sales(date):
+	"""Everything invoiced that isn't a store's till sale, which its actual sales already have."""
+	invoice = frappe.qb.DocType("Sales Invoice")
+	profile = frappe.qb.DocType("POS Profile")
+	rows = (
+		frappe.qb.from_(invoice)
+		.left_join(profile)
+		.on(profile.name == invoice.pos_profile)
+		.select(invoice.is_pos, invoice.is_consolidated, invoice.set_warehouse, invoice.base_net_total, profile.warehouse)
+		.where(invoice.docstatus == 1)
+		.where(invoice.is_opening != "Yes")
+		.where(invoice.posting_date == date)
+	).run(as_dict=True)
+	return add_up_wholesale(rows, set(get_store_warehouses()))
+
+
+def add_up_wholesale(invoices, store_warehouses):
+	return flt(
+		sum(
+			flt(row.base_net_total)
+			for row in invoices
+			if not (
+				(row.is_pos or row.is_consolidated)
+				and (row.warehouse in store_warehouses or row.set_warehouse in store_warehouses)
+			)
+		),
+		2,
+	)

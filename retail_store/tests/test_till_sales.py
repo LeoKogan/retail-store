@@ -99,6 +99,25 @@ class TillSalesTest(unittest.TestCase):
 		with self.assertRaises(ValueError):
 			self.goals.prepare_lights_on_goals(self.outlet(dict(month="May"), dict(month="May")))
 
+	def test_wholesale_is_what_the_store_tills_did_not_sell(self):
+		def invoice(amount, **kw):
+			base = dict(is_pos=0, is_consolidated=0, set_warehouse=None, warehouse=None, base_net_total=amount)
+			return types.SimpleNamespace(**{**base, **kw})
+
+		self.assertEqual(
+			self.goals.add_up_wholesale(
+				[
+					invoice(500, is_pos=1, warehouse="WH-W"),  # a store's till
+					invoice(70, is_pos=1, set_warehouse="WH-S"),
+					invoice(1000, set_warehouse="Wholesale"),
+					invoice(-100),  # a wholesale return
+					invoice(30, set_warehouse="WH-W"),  # invoiced from a store, but not at its till
+				],
+				{"WH-W", "WH-S"},
+			),
+			930,
+		)
+
 
 if __name__ == "__main__":
 	unittest.main()
