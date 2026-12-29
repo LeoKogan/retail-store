@@ -20,7 +20,11 @@ from frappe import _
 from frappe.utils import cint, flt, getdate, now_datetime, nowdate
 
 from retail_store.pos.access import check_profile, parse_json, require_till
-from retail_store.pos.discounts import discount_is_subject_to_role_limit, get_discount_limit
+from retail_store.pos.discounts import (
+	discount_is_subject_to_role_limit,
+	discount_limit_message,
+	get_discount_limit,
+)
 
 
 def _today():
@@ -178,7 +182,7 @@ def apply_rule_to_cart(data: dict, rule_name: str) -> dict:
 	if discount_is_subject_to_role_limit("promotion"):
 		limit = get_discount_limit()
 		if limit is not None and percent and percent > limit + 0.01:
-			frappe.throw(_("Max discount for your role is {0}%.").format(limit), title=_("Discount too high"))
+			frappe.throw(discount_limit_message(limit, "promotion"), title=_("Manager needed"))
 
 	data["pricing_rule"] = rule.name
 	data["pricing_rule_title"] = rule.title or rule.name

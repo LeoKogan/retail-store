@@ -938,7 +938,20 @@ def apply_coupon(cart=None, coupon_code: str | None = None) -> dict:
 		frappe.throw(_("Enter a promo code."))
 	coupon = _coupon_doc(code)
 	_validate_coupon(coupon)
+	if coupon.get("pricing_rule"):
+		from retail_store.pos.discounts import (
+			discount_is_subject_to_role_limit,
+			discount_limit_message,
+			get_discount_limit,
+		)
+
+		percent = flt(frappe.db.get_value("Pricing Rule", coupon.pricing_rule, "discount_percentage"))
+		if discount_is_subject_to_role_limit("promotion"):
+			limit = get_discount_limit()
+			if limit is not None and percent and percent > limit + 0.01:
+				frappe.throw(discount_limit_message(limit, "promotion"), title=_("Manager needed"))
 	data["coupon_code"] = coupon.coupon_code or coupon.name
+	data["pricing_rule"] = coupon.get("pricing_rule")
 	return price_cart(data)
 
 

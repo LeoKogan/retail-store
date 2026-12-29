@@ -535,7 +535,7 @@
     const limit = state.boot.discount_limit;
     state.cart.pricing_rule = null; state.cart.pricing_rule_title = null; state.cart.coupon_code = "";
     if (state.modal.kind === "%") {
-      if (limit != null && value > limit) { root.querySelector("#disc-err").textContent = "Max discount for your role is " + limit + "%."; return; }
+      if (limit != null && value > limit) { root.querySelector("#disc-err").textContent = "Max discount for your role is " + limit + "%. A manager is needed for a larger discount."; return; }
       state.cart.additional_discount_percentage = value; state.cart.discount_amount = 0;
     } else {
       state.cart.discount_amount = value; state.cart.additional_discount_percentage = 0;

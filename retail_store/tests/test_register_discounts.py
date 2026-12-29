@@ -16,7 +16,7 @@ class CustomerMatchTest(unittest.TestCase):
 		frappe.session = types.SimpleNamespace(user="cashier")
 		utils = types.ModuleType("frappe.utils")
 		utils.cint = lambda v: int(float(v or 0))
-		utils.flt = lambda v, precision=None: round(float(v or 0), 2)
+		utils.flt = lambda v, precision=None: round(float(v or 0), precision if precision is not None else 9)
 		utils.getdate = lambda v: v
 		utils.nowdate = lambda: "2026-12-29"
 		utils.now_datetime = lambda: "2026-12-29 12:00:00"
@@ -51,7 +51,8 @@ class CustomerMatchTest(unittest.TestCase):
 		self.assertFalse(self.mod.customer_matches_rule(rule, "Other"))
 
 	def test_promotions_still_use_role_limit(self):
-		from retail_store.pos.discounts import discount_is_subject_to_role_limit
+		from retail_store.pos.discounts import discount_is_subject_to_role_limit, discount_limit_message
 
 		self.assertTrue(discount_is_subject_to_role_limit("promotion"))
 		self.assertTrue(discount_is_subject_to_role_limit("manual"))
+		self.assertIn("manager", discount_limit_message(25, "promotion").lower())
