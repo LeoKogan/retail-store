@@ -5,6 +5,7 @@
 * POS: enhanced presentation of the standard ERPNext Point of Sale,
   register cash counts and quick customer creation.
 * Loyalty: points earned on the pre-tax amount.
+* Store credit: a customer balance that is a payment method at the till.
 """
 
 app_name = "retail_store"
@@ -216,9 +217,22 @@ doc_events = {
     "Loyalty Point Entry": {
         "before_insert": "retail_store.loyalty.earn_on_pre_tax_amount",
     },
+    # Store credit spent and refunded on till invoices. See retail_store/store_credit.py.
+    ("POS Invoice", "Sales Invoice"): {
+        "validate": "retail_store.store_credit.validate_invoice",
+        "on_submit": "retail_store.store_credit.on_submit_invoice",
+        "on_cancel": "retail_store.store_credit.on_cancel_invoice",
+    },
+    "Payment Entry": {
+        "validate": "retail_store.store_credit.validate_payment_entry",
+    },
 }
 
+# Cancelling an invoice adds an opposite Store Credit Entry instead of cancelling the first one.
+auto_cancel_exempted_doctypes = ["Store Credit Entry"]
+
 doctype_js = {
+    "Customer": "public/js/customer_store_credit.js",
     "Store Schedule": "public/js/store_schedule.js",
 }
 
@@ -237,6 +251,9 @@ override_doctype_dashboards = {
 #                   Count with the breakdown.
 # * pos_customer.js "+ New customer" beside the cart's customer search
 #                   (server side: retail_store/pos/customer.py).
+# * pos_store_credit.js  the customer's balance on the payment screen, and
+#                   refunds to store credit (server side:
+#                   retail_store/store_credit.py).
 # * pos_retail.js / .css  Retail store POS layout. CSS is scoped to
 #                   body.retail-pos-ui, which the JS adds on the POS
 #                   route only. Scan-to-cart behaviour is unchanged.
@@ -261,6 +278,7 @@ page_js = {
         "public/js/pos_loader.js",
         "public/js/pos_register.js",
         "public/js/pos_customer.js",
+        "public/js/pos_store_credit.js",
         "public/js/pos_retail.js",
     ]
 }

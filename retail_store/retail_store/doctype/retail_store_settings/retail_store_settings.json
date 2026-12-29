@@ -5,7 +5,10 @@
  "engine": "InnoDB",
  "icon": "fa fa-cog",
  "field_order": [
-  "outlet_warehouse_group"
+  "outlet_warehouse_group",
+  "store_credit_section",
+  "store_credit_mode_of_payment",
+  "store_credit_offset_account"
  ],
  "fields": [
   {
@@ -14,12 +17,31 @@
    "label": "Outlet Warehouse Group",
    "options": "Warehouse",
    "description": "The group warehouse that holds your store warehouses, normally Retail. An outlet can then only use a warehouse inside this group, at any level. Leave blank to allow every warehouse."
+  },
+  {
+   "fieldname": "store_credit_section",
+   "fieldtype": "Section Break",
+   "label": "Store Credit"
+  },
+  {
+   "fieldname": "store_credit_mode_of_payment",
+   "fieldtype": "Link",
+   "label": "Store Credit Payment Method",
+   "options": "Mode of Payment",
+   "description": "The payment method cashiers choose when a customer pays with store credit. Its account must be a liability account. Set Up Store Credit creates it for you."
+  },
+  {
+   "fieldname": "store_credit_offset_account",
+   "fieldtype": "Link",
+   "label": "Store Credit Offset Account",
+   "options": "Account",
+   "description": "The account charged when credit is given outside a sale. An app that gives credit can choose another one each time."
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-28 22:45:00.000000",
+ "modified": "2026-12-29 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Store",
  "name": "Retail Store Settings",

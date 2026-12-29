@@ -19,6 +19,9 @@ business data.
   optional phone number or email.
 - **Pre-tax loyalty points**: customers earn loyalty points on the amount
   before tax, with returns handled accordingly.
+- **Store credit**: any customer can hold a balance and pay with it at the
+  till, alone or together with cash or card. Returns can be refunded to store
+  credit, and every change is listed under **Store Credit Entry**.
 
 ### Staff and store management
 - **\`/staff\`**: staff portal landing page with links to employee tools.
@@ -97,15 +100,22 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
 7. Optionally create a **Loyalty Program** for the company. For 5% rewards, set
    the collection factor to \`0.2\` and the conversion factor to \`0.01\`, and
    assign the program to customers or the POS Profile.
-8. Configure a default outgoing **Email Account** and set the Company's email
+8. Optionally choose **Set Up Store Credit** in **Retail Store Settings**. It
+   adds the \`Store Credit\` payment method, a liability account for what you
+   owe customers and an expense account for credit you give, then offers it on
+   the company's tills. To add or remove credit, open the customer and use the
+   **Store Credit** menu. The **Store Credit Balances** report lists who holds
+   credit. ERPNext only accepts Bank, Cash or Receivable accounts on a payment
+   method, so the liability account has the type \`Bank\`.
+9. Configure a default outgoing **Email Account** and set the Company's email
    address. Optionally override notification recipients with a comma-separated
    global default:
    \`frappe.db.set_default("retail_notification_email", "<email>,<email>")\`.
-9. Optionally configure **SMS Settings** to send clock-in/out text messages.
+10. Optionally configure **SMS Settings** to send clock-in/out text messages.
    Without an SMS gateway, Retail skips these messages.
-10. Ensure the scheduler is enabled. Create **Store Schedule** shifts and
+11. Ensure the scheduler is enabled. Create **Store Schedule** shifts and
     **Sales Targets** as needed.
-11. To load fictional store, staff, and wholesale records, import the CSV files
+12. To load fictional store, staff, and wholesale records, import the CSV files
     in [`sample_data/`](sample_data/README.md) with **Data Import**, in the
     order listed there.
 

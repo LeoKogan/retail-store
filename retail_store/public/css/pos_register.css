@@ -192,3 +192,12 @@
 	min-height: 44px;
 	font-weight: 700;
 }
+
+/* Store credit balance under its payment method (pos_store_credit.js). */
+.retail-store-credit-balance {
+	margin-top: 2px;
+	font-size: var(--text-sm);
+	font-weight: 400;
+	color: var(--text-muted);
+	pointer-events: none;
+}

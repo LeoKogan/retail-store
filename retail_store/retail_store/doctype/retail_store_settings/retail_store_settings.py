@@ -6,6 +6,7 @@ from frappe.utils.nestedset import get_descendants_of
 
 class RetailStoreSettings(Document):
 	def validate(self):
+		self.validate_store_credit()
 		group = self.outlet_warehouse_group
 		if not group or not self.has_value_changed("outlet_warehouse_group"):
 			return
@@ -30,3 +31,24 @@ class RetailStoreSettings(Document):
 				title=_("Warehouses outside the group"),
 				indicator="orange",
 			)
+
+	def validate_store_credit(self):
+		mode = self.store_credit_mode_of_payment
+		if not mode or not self.has_value_changed("store_credit_mode_of_payment"):
+			return
+
+		old = self.get_doc_before_save()
+		if (
+			old
+			and old.store_credit_mode_of_payment
+			and frappe.db.exists("Store Credit Entry", {"docstatus": 1})
+		):
+			frappe.throw(_("Customers already have store credit, so its payment method can't be changed."))
+
+		for account in frappe.get_all("Mode of Payment Account", filters={"parent": mode}, pluck="default_account"):
+			if frappe.db.get_value("Account", account, "root_type") != "Liability":
+				frappe.throw(
+					_("{0} uses account {1}, which is not a liability account. Store credit is money you owe customers.").format(
+						frappe.bold(mode), frappe.bold(account)
+					)
+				)
