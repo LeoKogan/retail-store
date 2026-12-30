@@ -26,9 +26,41 @@ def execute(filters=None):
 		if not log and not flt(row.discount_amount) and not flt(row.additional_discount_percentage):
 			continue
 		user = row.get("retail_discount_applied_by") or row.owner
-		if filters.cashier and user != filters.cashier:
+		if filters.cashier and user != filters.cashier and not any(
+			entry.get("source") == "manual_line" for entry in log
+		):
 			continue
 		last = log[-1] if log else {}
+		line_log = [entry for entry in log if entry.get("source") == "manual_line"]
+		if line_log:
+			# Report each cashier's recorded line discounts and the invoice discount separately.
+			amounts = {}
+			for entry in line_log:
+				cashier = entry.get("user") or row.owner
+				amounts.setdefault(cashier, {"amount": 0.0, "titles": []})
+				amounts[cashier]["amount"] += flt(entry.get("discount_amount"))
+				amounts[cashier]["titles"].append(entry.get("title") or "Manual")
+			other = [entry for entry in log if entry.get("source") != "manual_line"]
+			if flt(row.discount_amount):
+				sale_entry = other[-1] if other else {}
+				cashier = sale_entry.get("user") or row.owner
+				amounts.setdefault(cashier, {"amount": 0.0, "titles": []})
+				amounts[cashier]["amount"] += flt(row.discount_amount)
+				amounts[cashier]["titles"].append(sale_entry.get("title") or "Manual")
+			for cashier, values in amounts.items():
+				if filters.cashier and cashier != filters.cashier:
+					continue
+				data.append({
+					"posting_date": row.posting_date,
+					"cashier": cashier,
+					"invoice": row.name,
+					"customer_name": row.customer_name,
+					"discount": ", ".join(values["titles"]),
+					"source": "manual",
+					"discount_amount": flt(values["amount"], 2),
+					"pos_profile": row.pos_profile,
+				})
+			continue
 		data.append(
 			{
 				"posting_date": row.posting_date,

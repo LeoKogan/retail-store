@@ -11,12 +11,16 @@ def get_context(context):
 		raise frappe.Redirect
 	require_till()
 	context.no_cache = 1
-	context.show_sidebar = False
-	context.no_header = 1
-	context.full_width = 1
+	context.show_sidebar = True
+	context.website_sidebar = "Employee Side Bar"
+	context.no_header = 0
+	context.full_width = 0
 	context.title = "Register"
 	context.csrf_token = frappe.sessions.get_csrf_token()
+	from frappe.utils import get_assets_json
+
 	context.boot = {
 		"csrf_token": context.csrf_token,
 		"user": frappe.session.user,
+		"assets_json": get_assets_json(),
 	}

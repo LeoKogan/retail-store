@@ -46,18 +46,18 @@ def _supplier(item_code: str) -> str | None:
 	return frappe.db.get_value("Item Supplier", {"parent": item_code}, "supplier")
 
 
-def _online_items() -> set[str]:
-	"""Items on the web shop. ERPNext v16 keeps them as Website Items, in the Webshop app."""
-	if not frappe.db.table_exists("Website Item"):
+def _published_item_codes() -> set[str]:
+	"""Items published online. In ERPNext v16 this lives on Website Item, not Item."""
+	if not frappe.db.exists("DocType", "Website Item"):
 		return set()
 	return set(frappe.get_all("Website Item", filters={"published": 1}, pluck="item_code"))
 
 
-def _channels(item, online) -> str:
+def _channels(item, published: set[str] | None = None) -> str:
 	parts = []
 	if not cint(item.disabled) and cint(item.is_sales_item):
 		parts.append("In-store")
-	if item.name in online:
+	if published and item.get("item_code") in published:
 		parts.append("Online")
 	return ", ".join(parts) or "—"
 
@@ -121,8 +121,6 @@ def _item_codes_for_extra_filters(filters: dict) -> set[str] | None:
 				)
 			)
 		)
-	if filters.get("channel") == "Online":
-		sets.append(_online_items())
 	if not sets:
 		return None
 	out = sets[0]
@@ -157,6 +155,9 @@ def list_products(filters=None, start: int = 0, limit: int = 50) -> dict:
 	filters = parse_json(filters, {}) or {}
 	item_filters, or_filters = _product_filters(filters)
 	extra = _item_codes_for_extra_filters(filters)
+	published = _published_item_codes()
+	if (filters.get("channel") or "") == "Online":
+		extra = published if extra is None else (extra & published)
 	if extra is not None:
 		if not extra:
 			return {"rows": [], "total": 0, "allow_add_product": allow_add_product()}
@@ -189,7 +190,6 @@ def list_products(filters=None, start: int = 0, limit: int = 50) -> dict:
 			frappe.get_all("Item", filters=item_filters, or_filters=or_filters, pluck="name", limit=5000)
 		)
 	price_list = _selling_price_list()
-	online = _online_items()
 	out = []
 	for item in rows:
 		out.append(
@@ -201,7 +201,7 @@ def list_products(filters=None, start: int = 0, limit: int = 50) -> dict:
 				"supplier": _supplier(item.item_code),
 				"available_to_sell": _available(item.item_code),
 				"retail_price": _retail_price(item.item_code, price_list),
-				"channels": _channels(item, online),
+				"channels": _channels(item, published),
 				"created": str(item.creation)[:10],
 				"item_group": item.item_group,
 				"tags": (item._user_tags or "").strip(","),
@@ -251,6 +251,7 @@ def get_product(item_code: str) -> dict:
 		"description": item.description,
 		"disabled": item.disabled,
 		"is_sales_item": item.is_sales_item,
+		"show_in_website": 1 if item.item_code in _published_item_codes() else 0,
 		"barcodes": [b.barcode for b in item.barcodes],
 		"suppliers": [{"supplier": s.supplier, "supplier_part_no": s.supplier_part_no} for s in item.supplier_items],
 		"retail_price": _retail_price(item.item_code, price_list),
@@ -293,6 +294,8 @@ def save_product(product=None) -> dict:
 		item.description = data.get("description")
 	if "disabled" in data:
 		item.disabled = cint(data.get("disabled"))
+	if "show_in_website" in data and item.meta.has_field("show_in_website"):
+		item.show_in_website = cint(data.get("show_in_website"))
 	item.save()
 
 	if data.get("retail_price") not in (None, ""):

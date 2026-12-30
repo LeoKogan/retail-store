@@ -1,7 +1,6 @@
 """Till cash management (Cash In / Cash Out) for the ERPNext v16 POS.
 
-Only Store Manager, Sales Store Manager, and System Manager (plus Administrator)
-can record or cancel till cash movements. Every movement requires an open POS
+Everyone who works at the till can record till cash movements. Every movement requires an open POS
 Opening Entry, posts a Cash Entry Journal Entry on submit, cancels that Journal
 Entry on cancel, and adjusts the Cash row's expected_amount on the POS Closing
 Entry so the closing count balances.
@@ -13,22 +12,22 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt, nowtime, today
 
-ALLOWED_ROLES = ("Store Manager", "Sales Store Manager", "System Manager")
-
 
 def can_manage_till_cash(user: str | None = None) -> bool:
-	"""True if the user holds one of the roles allowed to move cash in or out of a till."""
+	"""Everyone who works at the till. Not every signed-in user: consignors sign in too."""
+	from retail_store.pos.access import TILL_ROLES
+
 	user = user or frappe.session.user
 	if user == "Administrator":
 		return True
-	return bool(set(frappe.get_roles(user)).intersection(ALLOWED_ROLES))
+	return bool(set(frappe.get_roles(user)).intersection(TILL_ROLES))
 
 
 def check_manager_role(user: str | None = None) -> None:
 	"""Server-side role guard for all till cash operations."""
 	if not can_manage_till_cash(user):
 		frappe.throw(
-			_("Only Store Managers, Sales Store Managers, and System Managers can record till cash movements."),
+			_("Only store staff can record till cash movements."),
 			exc=frappe.PermissionError,
 			title=_("Not permitted"),
 		)
@@ -492,6 +491,13 @@ def record_till_cash_movement(
 	"""Create and submit a Till Cash Movement from the POS Cash In / Out dialog."""
 	check_manager_role()
 	opening = get_open_pos_opening_entry(pos_opening_entry)
+	manager = frappe.has_permission("Till Cash Movement", "submit")
+	if not manager:
+		# Cashiers have no rights on the record itself. They may only use it here, on their own
+		# register, with the account that the reason is set up for.
+		if opening.user != frappe.session.user:
+			frappe.throw(_("You can only record cash movements on your own register."), frappe.PermissionError)
+		contra_account = None
 
 	doc = frappe.get_doc(
 		{
@@ -509,6 +515,7 @@ def record_till_cash_movement(
 			"posting_time": nowtime(),
 		}
 	)
+	doc.flags.ignore_permissions = not manager
 	doc.insert()
 	doc.submit()
 

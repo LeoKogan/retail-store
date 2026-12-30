@@ -11,11 +11,16 @@ business data.
 
 ### Point of sale
 - **Web register** at `/register`: sell screen that writes the same Sales
-  Invoices as the desk till. It takes cash, gift cards and store credit; cards
-  only work on the desk till for now.
+  Invoices as the desk till. It takes cash, gift cards, store credit and, with
+  the Helcim Integration app, cards.
   Open and close the shift, search or scan items, park and retrieve sales
-  on the same browser, take split payments, and print a receipt that
-  includes the sale note. Customer display: `/register-display`.
+  on the same browser, take split payments, and print or email the receipt.
+  Cashiers can change a line's price or discount within the limit of their role.
+- **Returns and exchanges** on the web register: pick the sale in Sales history.
+  Returned items pay for the new ones, and only the difference is paid or
+  refunded, in cash, to the gift card it was paid with, or as store credit.
+  Card refunds and sales on account are credited in the Desk.
+- **Customer display** at `/register-display` and customer lookup at `/customers`.
 - **Catalog** at `/catalog`: products, promotions, price books, brands,
   suppliers, tags, categories and gift cards. **Add product** stays off
   until **Retail Store Settings > Allow Add Product** is turned on

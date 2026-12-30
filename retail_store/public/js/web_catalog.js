@@ -12,7 +12,9 @@
     ["categories", "Product categories"],
     ["giftcards", "Gift cards"],
   ];
-  const state = { page: "products", boot: null, filters: { channel_status: "Active" }, rows: [], selected: {} };
+  const requested = new URLSearchParams(location.search).get("page");
+  const pages = ["products", "promotions", "pricebooks", "brands", "suppliers", "tags", "categories", "giftcards"];
+  const state = { page: pages.includes(requested) ? requested : "products", boot: null, filters: { channel_status: "Active" }, rows: [], selected: {} };
 
   async function call(method, args) {
     const res = await fetch("/api/method/" + method, {
@@ -48,11 +50,7 @@
     else if (page === "categories") body = await simpleList("Product categories", "retail_store.pos.catalog.list_categories", "item_group_name", "save_category");
     else if (page === "giftcards") body = await giftCardsPage();
     root.innerHTML = `
-      <aside class="nav">
-        <div style="padding:0 16px 12px;font-weight:700">Catalog</div>
-        ${NAV.map(([id, label]) => `<button data-page="${id}" class="${page === id ? "active" : ""}">${label}</button>`).join("")}
-        <div style="padding:16px"><a href="/register">Register</a> · <a href="/app">Desk</a></div>
-      </aside>
+
       <main class="main">${body}</main>`;
     bind();
   }
@@ -63,9 +61,8 @@
     const b = state.boot;
     const addDisabled = !data.allow_add_product;
     return `
-      <h1>Products</h1>
-      <div class="banner">
-        <div>Add, view and edit your products in one place.</div>
+      <div class="banner rs-page-head">
+        <div><h1>Products</h1><p class="rs-page-desc">Add, view and edit your products in one place.</p></div>
         <div>
           <button class="btn" id="import-btn">Import</button>
           <button class="btn primary" id="add-btn" ${addDisabled ? "disabled title='Add product is off until the Feb 1, 2027 cutover'" : ""}>Add product</button>
@@ -103,8 +100,7 @@
 
   async function promotionsPage() {
     const data = await call("retail_store.pos.catalog.list_promotions");
-    return `<h1>Promotions</h1>
-      <p>Pricing Rules, Promotional Schemes and Coupon Codes.</p>
+    return `<div class="rs-page-head"><div><h1>Promotions</h1><p class="rs-page-desc">Pricing Rules, Promotional Schemes and Coupon Codes.</p></div></div>
       <div class="filters">
         <div><label>Name</label><input id="p-title"></div>
         <div><label>Discount %</label><input id="p-pct" type="number"></div>
@@ -121,7 +117,7 @@
 
   async function priceBooksPage() {
     const rows = await call("retail_store.pos.catalog.list_price_books");
-    return `<h1>Price books</h1>
+    return `<div class="rs-page-head"><div><h1>Price books</h1></div></div>
       <div class="filters"><div><label>Name</label><input id="pb-name"></div></div>
       <button class="btn primary" id="save-pb">Add price book</button>
       <table><thead><tr><th>Name</th><th>Currency</th><th>Selling</th><th>Enabled</th></tr></thead>
@@ -131,8 +127,7 @@
   async function simpleList(title, listMethod, field, saveMethod) {
     const rows = await call(listMethod);
     const addLabel = title === "Brands" ? "Add brand" : title === "Suppliers" ? "Add supplier" : "Add category";
-    return `<h1>${title}</h1>
-      <div class="banner"><div>${title === "Brands" ? "A list of all of your brands." : title === "Suppliers" ? "View and manage your suppliers." : "A list of your product categories."}</div>
+    return `<div class="banner rs-page-head"><div><h1>${title}</h1><p class="rs-page-desc">${title === "Brands" ? "A list of all of your brands." : title === "Suppliers" ? "View and manage your suppliers." : "A list of your product categories."}</p></div>
         <button class="btn primary" id="open-simple" data-method="${saveMethod}" data-field="${field}">${addLabel}</button></div>
       <table><thead><tr><th>Name</th><th>Description</th><th>Number of products</th></tr></thead>
       <tbody>${rows.map((r) => `<tr><td>${esc(r[field] || r.name)}</td><td>${esc(r.description || "")}</td><td>${r.product_count || 0}</td></tr>`).join("")}</tbody></table>`;
@@ -140,15 +135,14 @@
 
   async function tagsPage() {
     const rows = await call("retail_store.pos.catalog.list_tags");
-    return `<h1>Product tags</h1>
-      <div class="banner"><div>A list of all of your product tags.</div><button class="btn primary" id="open-tag">Add tag</button></div>
+    return `<div class="rs-page-head"><div><h1>Product tags</h1><p class="rs-page-desc">A list of all of your product tags.</p></div><button class="btn primary" id="open-tag">Add tag</button></div>
       <table><thead><tr><th>Name</th><th>Number of products</th></tr></thead>
       <tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.item_count}</td></tr>`).join("")}</tbody></table>`;
   }
 
   async function giftCardsPage() {
     const rows = await call("retail_store.pos.gift_cards.list_gift_cards");
-    return `<h1>Gift cards</h1>
+    return `<div class="rs-page-head"><div><h1>Gift cards</h1></div></div>
       <div class="filters">
         <div><label>Card number</label><input id="gc-code"></div>
         <div><label>Amount</label><input id="gc-amt" type="number" step="0.01"></div>
@@ -183,10 +177,10 @@
     root.querySelectorAll(".edit-item").forEach((btn) => btn.onclick = () => editProduct(btn.dataset.sku));
     const imp = root.querySelector("#import-btn");
     if (imp) imp.onclick = async () => {
-      const csv = prompt("Paste CSV with columns item_code,item_name,retail_price,barcode,brand,item_group,supplier");
+      const csv = await rsPrompt("Paste CSV with columns item_code,item_name,retail_price,barcode,brand,item_group,supplier", "", true);
       if (!csv) return;
       const result = await call("retail_store.pos.catalog.import_products", { csv_text: csv });
-      alert(`Created ${result.created}, updated ${result.updated}, skipped ${result.skipped}`);
+      rsAlert(`Created ${result.created}, updated ${result.updated}, skipped ${result.skipped}`);
       render();
     };
     const sp = root.querySelector("#save-promo");
@@ -198,16 +192,16 @@
     if (pb) pb.onclick = async () => { await call("retail_store.pos.catalog.save_price_book", { price_book: { price_list_name: val("#pb-name") } }); render(); };
     const openSimple = root.querySelector("#open-simple");
     if (openSimple) openSimple.onclick = async () => {
-      const name = prompt(openSimple.dataset.field === "brand" ? "Brand name" : openSimple.dataset.field === "supplier_name" ? "Supplier name" : "Category name");
+      const name = await rsPrompt(openSimple.dataset.field === "brand" ? "Brand name" : openSimple.dataset.field === "supplier_name" ? "Supplier name" : "Category name");
       if (!name) return;
       const payload = {}; payload[openSimple.dataset.field] = name;
-      if (openSimple.dataset.field === "brand") payload.description = prompt("Description") || "";
+      if (openSimple.dataset.field === "brand") payload.description = (await rsPrompt("Description")) || "";
       await call("retail_store.pos.catalog." + openSimple.dataset.method, { [openSimple.dataset.method.replace("save_", "")]: payload });
       render();
     };
     const openTag = root.querySelector("#open-tag");
     if (openTag) openTag.onclick = async () => {
-      const tag = prompt("Tag name");
+      const tag = await rsPrompt("Tag name");
       if (!tag) return;
       await call("retail_store.pos.catalog.save_tag", { tag });
       render();
@@ -218,16 +212,16 @@
 
   async function editProduct(sku) {
     const current = sku ? await call("retail_store.pos.catalog.get_product", { item_code: sku }) : {};
-    if (!sku && !state.boot.allow_add_product) { alert("Add product is turned off until the cutover."); return; }
-    const item_code = prompt("SKU / item code", current.item_code || "");
+    if (!sku && !state.boot.allow_add_product) { rsAlert("Add product is turned off until the cutover."); return; }
+    const item_code = await rsPrompt("SKU / item code", current.item_code || "");
     if (!item_code) return;
-    const item_name = prompt("Product name", current.item_name || item_code);
-    const retail_price = prompt("Retail price", current.retail_price || "");
+    const item_name = await rsPrompt("Product name", current.item_name || item_code);
+    const retail_price = await rsPrompt("Retail price", current.retail_price || "");
     await call("retail_store.pos.catalog.save_product", { product: { item_code, item_name, retail_price, brand: current.brand, item_group: current.item_group } });
     render();
   }
 
   function val(sel) { const el = root.querySelector(sel); return el ? el.value : ""; }
-  window.addEventListener("unhandledrejection", (e) => alert((e.reason && e.reason.message) || "Something went wrong."));
+  window.addEventListener("unhandledrejection", (e) => { const message = (e.reason && e.reason.message) || "Something went wrong."; if (window.rsAlert) window.rsAlert(message); });
   load().catch((e) => { root.innerHTML = "<p style='padding:24px'>" + esc(e.message) + "</p>"; });
 })();

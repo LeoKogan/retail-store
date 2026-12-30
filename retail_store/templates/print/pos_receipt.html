@@ -1,22 +1,98 @@
-{# Customer receipt for a sale of the web register. The sale note (remarks) is printed for the customer. #}
-<div style="font-family: sans-serif; max-width: 320px;">
-  <h2>{{ doc.company }}</h2>
-  <p>{{ doc.name }}<br>{{ doc.posting_date }} {{ doc.posting_time }}</p>
-  <p>{{ doc.customer_name }}</p>
-  <table style="width:100%; border-collapse: collapse;">
-    {% for item in doc.items %}
-    <tr>
-      <td>{{ item.qty }} × {{ item.item_name }}</td>
-      <td style="text-align:right">{{ frappe.utils.fmt_money(item.amount, currency=doc.currency) }}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  <p>Subtotal: {{ frappe.utils.fmt_money(doc.net_total, currency=doc.currency) }}</p>
-  {% for tax in doc.taxes %}
-  <p>{{ tax.description }}: {{ frappe.utils.fmt_money(tax.tax_amount, currency=doc.currency) }}</p>
+{# Customer receipt for a till sale. Gift receipt (?gift=1) hides prices, totals and payments. #}
+{% set gift = is_gift_receipt() %}
+{% set logo = receipt_logo(doc.company) %}
+{% set items_count = doc.items | sum(attribute='qty') %}
+{% set paid_rows = doc.payments | selectattr('amount') | list if doc.payments else [] %}
+{# The cents rounded off for cash. A return has them as a row in its taxes. #}
+{% set cash_rounding = -(doc.write_off_amount or 0) %}
+{# Before tax, also when the discount was given on the total with tax. #}
+{% set sale_discount = (doc.total or 0) - (doc.net_total or 0) if doc.discount_amount else 0 %}
+<div class="rs-receipt" style="font-family: 'Courier New', Courier, monospace; width: 280px; max-width: 100%; margin: 0 auto; color: #000; font-size: 12px; line-height: 1.35;">
+  <div style="text-align:center;">
+    {# Swap the logo here: set the Company logo, or replace this image. #}
+    {% if logo %}
+      <img src="{{ logo }}" alt="CRAFTED" style="max-width: 180px; max-height: 70px;">
+    {% else %}
+      <div style="font-weight: 700; font-size: 28px; letter-spacing: 4px;">CRAFTED</div>
+    {% endif %}
+    <div>{{ receipt_legal_name(doc.company) }}</div>
+    <div><a href="https://www.craftedgoods.ca">www.craftedgoods.ca</a></div>
+    <div>Instagram: @crafted.shop</div>
+  </div>
+  <div style="margin-top: 8px;">
+    <div>{{ doc.pos_profile or doc.company }}</div>
+    <div>Served by: {{ cashier_first_name(doc.owner) }}</div>
+    <div>Register: {{ doc.pos_profile or "" }}</div>
+  </div>
+  {% if gift %}
+  <div style="text-align:center; margin-top: 8px;">* * Gift receipt * *</div>
+  {% endif %}
+  <div style="border-top: 1px dashed #000; margin: 6px 0;"></div>
+  <div>Receipt / Tax Invoice #{{ doc.name }}</div>
+  {% if doc.retail_exchange_ref %}<div>Exchange with #{{ doc.retail_exchange_ref }}</div>{% endif %}
+  <div>{{ receipt_datetime(doc) }}</div>
+  <div style="border-top: 1px dashed #000; margin: 6px 0;"></div>
+  {% set receipt_savings = namespace(line=0) %}
+  {% for item in doc.items %}
+    <div>{{ item.item_name }} / SKU: {{ item.item_code }}</div>
+    {% if item.retail_line_note %}<div>&nbsp;&nbsp;{{ item.retail_line_note }}</div>{% endif %}
+    {% if gift %}
+    <div>&nbsp;&nbsp;{{ item.qty }}</div>
+    {% else %}
+    <div style="display:flex; justify-content:space-between;">
+      <span>&nbsp;&nbsp;{{ item.qty }} @ {% if item.qty > 0 and (item.price_list_rate or 0) > (item.rate or 0) %}<s>{{ "$%.2f"|format(item.price_list_rate) }}</s> {% endif %}{{ "$%.2f"|format(item.rate) }}</span>
+      <span>{{ "$%.2f"|format(item.amount) }}</span>
+    </div>
+    {% endif %}
+    {% if not gift and item.qty > 0 and (item.price_list_rate or 0) > (item.rate or 0) %}
+      <div>&nbsp;&nbsp;Discount {% if item.discount_percentage %}{{ "%.2f"|format(item.discount_percentage) }}% / {% endif %}-{{ "$%.2f"|format((item.price_list_rate - item.rate) * item.qty) }}</div>
+      {% set receipt_savings.line = receipt_savings.line + (item.price_list_rate - item.rate) * item.qty %}
+    {% elif not gift and item.discount_percentage %}
+      <div>&nbsp;&nbsp;Discount {{ "%.0f"|format(item.discount_percentage) }}%</div>
+    {% endif %}
   {% endfor %}
-  <p><strong>Total: {{ frappe.utils.fmt_money(doc.grand_total, currency=doc.currency) }}</strong></p>
+  {% if not gift %}
+    {% if sale_discount %}
+      <div style="display:flex; justify-content:space-between;"><span>Discount</span><span>{{ "$%.2f"|format(-sale_discount) }}</span></div>
+    {% endif %}
+    {% if receipt_savings.line > 0 %}
+    <div style="display:flex; justify-content:space-between;"><span>Total savings</span><span>{{ "$%.2f"|format(receipt_savings.line + sale_discount) }}</span></div>
+    {% endif %}
+    <div style="display:flex; justify-content:space-between;"><span>Subtotal</span><span>{{ "$%.2f"|format(doc.net_total) }}</span></div>
+    {% for tax in doc.taxes %}
+      <div style="display:flex; justify-content:space-between;"><span>{% if tax.charge_type == "Actual" %}{{ tax.description }}{% else %}Tax ({{ tax.description }}, {{ tax.rate }}%){% endif %}</span><span>{{ "$%.2f"|format(tax.tax_amount_after_discount_amount if tax.tax_amount_after_discount_amount is not none else tax.tax_amount) }}</span></div>
+    {% endfor %}
+    <div style="border-top: 1px solid #000; margin: 6px 0;"></div>
+    <div style="display:flex; justify-content:space-between; font-size: 16px; font-weight: 700;">
+      <span>TOTAL ({{ items_count | int }} item{{ "" if items_count == 1 else "s" }})</span>
+      <span>{{ "$%.2f"|format(doc.rounded_total or doc.grand_total) }}</span>
+    </div>
+    <div style="border-top: 1px solid #000; margin: 6px 0;"></div>
+    {% for pay in paid_rows %}
+      <div style="display:flex; justify-content:space-between; gap: 6px;">
+        <span>{{ loop.index }} - {{ "RETURNED ITEMS" if pay.mode_of_payment == "Exchange Clearing" and not doc.is_return else "USED FOR NEW ITEMS" if pay.mode_of_payment == "Exchange Clearing" else pay.mode_of_payment | upper }}</span>
+        <span>{{ payment_datetime(doc) }}</span>
+        <span>{{ "$%.2f"|format(pay.amount) }}</span>
+      </div>
+    {% endfor %}
+    {% if cash_rounding %}
+      <div style="display:flex; justify-content:space-between;"><span>Cash rounding</span><span>{{ "%+.2f"|format(cash_rounding) }}</span></div>
+    {% endif %}
+    <div style="display:flex; justify-content:space-between;"><span>TO PAY</span><span>{{ "$%.2f"|format([doc.outstanding_amount or 0, 0] | max) }}</span></div>
+    {% if doc.change_amount %}
+      <div style="display:flex; justify-content:space-between;"><span>Change</span><span>{{ "$%.2f"|format(doc.change_amount) }}</span></div>
+    {% endif %}
+  {% endif %}
+  <div style="text-align:center; margin-top: 8px;">
+    {{ code128_svg(doc.name) | safe }}
+  </div>
+  <div style="border-top: 1px solid #000; margin: 6px 0;"></div>
+  <div>GST/HST: {{ receipt_gst_number(doc.company) }}</div>
+  <div style="margin-top: 8px; font-weight: 700;">Return/Exchange Policy</div>
+  <div>ALL SALES ARE FINAL</div>
+  <div style="margin-top: 8px;">Thanks for supporting local makers.</div>
+  <div>Tag us on instagram @crafted.shop for 10% off your next purchase!</div>
   {% if doc.remarks %}
-  <p><strong>Note</strong><br>{{ doc.remarks }}</p>
+    <div style="margin-top: 6px;">{{ doc.remarks }}</div>
   {% endif %}
 </div>
