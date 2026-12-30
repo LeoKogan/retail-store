@@ -9,12 +9,10 @@
 {% set sale_discount = (doc.total or 0) - (doc.net_total or 0) if doc.discount_amount else 0 %}
 <div class="rs-receipt" style="font-family: 'Courier New', Courier, monospace; width: 280px; max-width: 100%; margin: 0 auto; color: #000; font-size: 12px; line-height: 1.35;">
   <div style="text-align:center;">
-    {# Swap the logo here: set the Company logo, or replace this image. #}
-    {% if logo %}
-      <img src="{{ logo }}" alt="CRAFTED" style="max-width: 180px; max-height: 70px;">
-    {% else %}
-      <div style="font-weight: 700; font-size: 28px; letter-spacing: 4px;">CRAFTED</div>
-    {% endif %}
+    {# Logo: Company, then Navbar Settings, then Website Settings, then the bundled logo. #}
+    <div class="rs-receipt-logo" style="text-align:center; padding: 7mm 0; background: #fff;">
+      <img src="{{ logo }}" alt="Crafted Goods" width="174" style="display:block; width:46mm; max-width:100%; height:auto; max-height:24mm; object-fit:contain; margin:0 auto;">
+    </div>
     <div>{{ receipt_legal_name(doc.company) }}</div>
     <div><a href="https://www.craftedgoods.ca">www.craftedgoods.ca</a></div>
     <div>Instagram: @crafted.shop</div>

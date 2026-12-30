@@ -802,3 +802,12 @@ body.rs-card-locked { overflow: hidden; }
 }
 
 #cash-box dl.rs-cash-header dt { font-weight: 400; }
+
+@media (max-width: 680px) {
+ #cash-box .rs-cash-table-wrap { overflow: visible; }
+ #cash-box .rs-cash-table { display: block; width: 100%; min-width: 0; }
+}
+@container (max-width: 680px) {
+ #cash-box .rs-cash-table-wrap { overflow: visible; }
+ #cash-box .rs-cash-table { display: block; width: 100%; min-width: 0; }
+}

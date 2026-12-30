@@ -961,7 +961,10 @@
             <td>${esc(r.owner)}<div>${esc(r.outlet || "")}</div></td>
             <td>${esc(r.remarks || "")}</td>
             <td>${money(r.grand_total)}</td>
-            <td>${esc(r.status_label || r.status)}</td>
+            <td><span class="rs-history-status ${(() => {
+            const status = String(r.status_label || r.status || '').trim().toLowerCase();
+            return status === 'completed' ? 'completed' : status === 'returned' ? 'returned' : 'pending';
+          })()}">${esc(r.status_label || r.status)}</span></td>
             <td class="rs-history-actions"><div class="rs-history-buttons">${canReturnSale(r) ? `<button class="rs-btn" data-return="${esc(r.doctype)}:${esc(r.name)}" data-till="${r.till_return ? 1 : 0}">Return</button>` : ""} <button class="rs-btn" data-print="${esc(r.doctype)}:${esc(r.name)}">Print receipt</button> <button class="rs-btn" data-gift-print="${esc(r.doctype)}:${esc(r.name)}">Gift receipt</button></div></td>
           </tr>
           ${h.expanded === r.doctype + ":" + r.name ? `<tr><td colspan="8">
@@ -2215,8 +2218,8 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       '<section class="rs-cash-card rs-cash-entry"><h2>Record cash movement</h2>',
       '<form id="cash-form" novalidate>',
       '<div class="rs-cash-directions" role="group" aria-label="Cash movement type">',
-      '<button type="button" class="rs-cash-direction rs-cash-in" data-cash-direction="In" aria-pressed="true"><span aria-hidden="true">+</span> Pay in</button>',
-      '<button type="button" class="rs-cash-direction rs-cash-out" data-cash-direction="Out" aria-pressed="false"><span aria-hidden="true">−</span> Pay out</button>',
+      '<button type="button" class="rs-cash-direction rs-cash-in" data-cash-direction="In" aria-pressed="true"><span aria-hidden="true">+</span> Cash in</button>',
+      '<button type="button" class="rs-cash-direction rs-cash-out" data-cash-direction="Out" aria-pressed="false"><span aria-hidden="true">−</span> Cash out</button>',
       '</div><div class="rs-cash-fields">',
       '<div class="rs-cash-field rs-cash-amount-field"><label for="cash-amt">Amount</label>',
       '<div class="rs-cash-amount"><span aria-hidden="true">$</span><input id="cash-amt" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required aria-describedby="cash-amt-error"></div>',
@@ -2227,7 +2230,19 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       '<div class="rs-cash-field"><label for="cash-note" id="cash-note-label">Note (optional)</label>',
       '<input id="cash-note" type="text" placeholder="Add a note" aria-describedby="cash-note-error">',
       '<div class="rs-error" id="cash-note-error" role="alert" hidden></div></div>',
-      '</div><div class="rs-cash-actions"><button type="submit" class="rs-btn primary" id="cash-save">Record</button></div>',
+      '</div>',
+      '<div class="rs-cash-extra" id="cash-receipt-field" hidden>',
+      '<div class="rs-cash-help" id="cash-note-help">Add a note or attach a receipt for this cash movement.</div>',
+      '<label for="cash-receipt">Receipt attachment</label>',
+      '<input id="cash-receipt" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" aria-describedby="cash-note-help cash-receipt-error">',
+      '<div class="rs-error" id="cash-receipt-error" role="alert" hidden></div></div>',
+      '<div class="rs-cash-extra rs-cash-account-field" id="cash-account-field" hidden>',
+      '<p id="cash-account-message" role="status"></p>',
+      '<div id="cash-account-picker" hidden><label for="cash-contra">Contra account for this movement</label>',
+      '<select id="cash-contra" aria-describedby="cash-account-message cash-contra-error"><option value="">Choose an account</option></select>',
+      '<div class="rs-error" id="cash-contra-error" role="alert" hidden></div></div></div>',
+      '<div class="rs-error rs-cash-submit-error" id="cash-submit-error" role="alert" hidden></div>',
+      '<div class="rs-cash-actions"><button type="submit" class="rs-btn primary" id="cash-save">Record</button></div>',
       '</form></section>',
       '<section class="rs-cash-card rs-cash-summary" id="cash-summary" aria-label="Cash drawer summary"></section>',
       '</div><section class="rs-cash-card" id="cash-movements"></section>'
@@ -2239,13 +2254,24 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     const reason = find("#cash-reason");
     const note = find("#cash-note");
     const save = find("#cash-save");
+    const receipt = find("#cash-receipt");
+    const contra = find("#cash-contra");
+    const submitError = find("#cash-submit-error");
+    const directionName = () => direction === "In" ? "Cash in" : "Cash out";
+    const needsReceipt = (r) => !!(r && (Number(r.requires_note_or_receipt) || r.name === "Petty cash expense"));
     let direction = "In";
 
     const signedMoney = (value) => {
       const n = Number(value) || 0;
       return n > 0 ? "+" + money(n) : n < 0 ? "−" + money(Math.abs(n)) : money(0);
     };
-    const badge = (dir) => '<span class="rs-cash-badge ' + (dir === "In" ? "rs-cash-in" : "rs-cash-out") + '">' + esc(dir) + '</span>';
+    const badge = (dir) => '<span class="rs-cash-badge ' + (dir === "In" ? "rs-cash-in" : "rs-cash-out") + '">' + (dir === "In" ? "Cash in" : dir === "Out" ? "Cash out" : esc(dir)) + '</span>';
+
+    function receiptLink(url) {
+      const value = String(url || "");
+      if (!value.startsWith("/private/files/") && !value.startsWith("/files/")) return "";
+      return ' <a class="rs-cash-receipt-link" href="' + esc(value) + '" target="_blank" rel="noopener">View receipt</a>';
+    }
 
     function drawDetails() {
       const s = ctx.summary || {};
@@ -2254,19 +2280,20 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         line("Opening float", money(s.opening_float)) +
         line("Cash sales", money(s.cash_sales)) +
         (Number(s.deposits) ? line("Layaway and on-account cash", signedMoney(s.deposits)) : "") +
-        line("Pay-ins", signedMoney(s.pay_ins)) +
-        line("Pay-outs", signedMoney(-Number(s.pay_outs || 0))) +
+        line("Cash in", signedMoney(s.pay_ins)) +
+        line("Cash out", signedMoney(-Number(s.pay_outs || 0))) +
         (Number(s.other) ? line("Other adjustments", signedMoney(s.other)) : "") +
         line("Expected cash in drawer", money(s.expected_cash), "rs-cash-expected") +
         '</dl><p class="rs-cash-help">Cash sales are net of change and refunds.</p>';
 
       const movements = ctx.movements || [];
       find("#cash-movements").innerHTML = '<h2>Cash movements this shift</h2><div class="rs-cash-table-wrap"><table class="rs-table rs-cash-table">' +
-        '<thead><tr><th>Time</th><th>In/Out</th><th>Reason</th><th>Note</th><th class="rs-cash-number">Amount</th><th>Cashier</th></tr></thead><tbody>' +
-        (movements.map((m) => '<tr><td class="rs-cash-time">' + esc(formatInvoiceTime(m)) + '</td><td>' + badge(m.direction) +
-          '</td><td>' + esc(m.reason) + '</td><td>' + (m.note ? esc(m.note) : "—") +
-          '</td><td class="rs-cash-number">' + esc(signedMoney(m.direction === "In" ? Math.abs(Number(m.amount)) : -Math.abs(Number(m.amount)))) +
-          '</td><td>' + esc(m.cashier_name || m.posted_by) + '</td></tr>').join("") ||
+        '<thead><tr><th>Time</th><th>Cash in/Cash out</th><th>Reason</th><th>Note</th><th class="rs-cash-number">Amount</th><th>Cashier</th></tr></thead><tbody>' +
+        (movements.map((m) => '<tr><td class="rs-cash-time" data-label="Time">' + esc(formatInvoiceTime(m)) + '</td><td data-label="Type">' + badge(m.direction) +
+          '</td><td data-label="Reason">' + esc(m.reason) + '</td><td data-label="Note">' + (m.note ? esc(m.note) : (m.receipt_attachment ? "" : "—")) +
+          receiptLink(m.receipt_attachment) +
+          '</td><td class="rs-cash-number" data-label="Amount">' + esc(signedMoney(m.direction === "In" ? Math.abs(Number(m.amount)) : -Math.abs(Number(m.amount)))) +
+          '</td><td data-label="Cashier">' + esc(m.cashier_name || m.posted_by) + '</td></tr>').join("") ||
           '<tr><td colspan="6" class="rs-cash-empty">No cash movements recorded during this shift.</td></tr>') +
         '</tbody><tfoot><tr><th colspan="4">Net total</th><th class="rs-cash-number" id="cash-net">' + esc(signedMoney(ctx.net_movement)) + '</th><th></th></tr></tfoot></table></div>';
     }
@@ -2282,9 +2309,37 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     function updateNote() {
       const selected = allowedReasons().find((r) => r.name === reason.value);
       const required = !!(selected && Number(selected.requires_note));
-      find("#cash-note-label").textContent = required ? "Note (required)" : "Note (optional)";
+      const receiptAllowed = needsReceipt(selected);
+      find("#cash-note-label").textContent = required ? "Note (required)" : receiptAllowed ? "Note (or attach receipt)" : "Note (optional)";
       note.required = required;
+      find("#cash-receipt-field").hidden = !receiptAllowed;
+      if (!receiptAllowed) {
+        receipt.value = "";
+      }
       if (!required) setError(note, "");
+      setError(receipt, "");
+      const missing = !!(selected && !selected.default_contra_account);
+      find("#cash-account-field").hidden = !missing;
+      find("#cash-account-picker").hidden = !(missing && ctx.can_choose_contra_account);
+      if (!missing) {
+        contra.value = "";
+      }
+      setError(contra, "");
+      if (missing) {
+        find("#cash-account-message").textContent =
+          "No account is set up for '" + selected.name + "'. " +
+          (ctx.can_choose_contra_account
+            ? "Choose an account below for this movement, or set a default under Retail Store Settings → Default till cash contra account. "
+            : "Ask a Store Manager to set Retail Store Settings → Default till cash contra account, or set the default account on Till Cash Reason '" + selected.name + "'.");
+        if (ctx.can_choose_contra_account) {
+          const link = document.createElement("a");
+          link.href = "/desk/retail-store-settings";
+          link.textContent = "Open Retail Store Settings";
+          find("#cash-account-message").appendChild(link);
+          contra.innerHTML = '<option value="">Choose an account</option>' +
+            (ctx.contra_accounts || []).map((name) => '<option value="' + esc(name) + '">' + esc(name) + '</option>').join("");
+        }
+      }
     }
     function showDirection() {
       box.querySelectorAll("[data-cash-direction]").forEach((button) => {
@@ -2306,6 +2361,8 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       reason.disabled = busy;
       amount.readOnly = busy;
       note.readOnly = busy;
+      receipt.disabled = busy;
+      contra.disabled = busy;
     }
 
     box.querySelectorAll("[data-cash-direction]").forEach((button) => {
@@ -2313,12 +2370,15 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         if (cashSaving) return;
         direction = button.dataset.cashDirection;
         setError(reason, "");
+        submitError.hidden = true;
         showDirection();
       };
     });
     amount.oninput = () => setError(amount, "");
-    reason.onchange = () => { setError(reason, ""); updateNote(); };
+    reason.onchange = () => { setError(reason, ""); submitError.hidden = true; updateNote(); };
     note.oninput = () => setError(note, "");
+    receipt.onchange = () => { setError(receipt, ""); setError(note, ""); };
+    contra.onchange = () => setError(contra, "");
 
     form.onsubmit = async (event) => {
       event.preventDefault();
@@ -2327,27 +2387,67 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       const value = Number(raw);
       let amountError = "";
       if (!raw || !Number.isFinite(value) || value <= 0 || Math.round(value * 100) <= 0) {
-        amountError = "Enter an amount greater than 0.";
+        amountError = "Enter a " + directionName() + " amount greater than 0.";
       } else if (!/^\d*(?:\.\d{1,2})?$/.test(raw)) {
-        amountError = "Enter an amount with no more than 2 decimal places.";
+        amountError = "Enter a " + directionName() + " amount with no more than 2 decimal places.";
       }
       const selected = allowedReasons().find((r) => r.name === reason.value);
       const enteredNote = note.value.trim();
       setError(amount, amountError);
-      setError(reason, selected ? "" : "Choose a reason.");
-      setError(note, selected && Number(selected.requires_note) && !enteredNote ? "Enter a note for this reason." : "");
-      const invalid = [amount, reason, note].find((field) => field.getAttribute("aria-invalid") === "true");
+      setError(reason, selected ? "" : "Choose a reason for this " + directionName() + ".");
+      const file = selected && needsReceipt(selected) && receipt.files ? receipt.files[0] : null;
+      let noteError = selected && Number(selected.requires_note) && !enteredNote ? "Enter a note for this " + directionName() + "." : "";
+      if (selected && needsReceipt(selected) && !enteredNote && !file) {
+        noteError = "Add a note or attach a receipt for " + selected.name + ".";
+      }
+      setError(note, noteError);
+      let fileError = "";
+      if (file) {
+        if (!/\.(pdf|png|jpe?g|webp)$/i.test(file.name)) fileError = "Attach a receipt as a PDF, PNG, JPG, or WebP file.";
+        else if (file.size > 5 * 1024 * 1024) fileError = "The receipt attachment must be 5 MB or smaller.";
+        else if (!file.size) fileError = "The receipt attachment is empty.";
+      }
+      setError(receipt, fileError);
+      setError(contra, "");
+      submitError.hidden = true;
+      let accountBlocked = false;
+      if (selected && !selected.default_contra_account) {
+        if (ctx.can_choose_contra_account) {
+          setError(contra, contra.value ? "" : "Choose a contra account for this " + directionName() + ".");
+        } else {
+          accountBlocked = true;
+          submitError.textContent = find("#cash-account-message").textContent + " Nothing was recorded.";
+          submitError.hidden = false;
+        }
+      }
+      const invalid = [amount, reason, note, receipt, contra].find((field) => field.getAttribute("aria-invalid") === "true");
       if (invalid) { invalid.focus(); return; }
+      if (accountBlocked) return;
 
       let recorded;
       cashSaving = true;
       setBusy(true);
       try {
-        recorded = await call("retail_store.pos.till_cash.record_till_cash_movement", {
+        const args = {
           pos_opening_entry: opening, direction: direction, amount: value,
           reason: selected.name, note: enteredNote,
-        });
+        };
+        if (!selected.default_contra_account && ctx.can_choose_contra_account && contra.value) {
+          args.contra_account = contra.value;
+        }
+        if (file) {
+          args.receipt_filename = file.name;
+          args.receipt_content = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || "").split(",")[1] || "");
+            reader.onerror = () => reject(new Error("The receipt attachment could not be read."));
+            reader.readAsDataURL(file);
+          });
+        }
+        recorded = await call("retail_store.pos.till_cash.record_till_cash_movement", args);
       } catch (e) {
+        submitError.textContent = e && e.message ? e.message : directionName() + " could not be recorded.";
+        submitError.hidden = false;
         setBusy(false);
         cashSaving = false;
         return;
@@ -2360,9 +2460,12 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       amount.value = "";
       reason.value = "";
       note.value = "";
-      [amount, reason, note].forEach((field) => setError(field, ""));
+      receipt.value = "";
+      contra.value = "";
+      submitError.hidden = true;
+      [amount, reason, note, receipt, contra].forEach((field) => setError(field, ""));
       showDirection();
-      showCashToast((recordedDirection === "In" ? "Pay in" : "Pay out") + " of " + money(value) + " recorded.");
+      showCashToast((recordedDirection === "In" ? "Cash in" : "Cash out") + " of " + money(value) + " recorded.");
       if (window.rsClearRegisterError) window.rsClearRegisterError();
 
       const old = find("#cash-refresh-error");

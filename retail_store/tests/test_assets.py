@@ -34,6 +34,10 @@ class TestAssets(unittest.TestCase):
 		for file in list((APP / "public" / "css").iterdir()) + list((APP / "public" / "js").iterdir()):
 			(self.public / file.parent.name / file.name).write_bytes(file.read_bytes())
 
+		import shutil
+
+		shutil.copytree(APP / "public" / "fonts", self.public / "fonts")
+
 		def app_path(app, *parts):
 			self.assertEqual(app, "retail_store")
 			return str(self.base.joinpath(*parts))
@@ -62,11 +66,14 @@ class TestAssets(unittest.TestCase):
 		context = Context()
 		context.csrf_token = "csrf"
 		self.assets.set_asset_context(context)
-		env = jinja2.Environment(autoescape=True)
+		env = jinja2.Environment(autoescape=True, loader=jinja2.FileSystemLoader(str(APP.parent)))
 		for name in ("register", "register-display", "catalog", "customers"):
 			source = (APP / "www" / (name + ".html")).read_text()
 			source = source.replace('{% extends "templates/web.html" %}', "")
 			html = env.from_string(source).render(context)
+			fonts = re.findall(r"url\('([^']+)'\)", html)
+			for font in fonts:
+				self.assertRegex(font, r"^/assets/retail_store/fonts/[^?]+\.ttf\?v=[0-9a-f]{16}$")
 			links = re.findall(r'(?:href|src)="([^"]+)"', html)
 			self.assertTrue(links, name)
 			for link in links:

@@ -59,6 +59,10 @@ def after_install():
 
     seed_discount_limits()
 
+    from retail_store.till_cash_setup import setup_all_till_cash
+
+    setup_all_till_cash()
+
     company = frappe.db.get_single_value("Global Defaults", "default_company")
     if not company:
         companies = frappe.get_all("Company", pluck="name", limit=2)

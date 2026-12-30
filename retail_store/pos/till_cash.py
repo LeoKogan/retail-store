@@ -102,6 +102,37 @@ def get_default_contra_account(reason: str | None, company: str | None) -> str |
 	)
 
 
+def get_fallback_contra_account(company: str | None) -> str | None:
+	"""Per-company fallback from Retail Store Settings."""
+	if not company:
+		return None
+	if not frappe.db.exists("DocType", "Till Cash Fallback Account"):
+		return None
+	return frappe.db.get_value(
+		"Till Cash Fallback Account",
+		{"parent": "Retail Store Settings", "parenttype": "Retail Store Settings", "company": company},
+		"contra_account",
+	)
+
+
+def resolve_contra_account(reason: str | None, company: str | None) -> str | None:
+	return get_default_contra_account(reason, company) or get_fallback_contra_account(company)
+
+
+def missing_contra_message(reason, company) -> str:
+	return _(
+		"No account is set up for '{0}' in {1}. Nothing was recorded. "
+		"Ask a Store Manager to open Retail Store Settings and set Default till cash contra account for {1}, "
+		"or ask an Accounts Manager to set the default account on Till Cash Reason '{0}'."
+	).format(reason, company)
+
+
+def can_choose_contra_account() -> bool:
+	return frappe.session.user == "Administrator" or bool(
+		set(frappe.get_roles()).intersection({"Store Manager", "System Manager"})
+	)
+
+
 def validate_contra_account(
 	contra_account: str, company: str, cash_account: str | None = None
 ) -> None:
@@ -173,7 +204,7 @@ def validate_movement(doc) -> None:
 	reason_row = frappe.db.get_value(
 		"Till Cash Reason",
 		doc.reason,
-		["direction", "requires_note", "enabled"],
+		["direction", "requires_note", "enabled", "requires_note_or_receipt"],
 		as_dict=True,
 	)
 	if not reason_row:
@@ -192,6 +223,15 @@ def validate_movement(doc) -> None:
 			title=_("Note required"),
 		)
 
+	if cint(reason_row.get("requires_note_or_receipt")) or doc.reason == "Petty cash expense":
+		flags = getattr(doc, "flags", None)
+		pending = flags.get("pending_receipt") if flags is not None and hasattr(flags, "get") else None
+		if not (doc.get("note") or "").strip() and not (doc.get("receipt_attachment") or "").strip() and not pending:
+			frappe.throw(
+				_("Add a note or attach a receipt for {0}.").format(doc.reason),
+				title=_("Note or receipt required"),
+			)
+
 	doc.posted_by = doc.get("posted_by") or frappe.session.user
 	doc.posting_date = doc.get("posting_date") or today()
 	doc.posting_time = doc.get("posting_time") or nowtime()
@@ -203,7 +243,7 @@ def validate_movement(doc) -> None:
 	doc.cash_account = cash_account
 
 	if not doc.get("contra_account"):
-		doc.contra_account = get_default_contra_account(doc.reason, doc.company)
+		doc.contra_account = resolve_contra_account(doc.reason, doc.company)
 
 	if doc.get("contra_account"):
 		validate_contra_account(doc.contra_account, doc.company, doc.cash_account)
@@ -224,11 +264,8 @@ def validate_movement_for_submit(doc) -> None:
 
 	if not doc.get("contra_account"):
 		frappe.throw(
-			_(
-				"Set a contra account before submitting, or configure a default contra account on "
-				"Till Cash Reason '{0}' for company '{1}'."
-			).format(doc.reason, doc.company),
-			title=_("Contra account required"),
+			missing_contra_message(doc.reason, doc.company),
+			title=_("Cash account setup needed"),
 		)
 
 	validate_contra_account(doc.contra_account, doc.company, doc.cash_account)
@@ -313,6 +350,7 @@ def get_submitted_movements(pos_opening_entry: str | None) -> list[dict]:
 			"posted_by",
 			"posting_date",
 			"posting_time",
+			"receipt_attachment",
 			"mode_of_payment",
 			"cash_account",
 			"contra_account",
@@ -457,11 +495,13 @@ def get_till_cash_context(pos_opening_entry: str) -> dict:
 	reasons = frappe.get_all(
 		"Till Cash Reason",
 		filters={"enabled": 1},
-		fields=["name", "reason_name", "direction", "requires_note"],
+		fields=["name", "reason_name", "direction", "requires_note", "requires_note_or_receipt"],
 		order_by="reason_name asc",
 	)
 	for r in reasons:
-		r["default_contra_account"] = get_default_contra_account(r["name"], company)
+		r["default_contra_account"] = resolve_contra_account(r["name"], company)
+		if r["name"] == "Petty cash expense":
+			r["requires_note_or_receipt"] = 1
 
 	movements = get_submitted_movements(opening.name)
 	net = flt(sum(signed_amount(m) for m in movements), 2)
@@ -512,8 +552,25 @@ def get_web_cash_management(pos_opening_entry: str) -> dict:
 		row["cashier_name"] = fullname(row.get("posted_by"))
 		movements.append(row)
 
+	manager = can_choose_contra_account()
+	accounts = []
+	if manager:
+		rows = frappe.get_all(
+			"Account",
+			filters={"company": opening.company, "is_group": 0, "disabled": 0},
+			fields=["name", "account_type"],
+			order_by="name asc",
+			limit_page_length=0,
+		)
+		accounts = [
+			row.get("name") for row in rows
+			if row.get("name") != context.get("cash_account")
+			and row.get("account_type") not in ("Receivable", "Payable")
+		]
 	context.update(
 		{
+			"can_choose_contra_account": manager,
+			"contra_accounts": accounts,
 			"opening_time": str(opening.period_start_date or ""),
 			"opened_by": opening.user,
 			"opened_by_name": fullname(opening.user),
@@ -526,6 +583,38 @@ def get_web_cash_management(pos_opening_entry: str) -> dict:
 	return context
 
 
+def decode_receipt(filename, content) -> tuple[str, bytes]:
+	"""Decode a receipt uploaded with a cash movement."""
+	import base64
+	import binascii
+	import os
+
+	name = os.path.basename(str(filename or "").replace("\\", "/"))
+	extension = os.path.splitext(name)[1].lower()
+	if extension not in (".pdf", ".png", ".jpg", ".jpeg", ".webp"):
+		frappe.throw(_("Attach a receipt as a PDF, PNG, JPG, or WebP file."))
+	encoded = str(content or "")
+	if encoded.startswith("data:") and "," in encoded:
+		encoded = encoded.split(",", 1)[1]
+	try:
+		data = base64.b64decode(encoded, validate=True)
+	except (binascii.Error, ValueError):
+		frappe.throw(_("The receipt attachment could not be read."))
+	if not data:
+		frappe.throw(_("The receipt attachment is empty."))
+	if len(data) > 5 * 1024 * 1024:
+		frappe.throw(_("The receipt attachment must be 5 MB or smaller."))
+	valid = (
+		(extension == ".pdf" and data.startswith(b"%PDF"))
+		or (extension == ".png" and data.startswith(b"\x89PNG\r\n\x1a\n"))
+		or (extension in (".jpg", ".jpeg") and data.startswith(b"\xff\xd8\xff"))
+		or (extension == ".webp" and data.startswith(b"RIFF") and data[8:12] == b"WEBP")
+	)
+	if not valid:
+		frappe.throw(_("The receipt attachment does not match its file type."))
+	return name, data
+
+
 @frappe.whitelist(methods=["POST"])
 def record_till_cash_movement(
 	pos_opening_entry: str,
@@ -534,6 +623,8 @@ def record_till_cash_movement(
 	reason: str,
 	note: str | None = None,
 	contra_account: str | None = None,
+	receipt_filename: str | None = None,
+	receipt_content: str | None = None,
 ) -> dict:
 	"""Create and submit a Till Cash Movement from the POS Cash In / Out dialog."""
 	check_manager_role()
@@ -544,7 +635,21 @@ def record_till_cash_movement(
 		# register, with the account that the reason is set up for.
 		if opening.user != frappe.session.user:
 			frappe.throw(_("You can only record cash movements on your own register."), frappe.PermissionError)
-		contra_account = None
+		# Store Managers and System Managers may choose an account for a reason that has none.
+		if not (can_choose_contra_account() and not resolve_contra_account(reason, opening.company)):
+			contra_account = None
+
+	receipt = None
+	if receipt_content:
+		receipt = decode_receipt(receipt_filename, receipt_content)
+
+	selected_contra = (contra_account or "").strip() or None
+	effective_contra = selected_contra or resolve_contra_account(reason, opening.company)
+	if not effective_contra:
+		frappe.throw(
+			missing_contra_message(reason, opening.company),
+			title=_("Cash account setup needed"),
+		)
 
 	doc = frappe.get_doc(
 		{
@@ -563,7 +668,18 @@ def record_till_cash_movement(
 		}
 	)
 	doc.flags.ignore_permissions = not manager
+	if receipt:
+		doc.flags.pending_receipt = True
 	doc.insert()
+	if receipt:
+		from frappe.utils.file_manager import save_file
+
+		file = save_file(
+			receipt[0], receipt[1], "Till Cash Movement", doc.name,
+			is_private=1, df="receipt_attachment",
+		)
+		doc.receipt_attachment = file.file_url
+		doc.db_set("receipt_attachment", file.file_url)
 	doc.submit()
 
 	return {
@@ -572,6 +688,7 @@ def record_till_cash_movement(
 		"amount": doc.amount,
 		"reason": doc.reason,
 		"note": doc.note,
+		"receipt_attachment": doc.get("receipt_attachment"),
 		"cash_account": doc.cash_account,
 		"contra_account": doc.contra_account,
 		"journal_entry": doc.journal_entry,

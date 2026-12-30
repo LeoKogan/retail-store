@@ -20,6 +20,7 @@
   "col_break_2",
   "reason",
   "note",
+  "receipt_attachment",
   "accounting_section",
   "mode_of_payment",
   "cash_account",
@@ -184,12 +185,17 @@
    "options": "Till Cash Movement",
    "print_hide": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "receipt_attachment",
+   "fieldtype": "Attach",
+   "label": "Receipt Attachment"
   }
  ],
  "index_web_pages_for_search": 0,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-29 13:00:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Store",
  "name": "Till Cash Movement",
