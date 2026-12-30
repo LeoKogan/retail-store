@@ -222,6 +222,6 @@
   }
 
   function val(sel) { const el = root.querySelector(sel); return el ? el.value : ""; }
-  window.addEventListener("unhandledrejection", (e) => alert((e.reason && e.reason.message) || "Something went wrong."));
+  window.addEventListener("unhandledrejection", (e) => { const message = (e.reason && e.reason.message) || "Something went wrong."; if (window.rsAlert) window.rsAlert(message); });
   load().catch((e) => { root.innerHTML = "<p style='padding:24px'>" + esc(e.message) + "</p>"; });
 })();

@@ -16,14 +16,46 @@ from frappe.utils import cint, flt
 from retail_store.pos.access import require_till
 
 EXCHANGE_MODE = "Exchange Clearing"
-EXCHANGE_ACCOUNT = "Exchange Clearing - CG"
 
 
-def ensure_exchange_clearing(company: str = "Crafted Goods") -> str:
-	if not frappe.db.exists("Account", EXCHANGE_ACCOUNT):
-		parent = "Bank Accounts - CG"
-		if not frappe.db.exists("Account", parent):
-			frappe.throw("Bank Accounts - CG is missing, so Exchange Clearing cannot be created.")
+def exchange_account_for(company: str) -> str:
+	"""Exchange Clearing account of this company, named with the company abbreviation."""
+	found = frappe.db.get_value("Account", {"company": company, "account_name": "Exchange Clearing", "is_group": 0}, "name")
+	if found:
+		return found
+	abbr = frappe.db.get_value("Company", company, "abbr") or ""
+	return "Exchange Clearing - " + abbr if abbr else "Exchange Clearing"
+
+
+def _bank_parent(company: str) -> str:
+	abbr = frappe.db.get_value("Company", company, "abbr") or ""
+	named = "Bank Accounts - " + abbr if abbr else ""
+	if named and frappe.db.exists("Account", named):
+		return named
+	parent = frappe.db.get_value(
+		"Account",
+		{"company": company, "is_group": 1, "account_type": "Bank"},
+		"name",
+	)
+	if parent:
+		return parent
+	parent = frappe.db.get_value("Account", {"company": company, "is_group": 1, "root_type": "Asset", "account_name": ["like", "%Bank%"]}, "name")
+	if not parent:
+		frappe.throw("No bank account group was found for {0}, so Exchange Clearing cannot be created.".format(company))
+	return parent
+
+
+def ensure_exchange_clearing(company: str | None = None) -> str:
+	if not company:
+		company = frappe.db.get_single_value("Global Defaults", "default_company")
+	if not company:
+		companies = frappe.get_all("Company", pluck="name", limit=2)
+		if len(companies) != 1:
+			frappe.throw("Choose a company before setting up Exchange Clearing.")
+		company = companies[0]
+	account = exchange_account_for(company)
+	if not frappe.db.exists("Account", account):
+		parent = _bank_parent(company)
 		acc = frappe.get_doc(
 			{
 				"doctype": "Account",
@@ -42,10 +74,10 @@ def ensure_exchange_clearing(company: str = "Crafted Goods") -> str:
 	existing = frappe.db.exists("Mode of Payment Account", {"parent": EXCHANGE_MODE, "company": company})
 	if not existing:
 		mop = frappe.get_doc("Mode of Payment", EXCHANGE_MODE)
-		mop.append("accounts", {"company": company, "default_account": EXCHANGE_ACCOUNT})
+		mop.append("accounts", {"company": company, "default_account": account})
 		mop.save(ignore_permissions=True)
 	else:
-		frappe.db.set_value("Mode of Payment Account", existing, "default_account", EXCHANGE_ACCOUNT)
+		frappe.db.set_value("Mode of Payment Account", existing, "default_account", account)
 	return EXCHANGE_MODE
 
 

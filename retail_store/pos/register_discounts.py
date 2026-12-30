@@ -189,11 +189,12 @@ def apply_rule_to_cart(data: dict, rule_name: str) -> dict:
 	data["discount_applied_by"] = frappe.session.user
 	if coupon:
 		data["coupon_code"] = coupon.coupon_code or coupon.name
-		# Coupon path: ERPNext applies the linked Pricing Rule. Clear a manual discount
-		# so the two are not stacked past the role limit.
-		data["additional_discount_percentage"] = 0
-		data["discount_amount"] = 0
+		# A coupon can sit beside a manual whole-sale discount in additional_discount.
 	elif rule.apply_on == "Transaction" or not rule.apply_on:
+		# Keep a manual whole-sale discount beside this promotion.
+		if data.get("manual_whole_sale") and not data.get("manual_sale_discount_percentage") and not data.get("manual_sale_discount_amount"):
+			data["manual_sale_discount_percentage"] = data.get("additional_discount_percentage") or 0
+			data["manual_sale_discount_amount"] = data.get("discount_amount") or 0
 		if percent:
 			data["additional_discount_percentage"] = percent
 			data["discount_amount"] = 0

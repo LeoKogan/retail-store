@@ -20,7 +20,7 @@ from retail_store.staff import MANAGER_ROLES, has_any_role, is_staff
 
 SIDEBAR = "Employee Side Bar"
 # Sections in the order they are shown. Any others come after these.
-SECTIONS = ("Staff", "Store", "Consignment", "Manage")
+SECTIONS = ("Staff", "Point of Sale", "Catalog", "Store", "Consignment", "Manage")
 
 # The roles that /manage-shifts opens for editing.
 SCHEDULE_MANAGER_ROLES = {"System Manager", "Store Manager", "Sales Store Manager"}
@@ -65,8 +65,31 @@ def get_menu():
 		sections.setdefault(item["section"], []).append(item)
 
 	order = [s for s in SECTIONS if s in sections] + [s for s in sections if s not in SECTIONS]
+	query = ""
+	request = getattr(frappe, "request", None)
+	raw_query = getattr(request, "query_string", "") if request else ""
+	if isinstance(raw_query, bytes):
+		query = raw_query.decode()
+	else:
+		query = str(raw_query or "")
+	built = []
+	for title in order:
+		rows = sections[title]
+		for row in rows:
+			row["icon"] = _icon(row["title"])
+			if "?" in row["route"]:
+				route_path, route_query = row["route"].split("?", 1)
+				row["active"] = path == route_path.strip("/") and route_query in query
+			elif row["route"] in ("/register", "/catalog"):
+				row["active"] = path == row["route"].strip("/")
+		built.append({
+			"title": title,
+			"items": rows,
+			"icon": _icon(title),
+			"open": any(row.get("active") for row in rows),
+		})
 	return {
-		"sections": [{"title": title, "items": sections[title]} for title in order],
+		"sections": built,
 		"current": current,
 		"show_desk": is_staff() and _is_desk_user(),
 		"role": get_role_label(),
@@ -104,9 +127,19 @@ def get_menu_items():
 	]
 
 	if _can_open_till():
-		items.append(item("Store", "Point of Sale", "/desk/point-of-sale", "Open the till"))
-		items.append(item("Store", "Web Register", "/register", "Sell in the browser"))
-		items.append(item("Store", "Catalog", "/catalog", "Products, promotions and gift cards"))
+		items.append(item("Point of Sale", "Point of Sale", "/desk/point-of-sale", "Open the till"))
+		items.append(item("Point of Sale", "Sell", "/register?view=sell", "Sell in the browser"))
+		items.append(item("Point of Sale", "Open/Close", "/register?view=open"))
+		items.append(item("Point of Sale", "Sales history", "/register?view=history"))
+		items.append(item("Point of Sale", "Cash management", "/register?view=cash"))
+		items.append(item("Point of Sale", "Customer display", "/register-display"))
+		items[-1]["blank"] = 1
+		items.append(item("Catalog", "Catalog", "/catalog?page=products", "Products, promotions and gift cards"))
+		items.append(item("Catalog", "Promotions", "/catalog?page=promotions"))
+		items.append(item("Catalog", "Price books", "/catalog?page=pricebooks"))
+		items.append(item("Catalog", "Brands", "/catalog?page=brands"))
+		items.append(item("Catalog", "Suppliers", "/catalog?page=suppliers"))
+		items.append(item("Catalog", "Gift cards", "/catalog?page=giftcards"))
 	labels = _get_labels_route()
 	if labels:
 		items.append(item("Store", "Labels", labels, "Print product labels"))
@@ -154,3 +187,19 @@ def _get_labels_route():
 def _is_current(item, path):
 	routes = [route.strip("/") for route in (item["route"], *(item.get("also") or ()))]
 	return any(path == route or path.startswith(route + "/") for route in routes)
+
+
+def _icon(name):
+	paths = {
+		"Staff": '<path d="M4 11l8-7 8 7v9H4z"/>',
+		"Staff Home": '<path d="M4 11l8-7 8 7v9H4z"/>',
+		"Point of Sale": '<path d="M3 4h2l2.4 11h10.2L20 7H7"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>',
+		"Sell": '<path d="M3 4h2l2.4 11h10.2L20 7H7"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>',
+		"Open/Close": '<rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/>',
+		"Sales history": '<path d="M4 12a8 8 0 108-8"/><path d="M4 5v7h7"/>',
+		"Cash management": '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+		"Customer display": '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
+		"Catalog": '<path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 8v8l8 4 8-4V8"/>',
+	}
+	body = paths.get(name, '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1.5-4 12.5-4 14 0"/>')
+	return '<svg class="rs-acc-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg>'

@@ -261,87 +261,174 @@ def _manual_line_percent(item, row, values):
 	return flt(row.get("discount_percentage"))
 
 
-def manual_discount_percent(doc):
-	"""Manual part of the discount, as a percent of the list total.
+def _rule_discount_percent(item):
+	"""Promotion percent stored on the line's Pricing Rules, if it can be read."""
+	import json
 
-	Promotion discounts from Pricing Rules and coupon codes are left out.
-	A manual line discount and a manual whole-sale discount are combined.
+	raw = item.get("pricing_rules")
+	if not raw or raw in ("[]", ""):
+		return 0.0
+	try:
+		names = json.loads(raw) if isinstance(raw, str) else list(raw)
+	except Exception:
+		return 0.0
+	best = 0.0
+	for name in names or []:
+		try:
+			percent = flt(frappe.db.get_value("Pricing Rule", name, "discount_percentage"))
+		except Exception:
+			percent = 0.0
+		if percent > best:
+			best = percent
+	return best
+
+
+def _line_is_manual(item, row, log):
+	if row is not None:
+		return bool(cint(row.get("line_edited")))
+	idx = cint(item.get("idx"))
+	if any(entry.get("source") == "manual_line" and cint(entry.get("idx")) == idx for entry in log):
+		return True
+	if item.get("pricing_rules") and item.get("pricing_rules") not in ("[]", ""):
+		return False
+	list_rate = flt(item.get("price_list_rate"))
+	rate = flt(item.get("rate"))
+	return list_rate > 0 and rate < list_rate - 0.0001
+
+
+def manual_line_discounts(doc):
+	"""Manual discount percent of each line, measured from the price after promotions.
+
+	manual % = (price after promotions - final net) / price after promotions.
+	A price typed below list counts as manual. Free items and returns are skipped.
 	"""
 	log, cart = _log_entries(doc)
-	flags = getattr(doc, "flags", None)
-	prepared = {}
-	if flags and flags.get("retail_line_prices"):
-		for item, values in flags.get("retail_line_prices") or []:
-			prepared[id(item)] = values
-
-	sources = []
-	if cart:
-		sources = [row for row in (cart.get("items") or []) if row.get("item_code")]
-
-	manual_lines = {}
-	for entry in log:
-		if entry.get("source") == "manual_line":
-			manual_lines[cint(entry.get("idx"))] = flt(entry.get("percent"))
-
-	base_total = 0.0
-	manual_total = 0.0
-	items = [item for item in (doc.get("items") or []) if flt(item.get("qty")) > 0 and not cint(item.get("is_free_item"))]
-	for index, item in enumerate(items):
+	sources = [row for row in ((cart or {}).get("items") or []) if row.get("item_code")] if cart is not None else []
+	invoice_manual = _invoice_discount_is_manual(doc, log, cart)
+	results = []
+	items = list(doc.get("items") or [])
+	source_index = 0
+	for item in items:
+		row = None
+		if cart is not None and source_index < len(sources) and sources[source_index].get("item_code") == item.get("item_code"):
+			row = sources[source_index]
+			source_index += 1
+		elif cart is not None and source_index < len(sources):
+			row = sources[source_index]
+			source_index += 1
 		qty = flt(item.get("qty"))
+		if qty <= 0 or cint(item.get("is_free_item")):
+			continue
 		list_rate = flt(item.get("price_list_rate"))
 		if list_rate <= 0:
 			continue
-		row = sources[index] if index < len(sources) else None
-		values = prepared.get(id(item))
-		if cart is not None:
-			line_pct = _manual_line_percent(item, row, values if row and cint(row.get("line_edited")) else None)
-			if row and not cint(row.get("line_edited")):
-				line_pct = 0.0
-		elif item.get("idx") in manual_lines or cint(item.get("idx")) in manual_lines:
-			line_pct = manual_lines.get(item.get("idx"), manual_lines.get(cint(item.get("idx")), 0.0))
-		elif item.get("pricing_rules"):
-			line_pct = 0.0
+		rate = flt(item.get("rate"))
+		net_rate = item.get("net_rate")
+		if net_rate in (None, ""):
+			net_amount = item.get("net_amount")
+			net_rate = flt(net_amount) / qty if net_amount not in (None, "") else rate
 		else:
-			rate = flt(item.get("rate"))
-			line_pct = (list_rate - rate) / list_rate * 100.0 if rate < list_rate else 0.0
-			# A distributed invoice discount is handled below, not as a line discount.
-		line_pct = max(0.0, min(100.0, line_pct))
-		base_total += list_rate * qty
-		manual_total += list_rate * qty * (line_pct / 100.0)
+			net_rate = flt(net_rate)
 
-	invoice_manual = _manual_invoice_share(doc, log, cart, base_total - manual_total)
-	remaining = base_total - manual_total
-	manual_total += remaining * invoice_manual
-	return manual_total / base_total * 100.0 if base_total else 0.0
+		manual_line = _line_is_manual(item, row, log)
+		has_rule = bool(item.get("pricing_rules") and item.get("pricing_rules") not in ("[]", ""))
+		promo_line_rate = rate
+		if manual_line:
+			promo_percent = _rule_discount_percent(item)
+			promo_line_rate = flt(list_rate * (1 - promo_percent / 100.0), 6) if promo_percent else list_rate
+			requested = None
+			if row is not None and cint(row.get("line_edited")):
+				if (row.get("line_discount_type") or "%") == "$":
+					requested = flt(list_rate) - flt(row.get("discount_amount"))
+				else:
+					requested = flt(list_rate) * (1 - flt(row.get("discount_percentage")) / 100.0)
+				if row.get("rate") not in (None, "") and flt(row.get("rate")) > 0 and not flt(row.get("discount_percentage")) and not flt(row.get("discount_amount")):
+					requested = flt(row.get("rate"))
+			# If the promotion gave a bigger discount than the cashier typed, the line price is the promotion.
+			if has_rule and requested is not None and rate + 0.001 < requested:
+				manual_line = False
+				promo_line_rate = rate
+			elif has_rule and requested is not None and rate + 0.001 >= requested and promo_percent:
+				promo_line_rate = flt(list_rate * (1 - promo_percent / 100.0), 6)
+		else:
+			promo_line_rate = rate if rate > 0 else list_rate
+
+		# Invoice-level promotion reduces the price after promotions.
+		distributed = flt(item.get("distributed_discount_amount"))
+		if distributed and qty:
+			invoice_share_per_unit = distributed / qty
+		elif net_rate < rate - 0.0001:
+			invoice_share_per_unit = rate - net_rate
+		else:
+			invoice_share_per_unit = rate * invoice_discount_share(doc)
+			net_rate = rate - invoice_share_per_unit
+		promo_after_line = promo_line_rate
+		if not invoice_manual and invoice_share_per_unit:
+			# The distributed invoice discount is promotional.
+			promo_after_line = max(0.0, promo_line_rate - invoice_share_per_unit) if manual_line else net_rate
+			if not manual_line:
+				promo_after_line = net_rate if net_rate > 0 else promo_line_rate
+
+		final_net = net_rate
+		spread_pct = flt(doc.get("retail_manual_discount_percentage"))
+		spread_amt = flt(doc.get("retail_manual_discount_amount"))
+		if cart is not None:
+			spread_pct = flt(cart.get("manual_sale_discount_percentage")) or spread_pct
+			spread_amt = flt(cart.get("manual_sale_discount_amount")) or spread_amt
+		if spread_pct or spread_amt:
+			if spread_pct and spread_pct < 100:
+				rate_before = rate / (1 - spread_pct / 100.0)
+			elif spread_amt:
+				after_total = sum(flt(row.get("rate")) * flt(row.get("qty")) for row in items if flt(row.get("qty")) > 0)
+				before_total = after_total + spread_amt
+				rate_before = rate * before_total / after_total if after_total else rate
+			else:
+				rate_before = rate
+			if manual_line:
+				promo_base = promo_line_rate
+			else:
+				promo_base = rate_before
+			if not invoice_manual and invoice_share_per_unit and rate:
+				promo_base = promo_base * (net_rate / rate) if rate else promo_base
+			# final net relative to the price before the manual whole-sale spread
+			final_before_invoice = rate
+			if rate_before:
+				final_net = net_rate
+			promo_after_line = promo_base
+			if not manual_line and not spread_pct and not spread_amt:
+				pass
+		if promo_after_line <= 0:
+			manual_pct = 0.0
+		else:
+			manual_pct = (promo_after_line - final_net) / promo_after_line * 100.0
+		if not manual_line and not invoice_manual and not (spread_pct or spread_amt):
+			manual_pct = 0.0
+		manual_pct = max(0.0, manual_pct)
+		results.append({
+			"idx": item.get("idx"),
+			"item_code": item.get("item_code"),
+			"percent": manual_pct,
+		})
+	return results
 
 
-def _manual_invoice_share(doc, log, cart, remaining_base=0.0):
-	manual = [entry for entry in log if entry.get("source") == "manual"]
+def _invoice_discount_is_manual(doc, log, cart):
 	if cart is not None:
-		if cart.get("manual_whole_sale") or manual:
-			percent = flt(cart.get("additional_discount_percentage"))
-			if percent:
-				return percent / 100.0
-			amount = flt(cart.get("discount_amount"))
-			return amount / remaining_base if amount and remaining_base else 0.0
+		spread = flt(cart.get("manual_sale_discount_percentage")) or flt(cart.get("manual_sale_discount_amount"))
+		if spread and cart.get("pricing_rule") and not cart.get("coupon_code"):
+			return False
+		if cart.get("manual_whole_sale") and not spread:
+			return True
+		if any(entry.get("source") == "manual" for entry in log):
+			return True
 		if cart.get("coupon_code") or cart.get("pricing_rule"):
-			return 0.0
-		percent = flt(cart.get("additional_discount_percentage"))
-		if percent:
-			return percent / 100.0
-		amount = flt(cart.get("discount_amount"))
-		return amount / remaining_base if amount and remaining_base else 0.0
-
-	if manual:
-		last = manual[-1]
-		if flt(last.get("percent")):
-			return flt(last.get("percent")) / 100.0
-		amount = flt(last.get("amount"))
-		base = flt(doc.get("total")) + flt(doc.get("discount_amount"))
-		return amount / base if amount and base else invoice_discount_share(doc)
+			return False
+		return bool(flt(cart.get("additional_discount_percentage")) or flt(cart.get("discount_amount")))
+	if any(entry.get("source") == "manual" for entry in log):
+		return True
 	if doc.get("coupon_code") or doc.get("retail_pricing_rule"):
-		return 0.0
-	return invoice_discount_share(doc)
+		return False
+	return bool(flt(doc.get("additional_discount_percentage")) or flt(doc.get("discount_amount")))
 
 
 def validate_invoice(doc, method=None, force=False):
@@ -359,12 +446,16 @@ def validate_invoice(doc, method=None, force=False):
 		return
 
 	if promotions_ignore_discount_limit():
-		percent = manual_discount_percent(doc)
-		if percent > limit + TOLERANCE:
+		over = [row for row in manual_line_discounts(doc) if row["percent"] > limit + TOLERANCE]
+		if over:
+			lines = "<br>".join(
+				_("Line {0} ({1}) is discounted {2}%.").format(
+					row["idx"] or "", frappe.utils.escape_html(row["item_code"] or ""), _fmt(row["percent"])
+				)
+				for row in over
+			)
 			frappe.throw(
-				discount_limit_message(limit, "manual")
-				+ "<br>"
-				+ _("The manual discount on this sale is {0}%.").format(_fmt(percent)),
+				discount_limit_message(limit, "manual") + "<br>" + lines,
 				title=_("Discount too high"),
 			)
 		return

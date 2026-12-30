@@ -308,6 +308,20 @@ def _invoice_payload(doc) -> dict:
 	}
 
 
+
+def _assert_register_payments(payments, profile=None) -> None:
+	"""Refuse a mode that is hidden on the till, including Clover, ECOM, Credit Card and Other."""
+	for pay in payments or []:
+		mode = pay.get("mode_of_payment") if isinstance(pay, dict) else pay.mode_of_payment
+		amount = pay.get("amount") if isinstance(pay, dict) else pay.amount
+		if not mode or not flt(amount):
+			continue
+		if mode == "Exchange Clearing":
+			continue
+		if profile is not None and _mode_hidden(profile, mode):
+			frappe.throw(_("{0} is hidden on this till and cannot be used for a new payment.").format(mode))
+
+
 def _build_invoice(data: dict, draft_name: str | None = None):
 	profile = _profile_doc(data["pos_profile"])
 	doctype = get_sale_doctype()
@@ -369,6 +383,9 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 				"warehouse": profile.warehouse,
 			},
 		)
+		note = (row.get("note") or "").strip()
+		if note and doc.items[-1].meta.has_field("retail_line_note"):
+			doc.items[-1].retail_line_note = note
 
 	if not doc.items:
 		frappe.throw(_("Add at least one item."))
@@ -411,8 +428,12 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 
 	write_line_discount_log(doc, data, line_prices)
 	validate_selected_discount(doc)
+	from retail_store.pos.manual_sale_discount import apply_manual_sale_discount
+
+	apply_manual_sale_discount(doc, data)
 	validate_discount(doc)
 
+	_assert_register_payments(data.get("payments") or [], profile)
 	for pay in data.get("payments") or []:
 		if not pay.get("mode_of_payment") or not flt(pay.get("amount")):
 			continue
@@ -518,8 +539,9 @@ def _mode_hidden(profile, mode_of_payment: str) -> bool:
 	names = {part.strip().lower() for part in hidden.split(",") if part.strip()}
 	if mode_of_payment.lower() in names:
 		return True
-	# Default: hide Clover until a manager clears the setting.
-	if not names and "clover" in mode_of_payment.lower():
+	lower = (mode_of_payment or "").strip().lower()
+	# Clover stays hidden. ECOM, Credit Card and Other are not offered on the web till.
+	if "clover" in lower or "ecom" in lower or lower in ("credit card", "other"):
 		return True
 	return False
 
@@ -872,6 +894,7 @@ def take_payment(cart=None, tender=None) -> dict:
 	amount = money(tender.get("amount"))
 	if not mode or amount <= 0:
 		frappe.throw(_("Choose a payment method and an amount."))
+	_assert_register_payments([{"mode_of_payment": mode, "amount": amount}], _profile_doc(data.get("pos_profile")))
 	require_open_register(data.get("pos_profile"), data)
 
 	priced = _build_invoice({**data, "payments": data.get("payments") or []})
@@ -1005,6 +1028,9 @@ def _submit_on_account(data: dict) -> dict:
 	invoice.calculate_taxes_and_totals()
 	require_item_prices(invoice, profile)
 	invoice.flags.retail_cart = data
+	from retail_store.pos.manual_sale_discount import apply_manual_sale_discount
+	invoice.flags.retail_cart = data
+	apply_manual_sale_discount(invoice, data)
 	validate_discount(invoice, force=True)
 	from retail_store.pos.line_pricing import write_line_discount_log
 	from retail_store.pos.register_discounts import ensure_manual_discount_logged, write_discount_log
@@ -1166,7 +1192,8 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 		row["items"] = frappe.get_all(
 			"POS Invoice Item" if row.doctype == "POS Invoice" else "Sales Invoice Item",
 			filters={"parent": row.name},
-			fields=["item_code", "item_name", "qty", "rate", "amount", "price_list_rate", "discount_percentage", "discount_amount"],
+			fields=["item_code", "item_name", "qty", "rate", "amount", "price_list_rate", "discount_percentage", "discount_amount"]
+			+ (["retail_line_note"] if frappe.db.has_column("Sales Invoice Item" if row.doctype == "Sales Invoice" else "POS Invoice Item", "retail_line_note") else []),
 		)
 		row["payments"] = frappe.get_all(
 			"Sales Invoice Payment",

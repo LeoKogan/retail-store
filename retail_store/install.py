@@ -48,6 +48,13 @@ def after_install():
 
     setup_web_pos()
 
+    from retail_store.pos.exchange import ensure_exchange_clearing
+    for company in frappe.get_all("Company", pluck="name"):
+        try:
+            ensure_exchange_clearing(company)
+        except Exception:
+            frappe.log_error(title="Exchange Clearing setup")
+
     from retail_store.patches.v0_7.seed_discount_limits_by_role import execute as seed_discount_limits
 
     seed_discount_limits()
@@ -161,6 +168,13 @@ def after_migrate():
     from retail_store.patches.v0_7.setup_web_pos import execute as setup_web_pos
 
     setup_web_pos()
+
+    from retail_store.pos.exchange import ensure_exchange_clearing
+    for company in frappe.get_all("Company", pluck="name"):
+        try:
+            ensure_exchange_clearing(company)
+        except Exception:
+            frappe.log_error(title="Exchange Clearing setup")
 
     from retail_store.patches.v0_7.seed_discount_limits_by_role import execute as seed_discount_limits
 

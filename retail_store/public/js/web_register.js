@@ -385,22 +385,42 @@
 
 
   function estimatedManualDiscount() {
-    let base = 0, final = 0;
+    // Highest manual discount on any one line, measured from the price after promotions.
+    let worst = 0;
+    const pricedItems = (state.priced && state.priced.items) || [];
+    const promoHoldsAdditional = Boolean(state.cart.pricing_rule && !state.cart.coupon_code);
+    const salePct = promoHoldsAdditional
+      ? (Number(state.cart.manual_sale_discount_percentage) || 0)
+      : (Number(state.cart.additional_discount_percentage) || 0);
+    const saleAmt = promoHoldsAdditional
+      ? (Number(state.cart.manual_sale_discount_amount) || 0)
+      : (Number(state.cart.discount_amount) || 0);
+    let saleBase = 0;
     for (const item of state.cart.items || []) {
       const qty = Number(item.qty) || 0;
       if (qty <= 0) continue;
+      saleBase += cartLineValues(item).rate * qty;
+    }
+    (state.cart.items || []).forEach((item, idx) => {
+      const qty = Number(item.qty) || 0;
+      if (qty <= 0 || item.is_free_item) return;
       const v = cartLineValues(item);
-      base += v.price_list_rate * qty;
-      if (item.line_edited) final += v.rate * qty;
-      else final += v.price_list_rate * qty;
-    }
-    const promoOnly = (state.cart.pricing_rule && !state.cart.coupon_code && !state.cart.manual_whole_sale);
-    if (!promoOnly) {
-      const pct = Number(state.cart.additional_discount_percentage) || 0;
-      if (pct) final *= 1 - pct / 100;
-      else final -= Number(state.cart.discount_amount) || 0;
-    }
-    return base ? (base - final) / base * 100 : 0;
+      const list = Number(v.price_list_rate) || 0;
+      if (list <= 0) return;
+      const priced = pricedItems[idx] || {};
+      let afterPromo = list;
+      if (!item.line_edited && priced.pricing_rules && Number(priced.rate) > 0) afterPromo = Number(priced.rate);
+      let finalNet = item.line_edited ? Number(v.rate) : afterPromo;
+      if (item.line_edited && priced.pricing_rules && Number(priced.rate) > 0 && Number(priced.rate) + 0.001 < Number(v.rate)) {
+        afterPromo = Number(priced.rate);
+        finalNet = Number(priced.rate);
+      }
+      if (salePct) finalNet *= 1 - salePct / 100;
+      else if (saleAmt && saleBase) finalNet *= Math.max(0, 1 - saleAmt / saleBase);
+      const pct = afterPromo ? (afterPromo - finalNet) / afterPromo * 100 : 0;
+      if (pct > worst) worst = pct;
+    });
+    return worst;
   }
 
   function estimatedCartDiscount() {
@@ -562,7 +582,7 @@
           <div class="rs-top">
             <strong>Search for products</strong>
             <div class="actions">
-              <button class="rs-link" id="retrieve" ${parkedCount ? "" : "disabled"}>Retrieve sale</button>
+              ${parkedCount ? '<button class="rs-link" id="retrieve">Retrieve sale</button>' : ""}
               <button class="rs-link" id="park" ${cartEmpty() ? "disabled" : ""}>Park sale</button>
               <button class="rs-link" id="more">More actions…</button>
             </div>
@@ -770,7 +790,7 @@
           ${h.expanded === r.doctype + ":" + r.name ? `<tr><td colspan="8">
             <div class="rs-tabs"><button class="active">Sale details</button></div>
             <p>${esc(formatInvoiceTime(r))} · ${esc(r.customer_name || "No customer")} · Sold by ${esc(r.owner)} · ${money(r.grand_total)} · ${esc(r.status_label || "")}</p>
-            ${(r.items || []).map((i) => `<div>${esc(i.qty)} &nbsp; ${esc(i.item_name)} @ ${money(i.rate)}${lineDiscountTag(i)} <span style="float:right">${lineAmount(i)}</span></div>`).join("")}
+            ${(r.items || []).map((i) => `<div>${esc(i.qty)} &nbsp; ${esc(i.item_name)}${i.retail_line_note ? " — " + esc(i.retail_line_note) : ""} @ ${money(i.rate)}${lineDiscountTag(i)} <span style="float:right">${lineAmount(i)}</span></div>`).join("")}
             <p><strong>Note</strong><br>${esc(r.remarks || "")}</p>
             <div class="rs-total-row"><span>Subtotal</span><span>${money(r.net_total || r.grand_total)}</span></div>
             <div class="rs-total-row"><span>SALE TOTAL</span><span>${money(r.grand_total)}</span></div>
@@ -1058,6 +1078,7 @@
     const discAdd = root.querySelector("#disc-add"); if (discAdd) discAdd.onclick = applyDiscount;
     const discClear = root.querySelector("#disc-clear"); if (discClear) discClear.onclick = () => {
       state.cart.additional_discount_percentage = 0; state.cart.discount_amount = 0;
+      state.cart.manual_sale_discount_percentage = 0; state.cart.manual_sale_discount_amount = 0;
       state.cart.pricing_rule = null; state.cart.pricing_rule_title = null; state.cart.coupon_code = "";
       state.cart.discount_log = []; state.modal = null; price();
     };
@@ -1272,11 +1293,22 @@
     const limit = state.boot.discount_limit;
     const couponName = state.cart.pricing_rule_title || state.cart.coupon_code;
     // Promotions stay on the sale. Only the typed discount is checked against the role limit.
+    const promoHoldsAdditional = state.cart.pricing_rule && !state.cart.coupon_code;
     if (state.modal.kind === "%") {
       if (limit != null && value > limit) { root.querySelector("#disc-err").textContent = discountLimitMessage(limit); return; }
-      state.cart.additional_discount_percentage = value; state.cart.discount_amount = 0;
+      if (promoHoldsAdditional) {
+        state.cart.manual_sale_discount_percentage = value;
+        state.cart.manual_sale_discount_amount = 0;
+      } else {
+        state.cart.additional_discount_percentage = value; state.cart.discount_amount = 0;
+        state.cart.manual_sale_discount_percentage = 0; state.cart.manual_sale_discount_amount = 0;
+      }
+    } else if (promoHoldsAdditional) {
+      state.cart.manual_sale_discount_amount = value;
+      state.cart.manual_sale_discount_percentage = 0;
     } else {
       state.cart.discount_amount = value; state.cart.additional_discount_percentage = 0;
+      state.cart.manual_sale_discount_percentage = 0; state.cart.manual_sale_discount_amount = 0;
     }
     state.cart.manual_whole_sale = value > 0 ? 1 : 0;
     state.modal = null;
@@ -1636,7 +1668,7 @@
     if (state.returnSource) {
       try {
         const returned = state.cart.items.filter((i) => Number(i.qty) < 0).map((i) => ({ item_code: i.item_code, qty: Math.abs(Number(i.qty)) }));
-        const added = state.cart.items.filter((i) => Number(i.qty) > 0).map((i) => ({ item_code: i.item_code, qty: Number(i.qty) }));
+        const added = state.cart.items.filter((i) => Number(i.qty) > 0).map((i) => ({ ...i, qty: Number(i.qty) }));
         if (!returned.length) { rsAlert('Add at least one returned item.'); return; }
         const result = await call('retail_store.pos.exchange.submit_exchange', {
           original_doctype: state.returnSource.doctype,

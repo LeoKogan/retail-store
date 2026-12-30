@@ -49,7 +49,21 @@ def ensure_hidden_payment_modes_field():
 	frappe.clear_cache(doctype="Sales Invoice")
 
 
+def ensure_line_note_field():
+	fields = []
+	for dt in ("Sales Invoice Item", "POS Invoice Item"):
+		if frappe.db.exists("DocType", dt):
+			fields.append({
+				"fieldname": "retail_line_note",
+				"label": "Line Note",
+				"fieldtype": "Small Text",
+				"insert_after": "description",
+			})
+			create_custom_fields({dt: [fields[-1]]}, update=True)
+
+
 def execute():
+	ensure_line_note_field()
 	grant_till_rights(doctypes=["POS Invoice"])
 	ensure_hidden_payment_modes_field()
 	if not frappe.get_meta("POS Profile").has_field("retail_hidden_payment_modes"):

@@ -54,3 +54,12 @@ body:has(.rs-menu) { background: var(--bg-color); }
   .sidebar-column:has(> .rs-menu) { display: none; }
   .sidebar-column:has(> .rs-menu) + .main-column { padding: 0; }
 }
+
+.rs-menu details.rs-acc-group { margin: 2px 0; }
+.rs-menu .rs-acc-head { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px; font-weight: 650; color: var(--text-color); list-style: none; }
+.rs-menu .rs-acc-head::-webkit-details-marker { display: none; }
+.rs-menu .rs-acc-children { display: flex; flex-direction: column; margin: 0 0 6px 18px; padding-left: 8px; border-left: 1px solid var(--border-color); }
+.rs-menu .rs-acc-children a { display: flex; align-items: center; gap: 8px; }
+.rs-menu .rs-acc-icon { width: 16px; height: 16px; flex: none; }
+.rs-menu svg.rs-acc-icon { width: 16px; height: 16px; }
+.sidebar-column:has(> .rs-menu) { flex-basis: 220px; width: 220px; }

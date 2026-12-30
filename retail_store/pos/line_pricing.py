@@ -119,6 +119,11 @@ def restore_line_prices(doc, method=None):
 		(item, values) for item, values in prepared
 		if any(item is row for row in (doc.get("items") or []))
 	])
+	from retail_store.pos.manual_sale_discount import apply_manual_sale_discount
+
+	if flags is not None:
+		flags.retail_manual_sale_spread = None
+	apply_manual_sale_discount(doc)
 
 
 def write_line_discount_log(doc, data, prepared):

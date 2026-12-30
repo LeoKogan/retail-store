@@ -122,6 +122,9 @@ def create_stores(
 		setup = register_setup.RegisterSetup(company, registers, preview=preview)
 		setup.run([*needing, *created])
 		result.update(setup.new, kept=setup.kept, stops_rounding=setup.stops_rounding)
+	if not preview:
+		from retail_store.pos.exchange import ensure_exchange_clearing
+		ensure_exchange_clearing(company)
 	return result
 
 

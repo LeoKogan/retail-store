@@ -30,13 +30,13 @@ body:has(.rs-web-catalog) .page_content { padding: 0 !important; margin: 0 !impo
 .rs-web-catalog table { width: 100%; border-collapse: collapse; background: var(--card-bg); }
 .rs-web-catalog th, .rs-web-catalog td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border-color); }
 .rs-web-catalog .btn { border: 1px solid var(--border-color); background: var(--btn-default-bg); color: var(--text-color); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
-.rs-web-catalog .btn.primary { background: var(--btn-primary, var(--primary)); color: var(--neutral, #fff); border-color: transparent; }
+.rs-web-catalog .btn.primary { background: var(--btn-primary, var(--primary)); color: var(--neutral); border-color: transparent; }
 .rs-web-catalog .btn:disabled { opacity: .45; cursor: default; }
 .rs-web-catalog .row-actions { display: flex; gap: 8px; justify-content: flex-end; margin: 12px 0; }
 
 .rs-web-catalog .rs-page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0 0 16px; }
 .rs-web-catalog .rs-page-head h1 { margin: 0; font-size: 22px; font-weight: 650; line-height: 1.3; }
-.rs-web-catalog .rs-page-desc { margin: 4px 0 0; color: var(--text-muted, #6b7280); font-size: 13px; }
+.rs-web-catalog .rs-page-desc { margin: 4px 0 0; color: var(--text-muted); font-size: 13px; }
 .rs-web-catalog .banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; }
 .rs-web-catalog table { width: 100%; }
 .rs-web-catalog th { white-space: nowrap; }
@@ -44,5 +44,5 @@ body:has(.rs-web-catalog) .page_content { padding: 0 !important; margin: 0 !impo
 
 .rs-web-catalog h1 { font-size: 22px; font-weight: 650; margin: 0 0 8px; }
 .rs-web-catalog .banner { background: transparent; padding: 0; margin: 0 0 16px; width: 100%; }
-.rs-web-catalog .banner > div { color: var(--text-muted, #6b7280); font-size: 13px; }
+.rs-web-catalog .banner > div { color: var(--text-muted); font-size: 13px; }
 .rs-web-catalog .main { width: 100%; max-width: none; }
