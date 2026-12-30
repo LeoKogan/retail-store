@@ -1,6 +1,8 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
+{% include "retail_store/templates/includes/crafted_fonts.html" %}
 <link rel="stylesheet" href="{{ retail_asset('css/web_catalog.css') }}">
+<link rel="stylesheet" href="{{ retail_asset('css/crafted_brand.css') }}">
 <div id="rs-catalog" class="rs-web-catalog" data-csrf="{{ csrf_token }}"></div>
 <script src="{{ retail_asset('js/web_dialog.js') }}"></script>
 <script src="{{ retail_asset('js/web_catalog.js') }}"></script>

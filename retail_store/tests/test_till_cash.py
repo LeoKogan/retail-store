@@ -264,7 +264,7 @@ class TillCashTest(unittest.TestCase):
 
 	def test_blocked_without_contra_account_on_submit(self):
 		# Petty cash expense has no default contra account configured
-		doc = self._movement(direction="Out", reason="Petty cash expense", amount=25)
+		doc = self._movement(direction="Out", reason="Petty cash expense", amount=25, note="Office supplies")
 		self.tc.validate_movement(doc)
 		self.assertIsNone(doc.contra_account)
 		with self.assertRaises(self.f.ValidationError) as ctx:
@@ -275,6 +275,7 @@ class TillCashTest(unittest.TestCase):
 		doc = self._movement(
 			direction="Out",
 			reason="Petty cash expense",
+			note="Office supplies",
 			amount=25,
 			contra_account="Petty Cash Expense - CGS",
 		)
@@ -420,7 +421,8 @@ class TillCashTest(unittest.TestCase):
 		by_name = {r["reason_name"]: r for r in reasons}
 		expected = {
 			"Float top-up": ("In", 0),
-			"Bank deposit / remove to safe": ("Out", 0),
+			"Bank deposit": ("Out", 0),
+			"Remove to safe": ("Out", 0),
 			"Owner withdrawal": ("Out", 0),
 			"Petty cash expense": ("Out", 0),
 			"Change from bank": ("In", 0),

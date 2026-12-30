@@ -122,6 +122,11 @@ def create_stores(
 		setup = register_setup.RegisterSetup(company, registers, preview=preview)
 		setup.run([*needing, *created])
 		result.update(setup.new, kept=setup.kept, stops_rounding=setup.stops_rounding)
+	if not preview:
+		from retail_store.till_cash_setup import ensure_split_reasons, setup_company_till_cash
+
+		ensure_split_reasons()
+		result["Till Cash"] = setup_company_till_cash(company)
 	return result
 
 

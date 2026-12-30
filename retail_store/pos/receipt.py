@@ -37,11 +37,11 @@ def code128_svg(value: str) -> str:
 		return ""
 
 
-def receipt_logo(company: str | None) -> str | None:
-	"""Company logo URL, if the company has one. Otherwise the receipt prints CRAFTED."""
-	if not company:
-		return None
-	return frappe.db.get_value("Company", company, "company_logo") or None
+def receipt_logo(company: str | None) -> str:
+	"""Embedded logo for the receipt and the gift receipt."""
+	from retail_store.branding import resolve_logo
+
+	return resolve_logo(company=company, for_print=True)
 
 
 def receipt_legal_name(company: str | None) -> str:

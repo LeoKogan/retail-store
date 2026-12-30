@@ -20,7 +20,9 @@
   "allow_add_product",
   "gift_card_mode_of_payment",
   "expired_gift_card_mode_of_payment",
-  "quick_add_tiles"
+  "quick_add_tiles",
+  "till_cash_section",
+  "default_till_cash_contra_accounts"
  ],
  "fields": [
   {
@@ -129,12 +131,24 @@
    "label": "Promotions ignore the discount limit",
    "default": "1",
    "description": "Pricing Rules and coupon codes are not checked against the role limit. Only manual discounts are."
+  },
+  {
+   "fieldname": "till_cash_section",
+   "fieldtype": "Section Break",
+   "label": "Till Cash"
+  },
+  {
+   "fieldname": "default_till_cash_contra_accounts",
+   "fieldtype": "Table",
+   "label": "Default till cash contra account",
+   "options": "Till Cash Fallback Account",
+   "description": "One fallback ledger account per company. Used when the selected Till Cash Reason has no default account. Set Up Stores fills a blank row with Cash Suspense."
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-29 17:30:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Store",
  "name": "Retail Store Settings",
