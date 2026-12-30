@@ -36,14 +36,6 @@ const c = {
   call: async (method, args) => {
     const name = method.split(".").pop();
     calls.push({name, args});
-    if (name === "get_register_parked_times") {
-      const times = {};
-      for (const t of args.timestamps) {
-        assert.equal(new Date(t).toISOString(), "2026-12-30T01:51:00.000Z");
-        times[t] = "2026-12-29 18:51:00";
-      }
-      return times;
-    }
     if (name === "price_cart") {
       if (pendingPrice) return pendingPrice;
       return {items: args.cart.items, grand_total: 10};
@@ -89,13 +81,12 @@ run(
   run("writeParked")(rows);
   await run("refreshParked()");
   parked = state.parked.find(p => p.name === parked.name);
-  assert.equal(run("formatParkedTime")(parked), "Dec 29, 6:51 PM");
-  assert.equal(
-    run("formatParkedTime")(parked),
-    run("formatInvoiceTime")({posting_date: "2026-12-29", posting_time: "18:51:00"})
-  );
+  // Parked times use the browser's own Edmonton time zone data, never the server clock.
+  const expectedParked = run("renderRegisterTime")(new Date(utc), "America/Edmonton");
+  assert.equal(run("formatParkedTime")(parked), expectedParked);
+  assert(!calls.some(x => x.name === "get_register_parked_times"));
   await run("refreshParked()");
-  assert.equal(run("formatParkedTime")(state.parked[0]), "Dec 29, 6:51 PM");
+  assert.equal(run("formatParkedTime")(state.parked[0]), expectedParked);
 
   await run("doRetrieve")(parked.name);
   assert.equal(state.cart.parked_ref, parked.name);

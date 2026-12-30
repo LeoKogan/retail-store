@@ -123,20 +123,9 @@
     localStorage.setItem(parkedKey(), JSON.stringify(rows || []));
     state.parked = rows || [];
   }
-  const parkedSystemTimes = Object.create(null);
   async function refreshParked() {
-    state.parked = readParked();
-    const missing = [...new Set(state.parked
-      .map((p) => String(p.parked_at || p.modified || ""))
-      .filter((v) => v && !parkedSystemTimes[v]))];
-    if (!missing.length) return;
-    try {
-      const times = await call("retail_store.pos.register.get_register_parked_times", { timestamps: missing });
-      Object.assign(parkedSystemTimes, times || {});
-    } catch (e) {
-      showRegisterError(e.message);
-    }
-    // Retrieval or discard may have changed the stored list while converting.
+    // Parked times are stored as UTC ISO stamps in this browser and shown in
+    // the browser's own time zone data, so they don't depend on the server clock.
     state.parked = readParked();
   }
 
@@ -488,10 +477,7 @@
     return formatRegisterTime(String(inv.posting_date).slice(0, 10) + " " + String(inv.posting_time || "00:00:00"));
   }
   function formatParkedTime(p) {
-    const value = String(p.parked_at || p.modified || "");
-    const systemTime = parkedSystemTimes[value];
-    // Use the same system-local formatting as Sales history.
-    return systemTime ? formatRegisterTime(systemTime) : "";
+    return formatRegisterTime(p.parked_at || p.modified, "UTC");
   }
 
   function optionList(values, selected) {
