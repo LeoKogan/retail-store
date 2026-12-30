@@ -756,7 +756,7 @@
             <div class="actions">
               ${parkedCount ? '<button class="rs-link" id="retrieve">Retrieve sale</button>' : ""}
               <button class="rs-link" id="park" ${cartEmpty() ? "disabled" : ""}>Park sale</button>
-              <button class="rs-link" id="more">More actions…</button>
+              <button class="rs-link" id="discard-header" ${cartEmpty() ? "disabled" : ""}>Discard sale</button>
             </div>
           </div>
           ${closed ? `<div class="rs-banner">Open the register before selling. <button class="rs-btn primary" id="go-open">Open register</button></div>` : ""}
@@ -1119,9 +1119,6 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       </div>
       <p id="cash-change"></p>
       <div class="row"><button class="rs-btn" id="modal-close">Cancel</button><button class="rs-btn primary" id="cash-confirm">Confirm</button></div>`);
-    if (m.type === "more") return overlay(`<h2>More actions</h2>
-      <p><button class="rs-btn" id="discard" ${cartEmpty() ? "disabled" : ""}>Discard sale</button></p>
-      `);
     if (m.type === "gift") return overlay(`<h2>Gift card</h2><input id="gift-code" placeholder="Card number">
       <div class="row"><button class="rs-btn" id="modal-close">Cancel</button><button class="rs-btn primary" id="gift-ok">Redeem</button></div>`);
     return "";
@@ -1191,7 +1188,6 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       await refreshParked();
       if (state.modal && state.modal.type === "retrieve") render();
     };
-    const more = root.querySelector("#more"); if (more) more.onclick = () => { state.modal = { type: "more" }; render(); };
     const discount = root.querySelector("#discount"); if (discount) discount.onclick = async () => {
       const rules = await call("retail_store.pos.register_discounts.list_selectable_discounts", { pos_profile: state.boot.pos_profile, customer: state.cart.customer || state.boot.customer });
       state.modal = { type: "discount", kind: "%", value: state.cart.additional_discount_percentage || "", rules };
@@ -1200,7 +1196,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     const promo = root.querySelector("#promo"); if (promo) promo.onclick = () => { state.modal = { type: "promo" }; render(); };
     const noteToggle = root.querySelector("#note-toggle"); if (noteToggle) noteToggle.onclick = () => { state.noteOpen = !state.noteOpen; render(); };
     const note = root.querySelector("#sale-note"); if (note) note.onchange = () => { state.cart.remarks = note.value; price(); };
-    root.querySelectorAll("#discard").forEach((b) => b.onclick = discardSale);
+    root.querySelectorAll("#discard, #discard-header").forEach((b) => b.onclick = discardSale);
     const taxPick = root.querySelector("#tax-pick"); if (taxPick) taxPick.onclick = () => { state.modal = { type: "tax" }; render(); };
     const goOpen = root.querySelector("#go-open"); if (goOpen) goOpen.onclick = () => { state.page = "open"; render(); loadOpenClose(); };
     const pay = root.querySelector("#pay"); if (pay) pay.onclick = async () => {
