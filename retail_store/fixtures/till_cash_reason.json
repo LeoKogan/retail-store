@@ -10,8 +10,17 @@
  },
  {
   "doctype": "Till Cash Reason",
-  "name": "Bank deposit / remove to safe",
-  "reason_name": "Bank deposit / remove to safe",
+  "name": "Bank deposit",
+  "reason_name": "Bank deposit",
+  "direction": "Out",
+  "requires_note": 0,
+  "enabled": 1,
+  "default_accounts": []
+ },
+ {
+  "doctype": "Till Cash Reason",
+  "name": "Remove to safe",
+  "reason_name": "Remove to safe",
   "direction": "Out",
   "requires_note": 0,
   "enabled": 1,
@@ -33,7 +42,8 @@
   "direction": "Out",
   "requires_note": 0,
   "enabled": 1,
-  "default_accounts": []
+  "default_accounts": [],
+  "requires_note_or_receipt": 1
  },
  {
   "doctype": "Till Cash Reason",

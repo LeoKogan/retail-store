@@ -1,5 +1,6 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
+{% include "retail_store/templates/includes/crafted_fonts.html" %}
 <style>
   .rs-staff-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 24px 0 20px; }
   .rs-staff-head h2 { margin: 0 0 4px; font-size: 20px; font-weight: 600; color: var(--heading-color); }
@@ -15,6 +16,7 @@
     .rs-staff-head { margin-top: 12px; }
   }
 </style>
+<link rel="stylesheet" href="{{ retail_asset('css/crafted_brand.css') }}">
 <div class="rs-staff-head">
   <div>
     <h2>{{ _("Hello, {0}").format(first_name | e) }}</h2>

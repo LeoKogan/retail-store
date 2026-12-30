@@ -72,6 +72,11 @@ fixtures = [
                     "Sales Invoice-retail_device_id",
                     "Sales Invoice-retail_opening_entry",
                     "Sales Invoice-retail_park_note",
+                    "Sales Invoice-retail_exchange_ref",
+                    "Sales Invoice-retail_cart",
+                    "Sales Invoice-retail_manual_discount_percentage",
+                    "Sales Invoice-retail_manual_discount_amount",
+                    "Sales Invoice Item-retail_line_note",
                     "POS Profile-retail_hidden_payment_modes",
                     "Sales Invoice Payment-gift_card",
                     "Sales Invoice-retail_discount_log",
@@ -214,7 +219,9 @@ fixtures = [
 
 website_route_rules = [
     {"from_route": "/staff", "to_route": "staff"},
+    {"from_route": "/register-display", "to_route": "register-display"},
     {"from_route": "/register/display", "to_route": "register-display"},
+    {"from_route": "/register_display", "to_route": "register-display"},
 ]
 
 # The old clock form was replaced by /clock.
@@ -233,6 +240,9 @@ role_home_page = {
 
 # Loyalty: earn points on the PRE-TAX amount. See retail_store/loyalty.py.
 doc_events = {
+    "Helcim Transaction": {
+        "before_save": "retail_store.pos.helcim.flag_discarded_sale_approval",
+    },
     "Company": {
         "after_insert": "retail_store.install.mark_new_company",
         "on_update": "retail_store.install.setup_new_company",
@@ -261,6 +271,7 @@ doc_events = {
     },
     # Store credit spent and refunded on till invoices. See retail_store/store_credit.py.
     ("POS Invoice", "Sales Invoice"): {
+        "before_validate": "retail_store.pos.line_pricing.restore_line_prices",
         "validate": [
             "retail_store.backfill.validate_invoice",  # past sales from another system
             "retail_store.store_credit.validate_invoice",
@@ -382,15 +393,18 @@ before_migrate = "retail_store.install.before_migrate"
 after_sync = "retail_store.install.after_sync"
 after_migrate = "retail_store.install.after_migrate"
 
-web_include_js = [
-	"/assets/retail_store/js/clock_login.js",
-	"/assets/retail_store/js/web_desk_switch.js",
-	"/assets/retail_store/js/retail_menu.js?v=1",
-	"/assets/retail_store/js/shop_front.js?v=1",
-]
 web_include_css = [
-	"/assets/retail_store/css/retail_menu.css?v=1",
-	"/assets/retail_store/css/shop_front.css?v=1",
+    "/assets/retail_store/css/web_register.css",
+    "/assets/retail_store/css/retail_menu.css",
+    "/assets/retail_store/css/crafted_brand.css",
+    "/assets/retail_store/css/shop_front.css",
+]
+
+web_include_js = [
+    "/assets/retail_store/js/clock_login.js",
+    "/assets/retail_store/js/web_desk_switch.js",
+    "/assets/retail_store/js/retail_menu.js",
+    "/assets/retail_store/js/shop_front.js",
 ]
 
 # One menu for the web pages of the retail apps, by role. Other apps add entries with
@@ -398,6 +412,8 @@ web_include_css = [
 # The public shop's design and home page: retail_store/shop_front.py.
 update_website_context = [
 	"retail_store.menu.update_website_context",
+	"retail_store.assets.update_website_context",
+	"retail_store.branding.update_website_context",
 	"retail_store.shop_front.update_website_context",
 ]
 
@@ -451,5 +467,5 @@ scheduler_events = {
 
 # The company's goal on the Sales Goals page.
 jinja = {
-    "methods": ["retail_store.goals.get_company_goal"],
+    "methods": ["retail_store.assets.retail_asset", "retail_store.goals.get_company_goal", "retail_store.pos.receipt.code128_svg", "retail_store.branding.resolve_logo", "retail_store.pos.receipt.receipt_logo", "retail_store.pos.receipt.receipt_legal_name", "retail_store.pos.receipt.receipt_gst_number", "retail_store.pos.receipt.cashier_first_name", "retail_store.pos.receipt.receipt_datetime", "retail_store.pos.receipt.payment_datetime", "retail_store.pos.receipt.is_gift_receipt"],
 }

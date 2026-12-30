@@ -1,0 +1,12 @@
+<style>
+{% set crafted_fonts = [
+ ['Syne', 700, 'Syne-700.ttf'],
+ ['DM Sans', 400, 'DMSans-400.ttf'],
+ ['DM Sans', 500, 'DMSans-500.ttf'],
+ ['DM Sans', 700, 'DMSans-700.ttf'],
+ ['Didact Gothic', 400, 'DidactGothic-Regular.ttf']
+] -%}
+{% for family, weight, file in crafted_fonts -%}
+@font-face{font-family:'{{ family }}';src:url('{{ retail_asset('fonts/' ~ file) }}') format('truetype');font-weight:{{ weight }};font-style:normal;font-display:swap;}
+{% endfor -%}
+</style>

@@ -11,11 +11,16 @@ business data.
 
 ### Point of sale
 - **Web register** at `/register`: sell screen that writes the same Sales
-  Invoices as the desk till. It takes cash, gift cards and store credit; cards
-  only work on the desk till for now.
+  Invoices as the desk till. It takes cash, gift cards, store credit and, with
+  the Helcim Integration app, cards.
   Open and close the shift, search or scan items, park and retrieve sales
-  on the same browser, take split payments, and print a receipt that
-  includes the sale note. Customer display: `/register-display`.
+  on the same browser, take split payments, and print or email the receipt.
+  Cashiers can change a line's price or discount within the limit of their role.
+- **Returns and exchanges** on the web register: pick the sale in Sales history.
+  Returned items pay for the new ones, and only the difference is paid or
+  refunded, in cash, to the gift card it was paid with, or as store credit.
+  Card refunds and sales on account are credited in the Desk.
+- **Customer display** at `/register-display` and customer lookup at `/customers`.
 - **Catalog** at `/catalog`: products, promotions, price books, brands,
   suppliers, tags, categories and gift cards. **Add product** stays off
   until **Retail Store Settings > Allow Add Product** is turned on
@@ -49,6 +54,12 @@ business data.
   sale is refused) and `is_backfilled_sale = 1`. Marked sales earn no loyalty
   points and leave store credit alone, also when they are cancelled or returned
   later. Only a System Manager can set these fields.
+
+### Shop front
+
+- A public home page at `/shop` and one design for the public pages, for sites that sell through the Webshop app.
+- Off until **Use the Shop Front** is checked in *Shop Front*, which also holds the texts, pictures, colours and fonts. The menu and footer links are in *Website Settings*; stores and hours come from *Store Outlets*.
+- To make it the first page of the website, set *Website Settings > Home Page* to `shop`.
 
 ### Staff and store management
 - **\`/staff\`**: staff portal landing page with links to employee tools.
@@ -224,6 +235,10 @@ expected amount, counted amount, over/short and the cashier's note.
 Bill and coin counting is available for CAD companies; other currencies use a
 single cash amount.
 
+The web register's **Cash management** page records cash in and cash out, lists the current shift`s submitted movements newest first, and shows the same expected cash as the Close register page.
+
+Website CSS and JavaScript use content-based version URLs from `retail_store/assets.py`, so browsers load changed files after a deployment without manually changing asset versions.
+
 ## Project structure
 
 | Path | Purpose |
@@ -262,3 +277,14 @@ Bug reports and pull requests are welcome on
 
 Retail is licensed under the **GNU Affero General Public License v3.0 or later**
 (AGPL-3.0-or-later). See [LICENSE](LICENSE) for the full text.
+
+
+## Web register card payments with Helcim
+
+Cancelling a card payment on the web register rechecks every open card attempt on that sale with Helcim. If a payment was approved, the register records it. Otherwise, the cashier can cancel all open attempts without a manager. The audit log records the cashier and the result of the Helcim recheck. Sending the payment again closes earlier timed-out attempts as superseded only after confirming they were not approved.
+
+Helcim Integration has no API to cancel a request on the card reader or clear a device request. Helcim's Payment Hardware API sends a purchase to the device and reports cancellation on the device through a webhook. The cashier must cancel on the physical reader or wait for its timeout; **the reader may still show the amount until it times out**. The Refund and Reverse APIs apply to completed charges and are not used to cancel waiting payments.
+
+Discarding a draft rechecks all of its card attempts with Helcim and refuses if any is approved or pending. The Helcim Transaction records are retained with their invoice link cleared, and an audit comment stores the discarded invoice number. A late approval on such a record is flagged for reconciliation.
+
+On reload, only a draft matching both the current browser and cashier is restored automatically. Other recoverable card drafts, including older drafts without a device ID or web-register marker, are listed under **Retrieve sale** on the same POS Profile.

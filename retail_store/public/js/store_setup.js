@@ -229,6 +229,7 @@ retail_store.set_up_stores = async function ({ automatic = false } = {}) {
 				? note(__("No Price List is chosen, so these registers may show no prices."), "text-danger")
 				: "",
 			plan.stops_rounding ? note(__("Totals will no longer be rounded to a whole amount, on every document.")) : "",
+			note(__("Till cash accounts will be created if missing, and blank till cash account mappings will be filled. Existing mappings are kept.")),
 		].join("");
 		const body = lines.length
 			? `<p>${__("This will be created:")}</p><ul>${lines.join("")}</ul>`

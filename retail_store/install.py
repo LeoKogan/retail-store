@@ -48,6 +48,21 @@ def after_install():
 
     setup_web_pos()
 
+    from retail_store.pos.exchange import ensure_exchange_clearing
+    for company in frappe.get_all("Company", pluck="name"):
+        try:
+            ensure_exchange_clearing(company)
+        except Exception:
+            frappe.log_error(title="Exchange Clearing setup")
+
+    from retail_store.patches.v0_7.seed_discount_limits_by_role import execute as seed_discount_limits
+
+    seed_discount_limits()
+
+    from retail_store.till_cash_setup import setup_all_till_cash
+
+    setup_all_till_cash()
+
     company = frappe.db.get_single_value("Global Defaults", "default_company")
     if not company:
         companies = frappe.get_all("Company", pluck="name", limit=2)
@@ -160,3 +175,14 @@ def after_migrate():
     from retail_store.pos.permissions import hide_desk_pos_tiles
 
     hide_desk_pos_tiles()
+
+    from retail_store.pos.exchange import ensure_exchange_clearing
+    for company in frappe.get_all("Company", pluck="name"):
+        try:
+            ensure_exchange_clearing(company)
+        except Exception:
+            frappe.log_error(title="Exchange Clearing setup")
+
+    from retail_store.patches.v0_7.seed_discount_limits_by_role import execute as seed_discount_limits
+
+    seed_discount_limits()

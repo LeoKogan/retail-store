@@ -1,16 +1,30 @@
+
 {#- Replaces Frappe's website sidebar on the pages that show the retail menu (retail_store/menu.py). -#}
 {%- if retail_menu -%}
-<nav class="rs-menu" aria-label="{{ _('Menu') }}">
+<nav class="rs-menu rs-acc" aria-label="{{ _('Menu') }}">
+{%- if retail_brand %}
+	<div class="crafted-sidebar-brand"><img src="{{ retail_brand.logo }}" alt="{{ retail_brand.alt }}" width="160"></div>
+{%- endif %}
 	<button type="button" class="rs-menu-toggle" aria-expanded="false" aria-controls="rs-menu-items">
 		{{ _("Menu") }}{% if retail_menu.current %}<span>{{ _(retail_menu.current) | e }}</span>{% endif %}
 	</button>
 	<div class="rs-menu-items" id="rs-menu-items">
 		{% if retail_menu.show_desk %}<a href="/desk">&larr; {{ _("Desk") }}</a>{% endif %}
 		{% for section in retail_menu["sections"] %}
-		{% if retail_menu["sections"] | length > 1 %}<h6>{{ _(section.title) | e }}</h6>{% endif %}
-		{% for item in section["items"] %}
-		<a href="{{ item.route | e }}"{% if item.active %} class="active" aria-current="page"{% endif %}>{{ _(item.title) | e }}</a>
-		{% endfor %}
+		<details class="rs-acc-group"{% if section.open %} open{% endif %}>
+			<summary class="rs-acc-head">
+				<span class="rs-acc-icon" aria-hidden="true">{{ section.icon | safe }}</span>
+				<span>{{ _(section.title) | e }}</span>
+			</summary>
+			<div class="rs-acc-children">
+			{% for item in section["items"] %}
+				<a href="{{ item.route | e }}"{% if item.active or item.title == "Cash management" %} class="{{ 'active' if item.active }}{{ ' rs-menu-nowrap' if item.title == "Cash management" }}"{% if item.active %} aria-current="page"{% endif %}{% endif %}{% if item.blank %} target="_blank" rel="noopener"{% endif %}>
+					<span class="rs-acc-icon" aria-hidden="true">{{ item.icon | safe }}</span>
+					<span>{{ _(item.title) | e }}</span>
+				</a>
+			{% endfor %}
+			</div>
+		</details>
 		{% endfor %}
 		<div class="rs-menu-foot">
 			<a href="/me">{{ _("My Account") }}</a>
