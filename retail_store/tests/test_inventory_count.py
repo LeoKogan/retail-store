@@ -1,5 +1,6 @@
 """Inventory counts on a site: who may do what, scans, the review and the stock afterwards."""
 
+import types
 import unittest
 import unittest.mock
 
@@ -291,6 +292,56 @@ class TestInventoryCount(IntegrationTestCase):
 		doc = self.complete(count)
 		self.assertEqual((doc.status, self.stock("COUNT-A")), ("Counting", 4))
 		self.assertIn("COUNT-A", doc.error)
+
+	# Products of other apps
+
+	def other_app(self, reason=None, post=None):
+		module = types.SimpleNamespace(
+			__name__="other_app",
+			claim=lambda codes: {code: "ann" for code in codes if code in ("COUNT-B", "COUNT-C")},
+			get_blocked=lambda warehouse: reason,
+			post=unittest.mock.Mock(side_effect=post or (lambda doc, lines: {"COUNT-B": {"note": "Look at this"}})),
+		)
+		patcher = unittest.mock.patch.object(self.api, "get_handlers", lambda: [module])
+		patcher.start()
+		self.addCleanup(patcher.stop)
+		return module
+
+	def test_other_app_gets_its_lines_and_the_store_leaves_them(self):
+		module = self.other_app()
+		count = self.start()
+		self.scan(count, "COUNT-A", 4)
+		self.scan(count, "COUNT-B", 1)
+		self.assertEqual(self.complete(count).status, "Completed")
+		lines = {line.item_code: line for line in module.post.call_args.args[1]}
+		self.assertEqual(sorted(lines), ["COUNT-B", "COUNT-C"])
+		b = lines["COUNT-B"]
+		self.assertEqual((b.owner_name, b.counted_qty, b.expected_qty, b.available_qty, b.new_qty), ("ann", 1, 3, 3, 1))
+		self.assertEqual((self.stock("COUNT-A"), self.stock("COUNT-B")), (4, 3))
+		self.assertEqual((self.line(count, "COUNT-B").posted, self.line(count, "COUNT-B").error), (1, "Look at this"))
+
+	def test_other_app_refuses_and_the_count_opens_again(self):
+		def refuse(doc, lines):
+			frappe.throw("Not this one")
+
+		self.other_app(post=refuse)
+		count = self.start()
+		self.scan(count, "COUNT-B", 1)
+		doc = self.complete(count)
+		self.assertEqual((doc.status, doc.error), ("Counting", "Not this one"))
+
+	def test_blocked_products_are_excluded_first(self):
+		module = self.other_app(reason="Set it up first.")
+		count = self.start()
+		self.scan(count, "COUNT-A", 5)
+		blocked = self.api.get_review(count)["blocked"]
+		self.assertEqual([(row["reason"], row["products"]) for row in blocked], [("Set it up first.", 2)])
+		with self.assertRaisesRegex(frappe.ValidationError, "Set it up first"):
+			self.complete(count)
+		self.api.exclude(count, handler="other_app")
+		self.assertEqual(self.complete(count).status, "Completed")
+		module.post.assert_not_called()
+		self.assertEqual(self.stock("COUNT-B"), 3)
 
 	# Access
 

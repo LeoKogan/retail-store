@@ -73,7 +73,8 @@ business data.
 - Products with batch or serial numbers aren't included. Count those in the Desk.
 - Other apps can take over their own products with the hook
   `retail_inventory_count_handlers`. Retail Consignor Management does this for
-  consigned products, which then wait for a Consignor Manager.
+  consigned products: completing the count creates consignor adjustments that
+  wait for a Consignor Manager.
 - Large counts are completed by a background job, so a worker must be running.
 
 ### Staff and store management

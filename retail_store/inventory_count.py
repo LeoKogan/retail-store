@@ -19,11 +19,12 @@ change. Another app takes them over with a hook that names a module:
 with these functions:
 
 	claim(item_codes) -> {item_code: owner name}    the products it takes over
-	get_info(warehouse) -> {"title", "approver", "can_post", "blocked", "option"}
-	post(count, lines, option) -> {item_code: {"voucher_type", "voucher_no"}}
+	get_blocked(warehouse) -> why its products can't be counted in this store, or None
+	post(count, lines) -> {item_code: {"voucher_type", "voucher_no", "note"}}
 
-`post` gets the lines of one owner at a time, each with `counted` (0 when nobody counted
-it), `available_qty` (the stock now) and `new_qty` (what it becomes), and runs in its own savepoint.
+`post` gets the lines of one owner at a time when the count is completed, each with what was counted
+and expected, `available_qty` (the stock now) and `new_qty` (what it should become). It either changes
+the stock itself or creates a document that waits for approval. `note` is shown in the review.
 """
 
 from contextlib import contextmanager
@@ -102,7 +103,7 @@ def get_boot():
 def _tab_filters(tab):
 	now = now_datetime()
 	return {
-		"due": "(status in ('Counting', 'Updating Stock', 'Waiting for Approval') or (status = 'Scheduled' and start_at <= %(now)s))",
+		"due": "(status in ('Counting', 'Updating Stock') or (status = 'Scheduled' and start_at <= %(now)s))",
 		"upcoming": "(status = 'Scheduled' and start_at > %(now)s)",
 		"completed": "status = 'Completed'",
 		"cancelled": "status = 'Cancelled'",
@@ -615,7 +616,7 @@ def _check_other_counts(doc, item):
 	other = frappe.db.sql(
 		f"""select other.title from `tab{LINE}` line join `tab{COUNT}` other on other.name = line.inventory_count
 		where line.item_code = %s and line.counted = 1 and line.posted = 0 and other.name != %s and other.warehouse = %s
-			and other.status in ('Counting', 'Updating Stock', 'Waiting for Approval') limit 1""",
+			and other.status in ('Counting', 'Updating Stock') limit 1""",
 		(item.name, doc.name, doc.warehouse),
 	)
 	if other:
@@ -770,7 +771,7 @@ def get_review(name, tab="unmatched", search=None, start=0):
 		"to_zero": sum(1 for row in everything if TABS["uncounted"](row) and row.difference and not row.posted),
 		"moved": sum(1 for row in everything if row.stock_moved and not row.excluded and not row.posted),
 		"tracked": count_tracked(doc) if doc.status == "Counting" else 0,
-		"waiting": get_waiting(doc),
+		"blocked": get_blocked(doc) if doc.status == "Counting" else [],
 		"documents": get_documents(name),
 	}
 
@@ -781,53 +782,57 @@ def count_tracked(doc):
 
 
 def get_documents(name):
-	return frappe.get_all(
+	"""The stock documents this count made: [{"doctype", "name", "docstatus"}]. A deleted one is left out."""
+	made = {}
+	for row in frappe.get_all(
 		LINE,
-		filters={"inventory_count": name, "voucher_type": "Stock Reconciliation"},
-		pluck="voucher_no",
+		filters={"inventory_count": name, "voucher_no": ["is", "set"]},
+		fields=["voucher_type", "voucher_no"],
 		distinct=True,
-		order_by="voucher_no",
+		order_by="voucher_type desc, voucher_no",
 		limit_page_length=0,
-	)
-
-
-def get_waiting(doc):
-	"""What other apps still have to approve, once the store's own stock is done."""
-	if doc.status != "Waiting for Approval":
-		return []
-	rows = {}
-	for row in _review_rows(doc):
-		if row.handler and not row.posted and not row.excluded:
-			total = rows.setdefault(row.handler, {"products": 0, "missing": 0, "extra": 0, "failed": 0, "errors": []})
-			total["products"] += 1
-			total["missing"] += max(-row.difference, 0)
-			total["extra"] += max(row.difference, 0)
-			if row.error:
-				total["failed"] += 1
-				if row.error not in total["errors"]:
-					total["errors"].append(row.error)
+	):
+		made.setdefault(row.voucher_type, []).append(row.voucher_no)
 	return [
-		{"handler": handler.__name__, **handler.get_info(doc.warehouse), **rows[handler.__name__]}
-		for handler in get_handlers()
-		if handler.__name__ in rows
+		{"doctype": doctype, "name": row.name, "docstatus": row.docstatus}
+		for doctype, names in made.items()
+		for row in frappe.get_all(
+			doctype, filters={"name": ["in", names]}, fields=["name", "docstatus"], order_by="name", limit_page_length=0
+		)
 	]
 
 
-@frappe.whitelist()
-def get_waiting_for_me(name):
-	"""The approval panel, for people who aren't store managers, such as a Consignor Manager."""
-	require_counter()
-	doc = get_doc(name)
-	return [row for row in get_waiting(doc) if row["can_post"]]
+def get_blocked(doc):
+	"""Products of other apps that can't be counted in this store: [{"handler", "reason", "products"}]."""
+	blocked = []
+	for handler in get_handlers():
+		reason = handler.get_blocked(doc.warehouse)
+		if reason and (products := len(_find_owned(doc, handler))):
+			blocked.append({"handler": handler.__name__, "reason": reason, "products": products})
+	return blocked
+
+
+def _find_owned(doc, handler):
+	"""The lines, still in the count, of the products that this handler takes over."""
+	lines = frappe.get_all(
+		LINE,
+		filters={"inventory_count": doc.name, "posted": 0, "excluded": 0},
+		fields=["name", "item_code"],
+		limit_page_length=0,
+	)
+	owned = handler.claim([line.item_code for line in lines]) if lines else {}
+	return [line.name for line in lines if line.item_code in owned]
 
 
 @frappe.whitelist(methods=["POST"])
-def exclude(name, excluded=1, item_code=None, tab=None, search=None):
-	"""Leave the stock of one product, or of a whole list, as it is."""
+def exclude(name, excluded=1, item_code=None, tab=None, search=None, handler=None):
+	"""Leave the stock of one product, of a whole list, or of all products of another app as it is."""
 	require_completer()
 	doc = get_doc(name, "Counting", lock=True)
 	if item_code:
 		names = frappe.get_all(LINE, filters={"inventory_count": name, "item_code": item_code, "posted": 0}, pluck="name")
+	elif handler:
+		names = [line for module in get_handlers() if module.__name__ == handler for line in _find_owned(doc, module)]
 	elif tab in TABS:
 		search = (search or "").strip().lower()
 		names = [
@@ -862,6 +867,8 @@ def complete_count(name, to_zero=0):
 		frappe.throw(
 			_("{0} products that nobody counted would be set to 0 now. Check the review again, then complete the count.").format(zeroed)
 		)
+	for blocked in get_blocked(doc):
+		frappe.throw(_("{0} Or exclude these {1} products first.").format(blocked["reason"], blocked["products"]))
 	frappe.db.set_value(COUNT, name, {"status": "Updating Stock", "completed_by": frappe.session.user, "error": None})
 	if len(rows) > BATCH:
 		_enqueue_post(name)
@@ -909,6 +916,8 @@ def post_count(name):
 				break
 			post_own_lines(doc, lines)
 			frappe.db.commit()  # nosemgrep
+		while doc := post_next_owner(name):
+			frappe.db.commit()  # nosemgrep
 	except Exception as error:
 		frappe.db.rollback()
 		message = frappe.utils.strip_html(str(error)) or _("Something went wrong.")
@@ -918,16 +927,32 @@ def post_count(name):
 		frappe.db.commit()  # nosemgrep
 		frappe.clear_messages()
 		return
-	_close(name, "Waiting for Approval" if _is_waiting(name) else "Completed")
+	frappe.db.set_value(COUNT, name, {"status": "Completed", "completed_on": now_datetime(), "error": None})
 	frappe.db.commit()  # nosemgrep
 
 
-def _is_waiting(name):
-	return frappe.db.exists(LINE, {"inventory_count": name, "posted": 0, "excluded": 0})
-
-
-def _close(name, status):
-	frappe.db.set_value(COUNT, name, {"status": status, "completed_on": now_datetime(), "error": None})
+def post_next_owner(name):
+	"""Hand the products of one other owner to the app that takes care of them. Returns None when there are no more."""
+	doc = get_doc(name, "Updating Stock", lock=True)
+	left = {"inventory_count": name, "posted": 0, "excluded": 0, "handler": ["is", "set"]}
+	first = frappe.db.get_value(LINE, left, ["handler", "owner_name"], order_by="handler, owner_name", as_dict=True)
+	if not first:
+		return
+	lines = frappe.get_all(
+		LINE,
+		filters={**left, "handler": first.handler, "owner_name": first.owner_name},
+		fields=["name", "item_code", "item_name", "owner_name", "counted", "counted_qty", "expected_qty", "counted_at"],
+		order_by="item_code",
+		limit_page_length=0,
+	)
+	_set_new_quantities(doc, lines)
+	module = next(handler for handler in get_handlers() if handler.__name__ == first.handler)
+	with inactive_items_enabled(line.item_code for line in lines):
+		result = module.post(doc, lines) or {}
+	for line in lines:
+		posted = result.get(line.item_code) or {}
+		_mark_posted(line.name, posted.get("voucher_type"), posted.get("voucher_no"), posted.get("note"))
+	return doc
 
 
 def freeze_uncounted(doc):
@@ -1021,63 +1046,7 @@ def post_own_lines(doc, lines):
 		_mark_posted(line.name, "Stock Reconciliation", voucher if line in different else None)
 
 
-def _mark_posted(line, voucher_type=None, voucher_no=None):
+def _mark_posted(line, voucher_type=None, voucher_no=None, note=None):
 	frappe.db.set_value(LINE, line, {
-		"posted": 1, "error": None, "voucher_type": voucher_type if voucher_no else None, "voucher_no": voucher_no,
+		"posted": 1, "error": note, "voucher_type": voucher_type if voucher_no else None, "voucher_no": voucher_no,
 	}, update_modified=False)  # fmt: skip
-
-
-@frappe.whitelist(methods=["POST"])
-def approve_owned(name, handler, option=0):
-	"""Update the stock of products that another app takes care of, owner by owner."""
-	require_counter()  # the handler says who may approve
-	doc = get_doc(name, "Waiting for Approval", lock=True)
-	module = next((h for h in get_handlers() if h.__name__ == handler), None)
-	if not module:
-		frappe.throw(_("Nothing is waiting for approval."))
-	info = module.get_info(doc.warehouse)
-	if not info["can_post"]:
-		frappe.throw(_("Only a {0} can approve this.").format(info["approver"]), frappe.PermissionError)
-	if info.get("blocked"):
-		frappe.throw(info["blocked"])
-	owners = {}
-	for line in frappe.get_all(
-		LINE,
-		filters={"inventory_count": name, "posted": 0, "excluded": 0, "handler": handler},
-		fields=["name", "item_code", "item_name", "owner_name", "counted", "counted_qty", "expected_qty", "counted_at"],
-		order_by="owner_name, item_code",
-		limit_page_length=0,
-	):
-		owners.setdefault(line.owner_name, []).append(line)
-	failed = 0
-	for owned in owners.values():
-		frappe.db.savepoint("retail_count_owner")
-		try:
-			_set_new_quantities(doc, owned)
-			with inactive_items_enabled(line.item_code for line in owned):
-				result = module.post(doc, owned, cint(option)) or {}
-		except Exception as error:
-			frappe.db.rollback(save_point="retail_count_owner")
-			frappe.clear_messages()
-			if not isinstance(error, frappe.ValidationError):
-				frappe.log_error(title=f"Inventory count {name}")
-			failed += len(owned)
-			message = frappe.utils.strip_html(str(error)) or _("Something went wrong.")
-			for line in owned:
-				frappe.db.set_value(LINE, line.name, "error", message[:1000], update_modified=False)
-			continue
-		for line in owned:
-			posted = result.get(line.item_code) or {}
-			_mark_posted(line.name, posted.get("voucher_type"), posted.get("voucher_no"))
-	if not _is_waiting(name):
-		_close(name, "Completed")
-	return {"failed": failed}
-
-
-@frappe.whitelist(methods=["POST"])
-def leave_owned(name):
-	"""Close the count and leave the stock that still waits for approval as it is."""
-	require_completer()
-	get_doc(name, "Waiting for Approval", lock=True)
-	frappe.db.set_value(LINE, {"inventory_count": name, "posted": 0}, "excluded", 1)
-	_close(name, "Completed")

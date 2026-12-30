@@ -528,10 +528,20 @@
       if (count.status === "Updating Stock") notes.push('<div class="ic-note">The stock is being updated. This can take a few minutes for a large count, and you can leave this page. ' + (count.can_complete ? '<button class="ic-link" id="ic-continue">It has stopped? Start it again</button>' : "") + "</div>");
       if (d.moved && open) notes.push('<div class="ic-note">' + num(d.moved) + (d.moved === 1 ? " product was" : " products were") + " sold or received between two scans, so the difference can be wrong. Count again those marked below.</div>");
       if (d.tracked) notes.push('<div class="ic-note">' + num(d.tracked) + " products with batch or serial numbers aren't in this count. Count those in the Desk.</div>");
-      d.waiting.forEach((w) => notes.push(waitingHtml(w)));
-      if (d.documents.length) notes.push('<div class="ic-note">Stock Reconciliation: ' + d.documents.map((x) => '<a href="/desk/stock-reconciliation/' + encodeURIComponent(x) + '">' + esc(x) + "</a>").join(", ") + "</div>");
+      d.blocked.forEach((b) => notes.push('<div class="ic-note">' + esc(b.reason) + " This count can't be completed with the " + many(b.products, "product") + " this is about. " + (editable ? '<button class="ic-link" data-leave-out="' + esc(b.handler) + '">Exclude them</button>' : "") + "</div>"));
+      [...new Set(d.documents.map((x) => x.doctype))].forEach((type) => {
+        const link = (x) => '<a href="/desk/' + type.toLowerCase().replace(/ /g, "-") + "/" + encodeURIComponent(x.name) + '">' + esc(x.name) + "</a>";
+        [[0, "waiting for approval"], [1, ""], [2, "cancelled"]].forEach(([state, words]) => {
+          const some = d.documents.filter((x) => x.doctype === type && x.docstatus === state);
+          if (some.length) notes.push('<div class="ic-note">' + esc(type) + (words ? ", " + words : "") + ": " + some.map(link).join(", ") + (state ? "" : ". This stock hasn't changed yet.") + "</div>");
+        });
+      });
       $("#ic-notes").innerHTML = notes.join("");
-      bindWaiting(d.waiting, count, route);
+      $("#ic-notes").querySelectorAll("[data-leave-out]").forEach((b) => guard(b, async () => {
+        if (!(await window.rsConfirm("Exclude these products? Their stock stays as it is."))) return;
+        await call("exclude", { name, handler: b.dataset.leaveOut });
+        await load();
+      }));
       if ($("#ic-continue")) guard($("#ic-continue"), async () => { await call("continue_update", { name }); route(); });
       const all = state.rows.length > 0 && state.rows.every((r) => r.excluded);
       $("#ic-list").innerHTML = state.rows.length
@@ -593,41 +603,9 @@
     }, REFRESH);
   }
 
-  function waitingHtml(w) {
-    return '<section class="ic-card" data-waiting="' + esc(w.handler) + '"><h2>' + esc(w.title) + "</h2><p>" + many(w.products, "product") + " waiting for a " + esc(w.approver) + ": " + many(w.missing, "piece") + " missing, " + num(w.extra) + " extra. Their stock hasn't changed yet." +
-      (w.failed ? ' <b class="ic-warn">' + num(w.failed) + " couldn't be updated:</b>" : "") + "</p>" + (w.errors.length ? "<ul>" + w.errors.slice(0, 20).map((e) => "<li>" + esc(e) + "</li>").join("") + "</ul>" : "") +
-      (w.blocked ? '<p class="ic-error">' + esc(w.blocked) + "</p>" : "") +
-      (w.can_post && !w.blocked ? (w.option ? '<label class="ic-check"><input type="checkbox" data-option checked> ' + esc(w.option) + "</label>" : "") + '<button class="btn primary" data-approve>Approve and update stock</button> ' : "") +
-      (boot.can_complete ? '<button class="btn" data-leave>Leave their stock as it is</button>' : "") + "</section>";
-  }
-
-  function bindWaiting(waiting, count, done) {
-    waiting.forEach((w) => {
-      const box = [...root.querySelectorAll("[data-waiting]")].find((el) => el.dataset.waiting === w.handler);
-      const approve = box.querySelector("[data-approve]");
-      if (approve) guard(approve, async () => {
-        const option = box.querySelector("[data-option]");
-        const paid = option && option.checked;
-        if (!(await window.rsConfirm("Update the stock of " + many(w.products, "product") + (option ? (paid ? ", with: " : ", without: ") + w.option.toLowerCase() : "") + "?"))) return;
-        const result = await call("approve_owned", { name: count.name, handler: w.handler, option: paid ? 1 : 0 });
-        if (result.failed) window.rsAlert(many(result.failed, "product") + " couldn't be updated. The page says why.");
-        done();
-      });
-      const leave = box.querySelector("[data-leave]");
-      if (leave) guard(leave, async () => {
-        if (!(await window.rsConfirm("Close the count and leave the stock of these products as it is?"))) return;
-        await call("leave_owned", { name: count.name });
-        done();
-      });
-    });
-  }
-
-  // For people who count but don't manage: the state, and what waits for their approval.
-  async function resultPage(count, mine) {
-    const waiting = await call("get_waiting_for_me", { name: count.name });
-    if (mine !== view) return;
-    root.innerHTML = '<main class="main"><button class="ic-back" data-go="">← Inventory counts</button><div class="rs-page-head"><div><h1>' + esc(count.title) + "</h1>" + detailsHtml(count) + '</div><span class="ic-status">' + esc(count.status) + "</span></div><p>" + num(count.counted) + " of " + num(count.products) + " products were counted, " + num(count.pieces) + " pieces in total.</p>" + waiting.map(waitingHtml).join("") + "</main>";
-    bindWaiting(waiting, count, route);
+  // For people who count but don't manage: only the state.
+  function resultPage(count, mine) {
+    root.innerHTML = '<main class="main"><button class="ic-back" data-go="">← Inventory counts</button><div class="rs-page-head"><div><h1>' + esc(count.title) + "</h1>" + detailsHtml(count) + '</div><span class="ic-status">' + esc(count.status) + "</span></div><p>" + num(count.counted) + " of " + num(count.products) + " products were counted, " + num(count.pieces) + " pieces in total.</p>" + "</main>";
     if (count.status === "Updating Stock") watch(count.name, mine);
   }
 

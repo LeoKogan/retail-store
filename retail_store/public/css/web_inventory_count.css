@@ -72,5 +72,4 @@
 #rs-count input[type="checkbox"] { padding: 0; border: 1px solid var(--gray-500, var(--border-color)); border-radius: 4px; background-color: var(--card-bg); background-size: 14px; background-position: center; background-repeat: no-repeat; }
 #rs-count input[type="checkbox"]:checked { background-color: var(--primary); }
 #rs-count .ic-card .ic-check + .btn { margin-top: 14px; }
-#rs-count [data-waiting] li { overflow-wrap: anywhere; }
 #rs-count #ic-saved:empty { display: none; }
