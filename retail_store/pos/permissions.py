@@ -119,6 +119,14 @@ def get_account_currency(pos_profile: str, account: str) -> str | None:
 	)
 
 
+def hide_desk_pos_tiles():
+	"""ERPNext's standard workspaces link to the Desk POS. Remove those links; the page itself stays for managers."""
+	for doctype in ("Workspace Shortcut", "Workspace Link"):
+		if frappe.db.table_exists(doctype):
+			frappe.db.delete(doctype, {"link_to": "point-of-sale"})
+			frappe.db.delete(doctype, {"url": ("in", ["/app/point-of-sale", "/desk/point-of-sale"])})
+
+
 def hide_desk_pos(roles):
 	"""Store staff sell on the web register, so take them off the Desk Point of Sale page."""
 	page = "point-of-sale"
