@@ -5,6 +5,7 @@ from frappe import _
 
 
 MANUAL_PREFIX = "Retail register: Cancelled after checking reader"
+READER_CONFIRMATION = "I pressed Cancel on the card reader and it is back to idle."
 MANAGER_ROLES = {"Store Manager", "Sales Store Manager", "Sales Manager"}
 
 
@@ -91,7 +92,7 @@ def _manager_approval(manager_user: str | None, manager_password: str | None) ->
 
 
 @frappe.whitelist(methods=["POST"])
-def mark_card_payment_cancelled(transaction: str, manager_user: str | None = None, manager_password: str | None = None) -> dict:
+def mark_card_payment_cancelled(transaction: str, manager_user: str | None = None, manager_password: str | None = None, reader_cancelled=False) -> dict:
 	from retail_store.pos.access import require_till
 	from frappe.utils import now
 	from retail_store.pos.helcim import _record_result
@@ -102,6 +103,8 @@ def mark_card_payment_cancelled(transaction: str, manager_user: str | None = Non
 	if isinstance(form, dict):
 		form.pop("manager_password", None)
 	current = frappe.session.user
+	if not (reader_cancelled is True or reader_cancelled == 1 or reader_cancelled == "1"):
+		frappe.throw(_("Confirm that you pressed Cancel on the card reader and that it is back to idle."))
 	approver = current if is_card_manager(current) else None
 	if not approver:
 		if not manager_user or not manager_password:
@@ -129,7 +132,7 @@ def mark_card_payment_cancelled(transaction: str, manager_user: str | None = Non
 			}
 		cache.delete_value(key)
 
-	# Always check again immediately before changing the transaction.
+	# Final lookup after the reader confirmation, immediately before saving.
 	result = _lookup(transaction)
 	if result.get("status") not in {"Pending", "Timed Out"}:
 		return result
@@ -144,7 +147,8 @@ def mark_card_payment_cancelled(transaction: str, manager_user: str | None = Non
 
 	timestamp = now()
 	audit = (
-		f"{MANUAL_PREFIX}; approved by {approver}; requested by {current}; at {timestamp}"
+		f"{MANUAL_PREFIX}; approved by {approver}; requested by {current}; "
+		f"confirmed: {READER_CONFIRMATION}; at {timestamp}"
 	)
 	txn.status = "Cancelled"
 	txn.error_message = audit
@@ -200,7 +204,11 @@ def manual_cancellations(transactions: list) -> list[dict]:
 			"invoice": t.get("invoice") or "",
 			"amount": flt(t.get("amount"), 2),
 			"status": t.get("status"),
-			"note": "Cancelled after checking reader",
+			"note": (
+				"Cancelled after checking reader. " + READER_CONFIRMATION
+				if "; confirmed: " + READER_CONFIRMATION + "; at " in content
+				else "Cancelled after checking reader"
+			),
 			"user": c.get("comment_by") or "",
 			"time": timestamp,
 		})

@@ -108,7 +108,57 @@ class TestManualCardCancellation(unittest.TestCase):
 		frappe.session.user = "manager@example.com"
 
 	def cancel(self, **kw):
+		kw.setdefault("reader_cancelled", True)
 		return self.m.mark_card_payment_cancelled("T1", **kw)
+
+	def test_reader_confirmation_is_required_for_managers_and_cashiers(self):
+		for user in ("manager@example.com", "cashier@example.com"):
+			frappe.session.user = user
+			with self.assertRaises(Exception):
+				self.m.mark_card_payment_cancelled("T1")
+			for value in (False, 0, "0", "false", None):
+				with self.assertRaises(Exception):
+					self.cancel(reader_cancelled=value, manager_user="manager@example.com",
+								manager_password="correct-test-password")
+			self.assertEqual(self.txn.status, "Timed Out")
+		self.assertEqual(self.comments, [])
+		self.base.api.recheck_transaction.assert_not_called()
+
+	def test_reader_confirmation_is_saved_in_audit(self):
+		self.manager()
+		self.cancel()
+		expected = "I pressed Cancel on the card reader and it is back to idle."
+		self.assertIn(expected, self.txn.error_message)
+		self.assertIn(expected, self.comments[0].content)
+		row = self.m.manual_cancellations([self.txn])[0]
+		self.assertIn(expected, row["note"])
+		self.assertEqual(row["time"], self.txn.error_message.rsplit("; at ", 1)[1])
+
+	def test_final_confirmation_recheck_records_approval(self):
+		for user in ("manager@example.com", "cashier@example.com"):
+			self.txn.status = "Timed Out"
+			self.remote = None
+			self.base.inv.payments = []
+			frappe.session.user = user
+			initial = self.m.check_unknown_card_payment("T1")
+			self.assertTrue(initial["manual_cancel_allowed"])
+			self.base.api.recheck_transaction.reset_mock()
+
+			# The card is approved after the initial check, before confirmation.
+			def recheck(name):
+				self.assertEqual(self.txn.status, "Timed Out")
+				self.txn.status = "Approved"
+				return self.base.status()
+			self.base.api.recheck_transaction.side_effect = recheck
+			result = self.cancel(manager_user="manager@example.com", manager_password="correct-test-password")
+			self.base.api.recheck_transaction.assert_called_once_with("T1")
+			self.assertEqual(result["status"], "Approved")
+			self.assertEqual(len(self.base.inv.payments), 1)
+			self.assertEqual(self.comments, [])
+
+			def reset(name):
+				return self.base.status()
+			self.base.api.recheck_transaction.side_effect = reset
 
 	def test_no_approval_offers_manual_cancellation(self):
 		result = self.m.check_unknown_card_payment("T1")
@@ -212,7 +262,7 @@ class TestManualCardCancellation(unittest.TestCase):
 		self.assertEqual(len(rows), 1)
 		self.assertEqual(rows[0]["transaction"], "T1")
 		self.assertEqual(rows[0]["user"], "manager@example.com")
-		self.assertEqual(rows[0]["note"], "Cancelled after checking reader")
+		self.assertEqual(rows[0]["note"], "Cancelled after checking reader. I pressed Cancel on the card reader and it is back to idle.")
 		self.assertTrue(rows[0]["time"])
 		self.assertEqual(self.m.manual_cancellations([]), [])
 

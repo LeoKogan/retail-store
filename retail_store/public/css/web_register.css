@@ -287,7 +287,7 @@ body:has(.rs-web-pos) .navbar { min-width: 0 !important; max-width: 100% !import
   z-index: 5;
 }
 .rs-pay-notice { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: #fee2e2; color: #991b1b; }
-.rs-card-wait { margin: 12px 0; padding: 12px; border: 1px solid var(--border-color, #e5e7eb); border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rs-card-wait { margin: 12px 0; padding: 12px; border: 1px solid var(--border-color, #e5e7eb); border-radius: 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .rs-pay-right .customer { margin: 0 0 12px; }
 
 

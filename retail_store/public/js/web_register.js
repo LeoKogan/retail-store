@@ -589,10 +589,15 @@
           '<div class="rs-card-wait"><p>Status unknown – check the reader before retrying</p><button class="rs-btn" id="card-recheck">Check card status</button>' +
           (state.cardWait.manualCancelAllowed ? ' <button class="rs-btn" id="card-mark-cancelled">Mark cancelled (manager)</button>' : '') +
           (state.cardWait.managerPrompt ?
-            '<div style="margin-top:8px"><p>Manager approval is required.</p>' +
-            '<label>Manager username <input id="card-manager-user" type="text" autocomplete="off"></label> ' +
-            '<label>Manager password <input id="card-manager-password" type="password" autocomplete="new-password"></label> ' +
-            '<button class="rs-btn primary" id="card-manager-approve">Approve cancellation</button> ' +
+            '<div class="rs-card-cancel-confirm" role="dialog" aria-label="Mark cancelled (manager)" style="flex-basis:100%;margin-top:8px">' +
+            (state.cardWait.isCardManager ? '' :
+              '<p>Manager approval is required.</p>' +
+              '<label>Manager username <input id="card-manager-user" type="text" autocomplete="off"></label> ' +
+              '<label>Manager password <input id="card-manager-password" type="password" autocomplete="new-password"></label> ') +
+            '<label style="display:block;margin:8px 0"><input id="card-reader-confirmed" type="checkbox" required' +
+            (state.cardWait.readerConfirmed ? ' checked' : '') + '> I pressed Cancel on the card reader and it is back to idle.</label> ' +
+            '<button class="rs-btn primary" id="card-manager-approve"' + (state.cardWait.readerConfirmed ? '' : ' disabled') + '>' +
+            (state.cardWait.isCardManager ? 'Mark cancelled (manager)' : 'Approve cancellation') + '</button> ' +
             '<button class="rs-btn" id="card-manager-dismiss">Back</button></div>' : '') +
           '</div>' :
           state.cardWait.finishing ?
@@ -749,11 +754,20 @@
     const cardMark = root.querySelector("#card-mark-cancelled");
     if (cardMark) cardMark.onclick = () => markCardCancelled(false);
     const cardApprove = root.querySelector("#card-manager-approve");
+    const readerConfirmed = root.querySelector("#card-reader-confirmed");
+    if (readerConfirmed && cardApprove) {
+      cardApprove.disabled = !readerConfirmed.checked;
+      readerConfirmed.onchange = () => {
+        if (state.cardWait) state.cardWait.readerConfirmed = !!readerConfirmed.checked;
+        cardApprove.disabled = !readerConfirmed.checked || !!(state.cardWait && state.cardWait.checking);
+      };
+    }
     if (cardApprove) cardApprove.onclick = () => markCardCancelled(true);
     const cardDismiss = root.querySelector("#card-manager-dismiss");
     if (cardDismiss) cardDismiss.onclick = () => {
       if (state.cardWait && !state.cardWait.checking) {
         state.cardWait.managerPrompt = false;
+        state.cardWait.readerConfirmed = false;
         render();
         showPayNotice(UNKNOWN_CARD_MESSAGE);
       }
@@ -1139,6 +1153,8 @@
     if (!waiting || !waiting.unknown || waiting.checking) return;
     waiting.checking = true;
     waiting.manualCancelAllowed = false;
+    waiting.managerPrompt = false;
+    waiting.readerConfirmed = false;
     try {
       const result = await call("retail_store.pos.helcim_manual_cancel.check_unknown_card_payment", {
         transaction: waiting.transaction
@@ -1159,26 +1175,35 @@
     const waiting = state.cardWait;
     if (!waiting || !waiting.unknown || !waiting.manualCancelAllowed || waiting.checking) return;
     const args = { transaction: waiting.transaction };
-    if (withApproval) {
+    if (!withApproval) {
+      if (waiting.managerPrompt) return;
+      waiting.managerPrompt = true;
+      waiting.readerConfirmed = false;
+      render();
+      showPayNotice(UNKNOWN_CARD_MESSAGE);
+      const first = root.querySelector(waiting.isCardManager ? "#card-reader-confirmed" : "#card-manager-user");
+      if (first) first.focus();
+      return;
+    }
+    const confirmed = root.querySelector("#card-reader-confirmed");
+    if (!waiting.managerPrompt || !confirmed || !confirmed.checked) return;
+    args.reader_cancelled = true;
+    if (!waiting.isCardManager) {
       const user = root.querySelector("#card-manager-user");
       const password = root.querySelector("#card-manager-password");
       args.manager_user = user ? user.value : "";
       args.manager_password = password ? password.value : "";
       if (password) password.value = "";
-    } else if (!waiting.isCardManager) {
-      waiting.managerPrompt = true;
-      render();
-      showPayNotice(UNKNOWN_CARD_MESSAGE);
-      const user = root.querySelector("#card-manager-user");
-      if (user) user.focus();
-      return;
     }
     waiting.checking = true;
+    const submit = root.querySelector("#card-manager-approve");
+    if (submit) submit.disabled = true;
     try {
       const result = await call("retail_store.pos.helcim_manual_cancel.mark_card_payment_cancelled", args);
       if (state.cardWait !== waiting) return;
       if (result.requires_manager_approval) {
         waiting.managerPrompt = true;
+        waiting.isCardManager = false;
         render();
         showPayNotice(result.message);
         return;
