@@ -61,6 +61,27 @@ business data.
 - Off until **Use the Shop Front** is checked in *Shop Front*, which also holds the texts, pictures, colours and fonts. The menu and footer links are in *Website Settings*; stores and hours come from *Store Outlets*.
 - To make it the first page of the website, set *Website Settings > Home Page* to `shop`.
 
+### Inventory counts
+- **`/inventory-count`**: count a store's stock on the web, in the **Store**
+  section of the menu. A manager starts a count or plans it for later. A **full**
+  count has every product in the store's warehouse. A **partial** count has the
+  suppliers, brands, item groups or products (up to 250 pasted SKUs) you choose.
+  Inactive products can be included.
+- **Several people count at once**, on computers or phones. Scans of the same
+  product add up. Scans made while the connection is down are sent when it is
+  back, as long as the page stays open.
+- **Review** shows uncounted, unmatched, matched and excluded products, with the
+  difference in units and cost. **Complete** needs the role **Store Manager**. It
+  sets the stock to what was counted, with standard Stock Reconciliations.
+  Products nobody counted go to 0, unless they are excluded.
+- The store can stay open: a sale after a product was counted is kept. A product
+  that is sold or received between two scans is marked, to be counted again.
+- Products with batch or serial numbers aren't included. Count those in the Desk.
+- Other apps can take over their own products with the hook
+  `retail_inventory_count_handlers`. Retail Consignor Management does this for
+  consigned products, which then wait for a Consignor Manager.
+- Large counts are completed by a background job, so a worker must be running.
+
 ### Staff and store management
 - **\`/staff\`**: staff portal landing page with links to employee tools.
 - **\`/clock\`**: time clock for clocking in and out and reviewing time, with

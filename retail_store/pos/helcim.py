@@ -275,7 +275,21 @@ def start_card_payment(cart=None, amount=None) -> dict:
 	charge = money(amount)
 	if charge <= 0:
 		frappe.throw(_("Enter an amount greater than 0."))
-	shift = _need_shift(data.get("pos_profile"))
+	try:
+		shift = _need_shift(data.get("pos_profile"))
+	except frappe.ValidationError as error:
+		from retail_store.pos.opening_status import OutdatedOpeningError
+
+		if not isinstance(error, OutdatedOpeningError) or not data.get("name"):
+			raise
+		# A previous card charge may already have been approved. Still report it for reconciliation.
+		from frappe.utils.messages import clear_last_message
+
+		previous = _previous_attempt(data)
+		if previous:
+			clear_last_message()
+			return previous
+		raise
 	if any(is_card_mode(pay.get("mode_of_payment")) for pay in data.get("payments") or []):
 		frappe.throw(_("This sale already has a card payment. Take the rest in cash or gift card."))
 	previous = _previous_attempt(data)

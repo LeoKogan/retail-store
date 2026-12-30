@@ -59,6 +59,10 @@
         .filter(Boolean)
         .join("\n");
       showRegisterError(clean);
+      if (typeof openingLocked === "function" && state.boot && state.boot.opening_status &&
+          (/must be closed before selling/.test(clean) || /POS Opening Entry/.test(clean))) {
+        checkOpeningStatus();
+      }
       throw new Error(clean);
     }
     return data.message;
@@ -211,8 +215,315 @@
     }
   }
 
+  // Opening status: begin
+  let openingRequest = null;
+  let openingTimer = null;
+  let openingGeneration = 0;
+  let openingDeadline = 0;
+  let openingLastFocus = 0;
+
+  function openingLocked() {
+    const s = state.boot && state.boot.opening_status;
+    if (!s) return false;
+    return !!s.blocked || s.status === "outdated" ||
+      (!!state.openingInterrupted && (s.status === "closed" || s.status === "missing"));
+  }
+
+  function openingCrossedMidnight() {
+    const s = state.boot && state.boot.opening_status;
+    return !!(s && s.status === "ok" && openingDeadline && Date.now() >= openingDeadline);
+  }
+
+  function openingMessage(s) {
+    if (!s) return "";
+    if (s.status === "outdated") {
+      return "This register was opened on " + formatSiteDate(s.period_start_date) +
+        " and must be closed before selling. Close register, then open a new one";
+    }
+    return s.message || "";
+  }
+
+  function setOpeningStatus(s) {
+    if (!state.boot || !s) return false;
+    const previous = state.boot.opening_status;
+    const wasLocked = openingLocked();
+    if ((previous && previous.opening && (s.status === "closed" || s.status === "missing")) ||
+        (wasLocked && (s.status === "closed" || s.status === "missing"))) {
+      state.openingInterrupted = true;
+    }
+    if (s.status === "ok") state.openingInterrupted = false;
+    state.boot.opening_status = s;
+    openingDeadline = s.ms_to_midnight != null ? Date.now() + Number(s.ms_to_midnight) : 0;
+    if (s.status === "closed" || s.status === "missing") {
+      if (state.openingInterrupted) {
+        state.boot.shift = null;
+        state.boot.opening = null;
+      }
+    }
+    clearTimeout(openingTimer);
+    openingTimer = null;
+    if (openingDeadline) {
+      const delay = Math.min(Math.max(1000, openingDeadline - Date.now() + 250), 2147483647);
+      openingTimer = setTimeout(() => {
+        openingTimer = null;
+        lockIfOpeningDayChanged();
+        checkOpeningStatus();
+      }, delay);
+    }
+    return wasLocked !== openingLocked() || !previous ||
+      previous.status !== s.status || previous.opening !== s.opening ||
+      previous.can_close !== s.can_close || previous.can_open !== s.can_open;
+  }
+
+  function lockIfOpeningDayChanged() {
+    if (!openingCrossedMidnight()) return false;
+    const s = state.boot.opening_status;
+    s.status = "outdated";
+    s.blocked = true;
+    s.message = openingMessage(s);
+    render();
+    return true;
+  }
+
+  async function reloadOpeningBoot(previousLocked) {
+    const fresh = await callQuietOpening("retail_store.pos.register.get_boot", {});
+    state.boot = fresh;
+    setOpeningStatus(fresh.opening_status);
+    if (previousLocked && fresh.opening_status && fresh.opening_status.status === "ok") {
+      clearInterruptedSale();
+    }
+    return fresh;
+  }
+
+  function clearInterruptedSale() {
+    if (state.cardWait || state.cardStarting || cartEmpty()) return;
+    if ((state.cart.payments || []).length) {
+      showRegisterError("This unfinished sale has payments from the previous register opening. Ask a Store Manager to check it before continuing.");
+      return;
+    }
+    state.cart = emptyCart();
+    if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
+    state.priced = null;
+    state.returnSource = null;
+    state.modal = null;
+    state.payAmount = "";
+    if (state.page === "pay") state.page = "sell";
+    showRegisterError("A new register is open. The unfinished sale from the previous opening was cleared.");
+  }
+
+  async function callQuietOpening(method, args) {
+    const res = await fetch("/api/method/" + method, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": csrf },
+      body: JSON.stringify(args || {}),
+    });
+    const data = await res.json();
+    if (!res.ok || data.exc || data.exception || !data.message) throw new Error("Could not check the register opening.");
+    return data.message;
+  }
+
+  function checkOpeningStatus() {
+    if (!state.boot || !state.boot.opening_status) return Promise.resolve(null);
+    if (openingRequest) return openingRequest;
+    const generation = openingGeneration;
+    const request = (async () => {
+      try {
+        const s = await callQuietOpening("retail_store.pos.opening_status.get_opening_status", {
+          pos_profile: state.boot.pos_profile || null
+        });
+        if (generation !== openingGeneration) return state.boot.opening_status;
+        const previous = state.boot.opening_status;
+        const wasLocked = openingLocked();
+        let changed;
+        if (s.status === "ok" && previous &&
+            (wasLocked || previous.opening !== s.opening)) {
+          await reloadOpeningBoot(wasLocked);
+          if (generation !== openingGeneration) return state.boot.opening_status;
+          changed = true;
+        } else {
+          changed = setOpeningStatus(s);
+        }
+        if (changed) {
+          redrawOpening();
+          if (state.page === "open" && previous &&
+              (previous.opening !== state.boot.opening_status.opening) && !state.cardWait) {
+            render();
+            loadOpenClose();
+          }
+        } else paintOpeningLock();
+        return state.boot.opening_status;
+      } catch (e) {
+        if (generation === openingGeneration) {
+          lockIfOpeningDayChanged();
+          // Retry once a minute only after a failed midnight or background check.
+          if (!openingTimer || openingDeadline && Date.now() >= openingDeadline) {
+            clearTimeout(openingTimer);
+            openingTimer = setTimeout(() => { openingTimer = null; checkOpeningStatus(); }, 60000);
+          }
+        }
+        return null;
+      } finally {
+        if (openingRequest === request) openingRequest = null;
+      }
+    })();
+    openingRequest = request;
+    return request;
+  }
+
+  async function ensureOpeningCurrent() {
+    if (!state.boot) return false;
+    lockIfOpeningDayChanged();
+    if (openingLocked()) { paintOpeningLock(); return false; }
+    const s = await checkOpeningStatus();
+    if (!s) {
+      showRegisterError("Could not check the register opening. Try again.");
+      return false;
+    }
+    return s.status === "ok" && !openingLocked();
+  }
+
+  function redrawOpening() {
+    // Don't erase cash counts or interrupt an active card payment.
+    if (["open", "cash", "history", "display"].includes(state.page) || state.cardWait) {
+      paintOpeningLock();
+      return;
+    }
+    if (state.page === "done") { paintOpeningLock(); return; }
+    if (openingLocked() && state.modal) state.modal = null;
+    const search = root.querySelector("#search");
+    const value = search ? search.value : "";
+    render();
+    const next = root.querySelector("#search");
+    if (next && !next.disabled) next.value = value;
+  }
+
+  function openingBanner() {
+    const s = state.boot.opening_status;
+    const closed = s.status === "closed" || s.status === "missing";
+    let actions = "";
+    let note = "";
+    if (!closed) {
+      if (s.can_close) {
+        actions += '<a class="rs-btn primary" href="/register?view=open" data-opening-action="close">Close register</a>';
+      } else {
+        note = "<p>Ask a Store Manager or the cashier who opened this register to close it.</p>";
+      }
+    }
+    if (s.can_open) {
+      if (closed) actions += '<a class="rs-btn primary" href="/register?view=open" data-opening-action="open">Open new register</a>';
+      else actions += '<button type="button" class="rs-btn" disabled title="Close the current register first">Open new register</button>';
+    } else {
+      note += "<p>A Store Manager needs to open the new register.</p>";
+    }
+    actions += '<button type="button" class="rs-btn" data-opening-action="check">Check again</button>';
+    return '<div><strong>' + esc(openingMessage(s)) + '</strong></div>' + note +
+      '<div class="rs-opening-actions">' + actions + '</div>';
+  }
+
+  function paintOpeningLock() {
+    if (!state.boot) return;
+    const locked = openingLocked();
+    let banner = root.querySelector("#rs-opening-banner");
+    if (!locked) {
+      if (banner) banner.remove();
+      root.querySelectorAll("[data-opening-disabled]").forEach((el) => {
+        el.disabled = el.getAttribute("data-opening-disabled") === "1";
+        el.removeAttribute("data-opening-disabled");
+      });
+    } else {
+      if (state.page !== "done") {
+        if (!banner) {
+          banner = document.createElement("div");
+          banner.id = "rs-opening-banner";
+          banner.className = "rs-banner rs-opening-banner";
+          banner.setAttribute("role", "alert");
+          root.prepend(banner);
+        }
+        const html = state.page === "open"
+          ? '<div><strong>' + esc(openingMessage(state.boot.opening_status)) + '</strong></div>'
+          : openingBanner();
+        if (banner._openingHtml !== html) {
+          banner.innerHTML = html;
+          banner._openingHtml = html;
+        }
+        banner.querySelectorAll("[data-opening-action]").forEach((b) => {
+          b.onclick = (e) => {
+            e.preventDefault();
+            if (b.dataset.openingAction === "check") { checkOpeningStatus(); return; }
+            if ((state.cardWait || state.cardStarting)) {
+              showPayNotice("Finish the card payment first.");
+              return;
+            }
+            state.modal = null;
+            state.page = "open";
+            render();
+            loadOpenClose();
+          };
+        });
+      }
+      const controls = root.querySelectorAll(
+        ".rs-main button, .rs-main input, .rs-main select, .rs-main textarea, " +
+        ".rs-pay-screen button, .rs-pay-screen input, .rs-pay-screen select, .rs-pay-screen textarea"
+      );
+      controls.forEach((el) => {
+        if (["discard", "discard-header", "back-cart", "go-open"].includes(el.id)) return;
+        if (!el.hasAttribute("data-opening-disabled")) {
+          el.setAttribute("data-opening-disabled", el.disabled ? "1" : "0");
+        }
+        el.disabled = true;
+      });
+      const active = document.activeElement;
+      if (active && active.hasAttribute && active.hasAttribute("data-opening-disabled")) active.blur();
+    }
+    const again = document.getElementById("card-send-again");
+    if (again && locked) again.disabled = true;
+  }
+
+  function acceptBootOpening(wasLocked) {
+    openingGeneration++;
+    openingRequest = null;
+    if (!state.boot || !state.boot.opening_status) return;
+    setOpeningStatus(state.boot.opening_status);
+    if (wasLocked && state.boot.opening_status.status === "ok") clearInterruptedSale();
+  }
+
+  function resumeOpeningCheck() {
+    if (document.visibilityState === "hidden") return;
+    const now = Date.now();
+    if (now - openingLastFocus < 300) return;
+    openingLastFocus = now;
+    lockIfOpeningDayChanged();
+    checkOpeningStatus();
+  }
+
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") resumeOpeningCheck();
+    });
+    window.addEventListener("focus", resumeOpeningCheck);
+    window.addEventListener("pageshow", (e) => { if (e.persisted) resumeOpeningCheck(); });
+    // Also stop keyboard scanners and events on controls added after rendering.
+    ["click", "input", "change", "keydown"].forEach((type) => {
+      root.addEventListener(type, (e) => {
+        if (!state.boot) return;
+        const target = e.target;
+        if (!target || !target.closest || !target.closest(".rs-main, .rs-pay-screen")) return;
+        if (target.closest("#discard, #discard-header, #back-cart, #go-open")) return;
+        if (openingCrossedMidnight()) lockIfOpeningDayChanged();
+        if (!openingLocked()) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        paintOpeningLock();
+      }, true);
+    });
+  }
+  // Opening status: end
+
   async function boot() {
-    state.boot = await call("retail_store.pos.register.get_boot");
+    const nextBoot = await call("retail_store.pos.register.get_boot");
+    const wasOpeningLocked = openingLocked();
+    state.boot = nextBoot;
+    acceptBootOpening(wasOpeningLocked);
     if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
     await refreshParked();
     await restoreCardDraft();
@@ -225,7 +536,6 @@
     if (state.page === "history") loadHistory().then(render);
     if (state.page === "cash") loadCash();
   }
-
 
   let completeTimer = null;
   let completeLeft = 30;
@@ -437,11 +747,11 @@
 
   function render() {
     if (!state.boot) { root.innerHTML = "<p style='padding:24px'>Loading register…</p>"; return; }
-    if (state.page === "pay") { root.innerHTML = payScreen(); bind(); formatMoneyInputs(); paintCardModal(); return; }
+    if (state.page === "pay") { root.innerHTML = payScreen(); bind(); formatMoneyInputs(); paintCardModal(); paintOpeningLock(); return; }
     if (state.page === "done") {
       root.innerHTML = '<div class="rs-register-head">' + (state.boot.pos_profile ? '<p class="rs-profile-sub">' + esc(state.boot.pos_profile) + '</p>' : '') + '<span class="rs-status-badge ' + (state.boot.shift ? 'open' : 'closed') + '">' + (state.boot.shift ? 'Open' : 'Closed') + '</span></div>' + completionScreen();
       bindCompletion();
-      paintCardModal();
+      paintCardModal(); paintOpeningLock();
       return;
     }
     const profile = state.boot.pos_profile ? ('<p class="rs-profile-sub">' + esc(state.boot.pos_profile) + '</p>') : '';
@@ -462,7 +772,7 @@
     }
     bind();
     formatMoneyInputs();
-    paintCardModal();
+    paintCardModal(); paintOpeningLock();
   }
 
   function registerIsOpen() {
@@ -611,6 +921,10 @@
     const cart = state.cart;
     const item = cart.items[idx];
     if (!item) return;
+    if (state.boot && state.boot.opening_status) {
+      if (!(await ensureOpeningCurrent())) return;
+      if (state.cart !== cart || cart.items[idx] !== item) return;
+    }
     const original = JSON.parse(JSON.stringify(item));
     const previousPrice = state.priced;
     try {
@@ -770,7 +1084,7 @@
   function sellView() {
     const p = state.priced || {};
     const parkedCount = state.parked.length;
-    const closed = !registerIsOpen();
+    const closed = !registerIsOpen() || openingLocked();
     return `
       <div class="rs-main">
         <section class="rs-sell">
@@ -782,7 +1096,7 @@
               <button class="rs-link" id="discard-header" ${cartEmpty() ? "disabled" : ""}>Discard sale</button>
             </div>
           </div>
-          ${closed ? `<div class="rs-banner">Open the register before selling. <button class="rs-btn primary" id="go-open">Open register</button></div>` : ""}
+          ${closed && !openingLocked() ? `<div class="rs-banner">Open the register before selling. <button class="rs-btn primary" id="go-open">Open register</button></div>` : ""}
           <div class="rs-search">
             <input id="search" placeholder="Start typing or scanning" autocomplete="off" ${closed ? "disabled" : ""}>
             <span class="kbd" title="Shortcut S"><svg class="rs-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
@@ -845,7 +1159,7 @@
             ${(p.taxes || []).map((t) => `<div class="rs-total-row"><button class="link" id="tax-pick">${esc(taxLabel(t))}</button><span>${money(t.tax_amount)}</span></div>`).join("") || `<div class="rs-total-row"><button class="link" id="tax-pick">Tax</button><span>${money(0)}</span></div>`}
             ${cashRoundingLine(p)}
             ${exchangeLines(p)}
-            <button class="rs-pay" id="pay" ${cartEmpty() || !registerIsOpen() || hasZeroPrice() ? "disabled" : ""}><span>${esc(payButton(p).label)}</span><span>${money(payButton(p).amount || 0)}</span></button>
+            <button class="rs-pay" id="pay" ${cartEmpty() || !registerIsOpen() || openingLocked() || hasZeroPrice() ? "disabled" : ""}><span>${esc(payButton(p).label)}</span><span>${money(payButton(p).amount || 0)}</span></button>
           </div>
         </aside>
       </div>`;
@@ -1168,24 +1482,40 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         const q = search.value.trim();
         const box = root.querySelector("#results");
         if (!q) { box.hidden = true; return; }
+        if (!(await ensureOpeningCurrent())) return;
         const rows = await call("retail_store.pos.register.search_items", { query: q, pos_profile: state.boot.pos_profile });
+        if (openingLocked()) { paintOpeningLock(); return; }
         if (rows.length === 1 && (q === rows[0].item_code || q.length >= 8)) { addItem(rows[0]); search.value = ""; box.hidden = true; return; }
         box.hidden = false;
         box.innerHTML = rows.map((r) => `<button data-add="${esc(r.item_code)}"><span>${esc(r.item_name)}<small style="display:block;color:var(--rs-muted)">${esc(r.item_code)}</small></span><span>${money(r.rate)}</span></button>`).join("");
         box.querySelectorAll("[data-add]").forEach((btn) => btn.onclick = async () => {
+          if (!(await ensureOpeningCurrent())) return;
           addItem(await call("retail_store.pos.register.get_item", { item_code: btn.dataset.add, pos_profile: state.boot.pos_profile }));
           search.value = ""; box.hidden = true;
         });
       }, 200);
       search.onkeydown = (e) => { if (e.key === "Enter") search.oninput(); };
     }
-    root.querySelectorAll(".rs-tile").forEach((t) => t.onclick = async () => addItem(await call("retail_store.pos.register.get_item", { item_code: t.dataset.item, pos_profile: state.boot.pos_profile })));
+    root.querySelectorAll(".rs-tile").forEach((t) => t.onclick = async () => {
+      if (!registerIsOpen() && !openingLocked()) { state.page = "open"; render(); loadOpenClose(); return; }
+      if (!(await ensureOpeningCurrent())) return;
+      await addItem(await call("retail_store.pos.register.get_item", { item_code: t.dataset.item, pos_profile: state.boot.pos_profile }));
+    });
     root.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { state.cart.items.splice(Number(b.dataset.del), 1); price(); });
     root.querySelectorAll("[data-expand-line]").forEach((b) => b.onclick = () => { const i = Number(b.dataset.expandLine); state.cart.expanded = state.cart.expanded === i ? null : i; render(); });
-    root.querySelectorAll("[data-qty]").forEach((b) => b.onclick = () => {
-      const i = Number(b.dataset.qty); state.cart.items[i].qty = Math.max(1, Number(state.cart.items[i].qty) + Number(b.dataset.step)); price();
+    root.querySelectorAll("[data-qty]").forEach((b) => b.onclick = async () => {
+      const cart = state.cart;
+      if (state.boot.opening_status && !(await ensureOpeningCurrent())) return;
+      const i = Number(b.dataset.qty);
+      if (state.cart !== cart || !cart.items[i]) return;
+      state.cart.items[i].qty = Math.max(1, Number(state.cart.items[i].qty) + Number(b.dataset.step)); price();
     });
-    root.querySelectorAll("[data-qty-input]").forEach((inp) => inp.onchange = () => { state.cart.items[Number(inp.dataset.qtyInput)].qty = Math.max(1, Number(inp.value || 1)); price(); });
+    root.querySelectorAll("[data-qty-input]").forEach((inp) => inp.onchange = async () => {
+      const cart = state.cart, value = inp.value, i = Number(inp.dataset.qtyInput);
+      if (state.boot.opening_status && !(await ensureOpeningCurrent())) return;
+      if (state.cart !== cart || !cart.items[i]) return;
+      cart.items[i].qty = Math.max(1, Number(value || 1)); price();
+    });
     root.querySelectorAll("[data-line-price], [data-line-discount]").forEach((inp) => {
       inp.onchange = () => {
         if (inp.dataset.linePrice != null) editCartLine(Number(inp.dataset.linePrice), "price", inp.value);
@@ -1226,6 +1556,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     const taxPick = root.querySelector("#tax-pick"); if (taxPick) taxPick.onclick = () => { state.modal = { type: "tax" }; render(); };
     const goOpen = root.querySelector("#go-open"); if (goOpen) goOpen.onclick = () => { state.page = "open"; render(); loadOpenClose(); };
     const pay = root.querySelector("#pay"); if (pay) pay.onclick = async () => {
+      if (state.boot.opening_status && registerIsOpen() && !(await ensureOpeningCurrent())) return;
       if (!checkOpenPrices()) return;
       if (!registerIsOpen()) { state.page = "open"; render(); loadOpenClose(); return; }
       await price();
@@ -1354,6 +1685,8 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     };
     root.querySelectorAll("[data-expand]").forEach((b) => b.onclick = () => { state.history.expanded = state.history.expanded === b.dataset.expand ? null : b.dataset.expand; render(); });
     root.querySelectorAll("[data-return-item]").forEach((b) => b.onclick = async () => {
+      if (state.boot.opening_status && !(await ensureOpeningCurrent())) return;
+      if (!state.cart.exchange) return;
       const src = (state.returnSource.items || []).find((i) => i.row === b.dataset.returnItem);
       const left = src ? roundMoney(Number(src.returnable_qty) - returnedQty(src.row)) : 0;
       if (left <= 0) return;
@@ -1389,6 +1722,11 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
   }
 
   async function addItem(item) {
+    if (state.boot && state.boot.opening_status && (registerIsOpen() || openingLocked())) {
+      const cart = state.cart;
+      if (!(await ensureOpeningCurrent())) return;
+      if (state.cart !== cart) return;
+    }
     if (!registerIsOpen()) {
       state.page = "open";
       render();
@@ -1422,6 +1760,10 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     const modal = state.modal;
     if (!modal || modal.type !== "open-price") return;
     const input = root.querySelector("#open-price-value");
+    if (state.boot && state.boot.opening_status) {
+      if (!(await ensureOpeningCurrent())) return;
+      if (state.modal !== modal || state.cart !== modal.cart) return;
+    }
     const value = roundMoney(input ? input.value : 0);
     const raw = input && input.value !== "" ? Number(input.value) : 0;
     if (!Number.isFinite(raw) || raw <= 0 || value <= 0) {
@@ -1442,6 +1784,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
 
   async function doPark() {
     if (cartEmpty()) return;
+    if (state.boot && state.boot.opening_status && !(await ensureOpeningCurrent())) return;
     const refusal = state.cardWait ? "Finish the card payment first." :
       (state.cart.payments || []).length ? "This sale already has a payment. Finish it, or discard it." :
       state.cart.exchange ? "A return can't be parked. Finish it, or discard it." : "";
@@ -1466,6 +1809,8 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     render();
   }
   async function doRetrieve(name) {
+    if (state.boot && state.boot.opening_status && openingLocked()) { paintOpeningLock(); return; }
+    if (state.boot && state.boot.opening_status && registerIsOpen() && !(await ensureOpeningCurrent())) return;
     const rows = readParked();
     if (!cartEmpty()) { state.modal = null; render(); rsAlert("Finish, park or discard the current sale first."); return; }
     const draft = (state.parked || []).find((p) => p.name === name && p.on_server);
@@ -1608,6 +1953,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
   }
 
   async function takeMode(btn) {
+    if (!(await ensureOpeningCurrent())) return;
     const mode = btn.dataset.mode;
     const amount = Number(state.payAmount || (state.priced && (state.priced.remaining || state.priced.grand_total)) || 0);
     if (state.cardWait || state.cardStarting) { showPayNotice("Finish the card payment first."); return; }
@@ -1777,6 +2123,12 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
   async function sendCardAgain() {
     const waiting = state.cardWait;
     if (!waiting || !waiting.timedOut || waiting.checking) return;
+    if (state.boot && state.boot.opening_status && !(await ensureOpeningCurrent())) {
+      waiting.error = openingMessage(state.boot.opening_status) || "Could not check the register opening. Try again.";
+      paintCardModal();
+      paintOpeningLock();
+      return;
+    }
     waiting.checking = true;
     waiting.resending = true;
     waiting.error = "";
@@ -1871,6 +2223,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     }
     state.cardStarting = true;
     try {
+      if (!(await ensureOpeningCurrent())) return;
       const started = await call("retail_store.pos.helcim.start_card_payment", { cart: cartPayload(), amount });
       if (started.invoice) state.cart.name = started.invoice;
       if (started.status === "Approved") {
@@ -1924,6 +2277,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     return exclusive(() => recordTender(mode, amount, gift_card));
   }
   async function recordTender(mode, amount, gift_card) {
+    if (!(await ensureOpeningCurrent())) return;
     const result = await call("retail_store.pos.register.take_payment", { cart: cartPayload(), tender: { mode_of_payment: mode, amount, gift_card } });
     state.cart.payments = result.payments;
     state.cart.name = result.name;
@@ -1934,6 +2288,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     render();
   }
   async function finishSale() {
+    if (state.boot && state.boot.opening_status && !(await ensureOpeningCurrent())) return;
     const submitted = await call("retail_store.pos.register.submit_sale", { cart: cartPayload() });
     if (!submitted || Number(submitted.docstatus) !== 1) {
       throw new Error("The sale was not submitted. Stay on Pay and try again.");
@@ -1963,6 +2318,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     return exclusive(() => takeSpecialNow(kind));
   }
   async function takeSpecialNow(kind) {
+    if (!(await ensureOpeningCurrent())) return;
     if (state.cardWait || state.cardStarting) { showPayNotice("Finish the card payment first."); return; }
     if (kind === "account") {
       if (!(await rsConfirm("Put the remaining balance on account?"))) return;
@@ -2066,7 +2422,17 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         if (cash) amounts[cash.mode_of_payment] = denomTotal(ctx.denominations);
         try {
           await call("retail_store.pos.cash.open_register", { pos_profile: ctx.pos_profile, company: ctx.company, cash_amounts: amounts });
-          await boot();
+          if (openingLocked()) {
+            const url = new URL(location.href);
+            if (url.searchParams.get("view") === "open") {
+              url.searchParams.delete("view");
+              history.replaceState(null, "", url.pathname + url.search + url.hash);
+            }
+            await boot();
+            if (!state.cardWait) { state.page = "sell"; render(); }
+          } else {
+            await boot();
+          }
         } catch (e) {
           const err = document.createElement("p");
           err.className = "rs-error";

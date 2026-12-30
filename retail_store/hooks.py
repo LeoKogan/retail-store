@@ -4,6 +4,7 @@
 * Shop front: the public home page at /shop and the design of the public pages.
 * Staff portal: /staff landing, shift scheduling, tasks, sales goals, time clock,
   staff DocTypes, Staff Portal workspace/desktop icon, and optional clock SMS.
+* Inventory counts: full or partial counts of a store on the web, by several people at once.
 * POS: enhanced presentation of the standard ERPNext Point of Sale,
   register cash counts and quick customer creation.
 * Loyalty: points earned on the pre-tax amount.
@@ -240,6 +241,11 @@ role_home_page = {
 
 # Loyalty: earn points on the PRE-TAX amount. See retail_store/loyalty.py.
 doc_events = {
+    # Uppercase SKU rule: new Items get item_code (and name) in capital letters.
+    "Item": {
+        "before_insert": "retail_store.sku_case.before_insert",
+        "validate": "retail_store.sku_case.validate",
+    },
     "Helcim Transaction": {
         "before_save": "retail_store.pos.helcim.flag_discarded_sale_approval",
     },

@@ -28,6 +28,7 @@ from retail_store.pos.helcim import (
 	timeout_seconds,
 )
 from retail_store.pos.line_pricing import require_item_prices
+from retail_store.pos.opening_status import opening_status, require_current_opening
 from retail_store.pos.payments import cap_non_cash, change_due, money, remaining
 from retail_store.pos.tenders import check_payments, is_accepted, is_drawer_cash, receive_cash
 from retail_store.store_credit import get_mode_of_payment as store_credit_mode
@@ -436,6 +437,7 @@ def _need_shift(pos_profile):
 	message = sale_opening_error(shift, pos_profile)
 	if message:
 		frappe.throw(_(message))
+	require_current_opening(pos_profile, shift, shift_loaded=True)
 	return shift
 
 
@@ -458,6 +460,7 @@ def get_boot() -> dict:
 	profiles = list_pos_profiles()
 	pos_profile = _preferred_profile(profiles, shift)
 	context = {
+		"opening_status": opening_status(shift, pos_profile),
 		"user": frappe.session.user,
 		"full_name": frappe.utils.get_fullname(frappe.session.user),
 		"profiles": profiles,
@@ -553,6 +556,7 @@ def search_items(query: str = "", pos_profile: str | None = None, limit: int = 2
 	if not query or not pos_profile:
 		return []
 	profile = _profile_doc(pos_profile)
+	require_current_opening(pos_profile)
 
 	exact = frappe.db.get_value("Item Barcode", {"barcode": query}, "parent")
 	if not exact and frappe.db.exists("Item", query):
@@ -588,7 +592,9 @@ def search_items(query: str = "", pos_profile: str | None = None, limit: int = 2
 @frappe.whitelist()
 def get_item(item_code: str, pos_profile: str) -> dict:
 	require_till()
-	return _serialize_item(item_code, _profile_doc(pos_profile))
+	profile = _profile_doc(pos_profile)
+	require_current_opening(pos_profile)
+	return _serialize_item(item_code, profile)
 
 
 @frappe.whitelist()
@@ -629,6 +635,7 @@ def price_cart(cart=None) -> dict:
 	require_till()
 	data = parse_json(cart, {})
 	check_profile(data.get("pos_profile"))
+	require_current_opening(data.get("pos_profile"))
 	exchange = preview_exchange(data)
 	if data.get("items") or not exchange:
 		doc = _build_invoice(data)
@@ -724,6 +731,8 @@ def retrieve_sale(name: str, device_id: str | None = None) -> dict:
 	from retail_store.pos.helcim import _purchases, _saved_cart, is_legacy_card_draft
 	legacy = is_legacy_card_draft(doc)
 	card_attempts = _purchases(name)
+	if not card_attempts:
+		require_current_opening(doc.pos_profile)
 	if device_id and doc.retail_device_id != device_id:
 		if not (card_attempts and (legacy or not doc.get("retail_device_id"))):
 			frappe.throw(_("This parked sale belongs to another register browser."))
@@ -1196,6 +1205,9 @@ def get_customer_display(pos_profile: str) -> dict:
 def apply_coupon(cart=None, coupon_code: str | None = None) -> dict:
 	require_till()
 	data = parse_json(cart, {})
+	if data.get("pos_profile"):
+		check_profile(data.get("pos_profile"))
+	require_current_opening(data.get("pos_profile"))
 	code = (coupon_code or data.get("coupon_code") or "").strip()
 	if not code:
 		frappe.throw(_("Enter a promo code."))
