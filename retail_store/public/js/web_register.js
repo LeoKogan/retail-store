@@ -228,6 +228,7 @@
       '<section class="rs-pay-right rs-done-card">' +
         '<div class="rs-done-check" aria-hidden="true">✓</div>' +
         '<h1>Sale completed</h1>' +
+        (inv.posting_date ? '<p>' + esc(formatInvoiceTime(inv)) + '</p>' : '') +
         (Number(c.change || 0) ? '<p class="rs-done-change">Change due ' + money(c.change) + '</p>' : '') +
         '<p><button class="rs-link" id="print-receipt">Print receipt</button> · <button class="rs-link" id="gift-receipt">Gift receipt</button></p>' +
         '<label for="receipt-email">Add a customer to email them a receipt</label>' +
@@ -418,6 +419,62 @@
     if (!value) return "";
     return String(value).split(".")[0];
   }
+  const DISPLAY_TIME_ZONE = "America/Edmonton";
+  function zoneParts(date, zone) {
+    const out = {};
+    for (const part of new Intl.DateTimeFormat("en-US", {
+      timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    }).formatToParts(date)) out[part.type] = Number(part.value);
+    return out;
+  }
+  function renderRegisterTime(date, zone) {
+    const parts = {};
+    for (const part of new Intl.DateTimeFormat("en-US", {
+      timeZone: zone, month: "short", day: "numeric", hour: "numeric",
+      minute: "2-digit", hour12: true
+    }).formatToParts(date)) parts[part.type] = part.value;
+    return parts.month + " " + parts.day + ", " + parts.hour + ":" + parts.minute + " " + String(parts.dayPeriod).toUpperCase();
+  }
+  // Frappe stores naive datetimes in the site timezone. Legacy parked sales are naive UTC.
+  function formatRegisterTime(value, sourceZone) {
+    if (value == null || value === "") return "";
+    const raw = String(value).trim();
+    const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i);
+    if (!m) return raw;
+    const wall = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+    let guess = wall;
+    if (m[7]) {
+      const offset = m[7].toUpperCase();
+      if (offset !== "Z") {
+        const digits = offset.slice(1).replace(":", "");
+        const minutes = (+digits.slice(0, 2)) * 60 + (+digits.slice(2, 4) || 0);
+        guess -= (offset[0] === "-" ? -1 : 1) * minutes * 60000;
+      }
+    } else {
+      let source = sourceZone || (state.boot && state.boot.time_zone) || DISPLAY_TIME_ZONE;
+      try { new Intl.DateTimeFormat("en-US", { timeZone: source }); }
+      catch (e) { source = DISPLAY_TIME_ZONE; }
+      if (source === DISPLAY_TIME_ZONE) return renderRegisterTime(new Date(wall), "UTC");
+      for (let i = 0; i < 3; i++) {
+        const p = zoneParts(new Date(guess), source);
+        const represented = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+        const diff = wall - represented;
+        guess += diff;
+        if (!diff) break;
+      }
+    }
+    const instant = new Date(guess);
+    return isNaN(instant.getTime()) ? raw : renderRegisterTime(instant, DISPLAY_TIME_ZONE);
+  }
+  function formatInvoiceTime(inv) {
+    if (!inv || !inv.posting_date) return "";
+    return formatRegisterTime(String(inv.posting_date).slice(0, 10) + " " + String(inv.posting_time || "00:00:00"));
+  }
+  function formatParkedTime(p) {
+    return formatRegisterTime(p.parked_at || p.modified, "UTC");
+  }
+
   function optionList(values, selected) {
     const opts = ['<option value="">All</option>'].concat((values || []).map((v) => `<option value="${esc(v)}" ${v === selected ? "selected" : ""}>${esc(v)}</option>`));
     return opts.join("");
@@ -465,7 +522,7 @@
         <tbody>
           ${d.rows.map((r) => `<tr>
             <td><button class="rs-link" data-expand="${esc(r.doctype)}:${esc(r.name)}">▸</button></td>
-            <td class="rs-history-receipt">${esc(r.name)}${r.exchange_ref ? `<div class="rs-history-exchange">Exchange for #${esc(r.exchange_ref)}</div>` : ""}<div>${esc(formatSiteDate(r.posting_date))} ${esc(formatSiteTime(r.posting_time))}</div></td>
+            <td class="rs-history-receipt">${esc(r.name)}${r.exchange_ref ? `<div class="rs-history-exchange">Exchange for #${esc(r.exchange_ref)}</div>` : ""}<div>${esc(formatInvoiceTime(r))}</div></td>
             <td>${esc(r.customer_name || "")}<div>${esc(r.email || "")} ${esc(r.phone || "")}</div></td>
             <td>${esc(r.owner)}<div>${esc(r.outlet || "")}</div></td>
             <td>${esc(r.remarks || "")}</td>
@@ -475,7 +532,7 @@
           </tr>
           ${h.expanded === r.doctype + ":" + r.name ? `<tr><td colspan="8">
             <div class="rs-tabs"><button class="active">Sale details</button></div>
-            <p>${esc(formatSiteDate(r.posting_date))} ${esc(formatSiteTime(r.posting_time))} · ${esc(r.customer_name || "No customer")} · Sold by ${esc(r.owner)} · ${money(r.grand_total)} · ${esc(r.status_label || "")}</p>
+            <p>${esc(formatInvoiceTime(r))} · ${esc(r.customer_name || "No customer")} · Sold by ${esc(r.owner)} · ${money(r.grand_total)} · ${esc(r.status_label || "")}</p>
             ${(r.items || []).map((i) => `<div>${esc(i.qty)} &nbsp; ${esc(i.item_name)} @ ${money(i.rate)} <span style="float:right">${money(i.amount)}</span></div>`).join("")}
             <p><strong>Note</strong><br>${esc(r.remarks || "")}</p>
             <div class="rs-total-row"><span>Subtotal</span><span>${money(r.net_total || r.grand_total)}</span></div>
@@ -497,7 +554,7 @@
   function parkedList() {
     if (!state.parked.length) return "<p>No parked sales on this browser for the current session.</p>";
     return state.parked.map((p) => `<div class="rs-banner">
-      <strong>${esc(p.park_note || p.name)}</strong> · ${esc(p.modified)} · ${money(p.grand_total)}
+      <strong>${esc(p.park_note || p.name)}</strong> · ${esc(formatParkedTime(p))} · ${money(p.grand_total)}
       <div>${(p.items || []).map((i) => `${esc(i.qty)} × ${esc(i.item_name)}`).join(", ")}</div>
       <button class="rs-btn primary" data-retrieve="${esc(p.name)}">Continue sale</button>
     </div>`).join("");
@@ -528,7 +585,11 @@
           </div>
         <div class="rs-top"><h1>Pay</h1></div>
         <div id="pay-notice" class="rs-pay-notice" hidden></div>
-        ${state.cardWait ? `<div class="rs-card-wait"><p>Waiting for card on terminal...</p><button class="rs-btn" id="card-cancel">Cancel</button></div>` : ""}
+        ${state.cardWait ? (state.cardWait.unknown ?
+          '<div class="rs-card-wait"><p>Status unknown – check the reader before retrying</p><button class="rs-btn" id="card-recheck">Check card status</button></div>' :
+          state.cardWait.finishing ?
+          '<div class="rs-card-wait"><p>Press Cancel on the card reader now.</p></div>' :
+          '<div class="rs-card-wait"><p>Waiting for card on terminal...</p><button class="rs-btn" id="card-cancel">Cancel</button></div>') : ""}
         <input id="pay-amount" type="number" step="0.01" value="${esc(Number(state.payAmount || p.remaining || p.grand_total || 0).toFixed(2))}" style="text-align:right;font-size:22px;font-weight:700">
         <p>Edit to make a partial payment</p>
         <div class="rs-modes" style="margin-top:16px">
@@ -674,12 +735,9 @@
     const payAmount = root.querySelector("#pay-amount"); if (payAmount) payAmount.onchange = () => { state.payAmount = payAmount.value; };
     root.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => takeMode(b));
     const cardCancel = root.querySelector("#card-cancel");
-    if (cardCancel) cardCancel.onclick = () => {
-      stopCardPoll();
-      state.cardWait = null;
-      render();
-      showPayNotice("Stopped waiting. The reader may still finish. No payment is recorded unless the terminal approves.");
-    };
+    if (cardCancel) cardCancel.onclick = cancelCardWait;
+    const cardRecheck = root.querySelector("#card-recheck");
+    if (cardRecheck) cardRecheck.onclick = recheckUnknownCard;
     root.querySelectorAll("[data-special]").forEach((b) => b.onclick = () => takeSpecial(b.dataset.special));
     const close = root.querySelector("#modal-close"); if (close) close.onclick = () => { state.modal = null; render(); };
     const parkConfirm = root.querySelector("#park-confirm"); if (parkConfirm) parkConfirm.onclick = doPark;
@@ -800,7 +858,8 @@
     const saved = JSON.parse(JSON.stringify(state.cart));
     saved.name = "park-" + Date.now();
     saved.park_note = note;
-    saved.modified = new Date().toISOString().slice(0, 16).replace("T", " ");
+    saved.parked_at = new Date().toISOString();
+    saved.modified = saved.parked_at;
     saved.grand_total = (state.priced && state.priced.grand_total) || 0;
     rows.push(saved);
     writeParked(rows);
@@ -960,11 +1019,19 @@
     }
     render();
   }
-  const CARD_TIMEOUT_MS = 60000;
+  const CARD_GRACE_MS = 3000;
+  const CARD_FINAL_WAIT_MS = 30000;
+  const UNKNOWN_CARD_MESSAGE = "Status unknown – check the reader before retrying";
+  function cardTimeoutSeconds(value) {
+    const n = Number(value);
+    if (Number.isFinite(n) && n > 0) return n;
+    const boot = Number(state.boot && state.boot.helcim_timeout_seconds);
+    return Number.isFinite(boot) && boot > 0 ? boot : 30;
+  }
   function scheduleCardPoll() {
     if (state.cardTimer) clearTimeout(state.cardTimer);
     state.cardTimer = null;
-    if (!state.cardWait) return;
+    if (!state.cardWait || state.cardWait.finishing) return;
     const left = state.cardWait.deadline - Date.now();
     state.cardTimer = setTimeout(pollCardOnce, Math.max(0, Math.min(2000, left > 0 ? left : 2000)));
   }
@@ -975,76 +1042,160 @@
     render();
     showPayNotice(message);
   }
-  async function pollCardOnce() {
-    const waiting = state.cardWait;
-    if (!waiting) return;
+  function unknownCardStatus(waiting) {
+    stopCardPoll();
+    state.cardWait = {
+      transaction: waiting.transaction, mode: waiting.mode, unknown: true, finishing: true
+    };
+    render();
+    showPayNotice(UNKNOWN_CARD_MESSAGE);
+  }
+  // Returns true when the result is definitive and the waiting flow has ended.
+  async function handleFinalCardResult(result, waiting) {
+    if (state.cardWait !== waiting || !result) return false;
+    if (result.status === "Approved") {
+      await finishApprovedCard(result);
+      return true;
+    }
+    if (result.status === "Cancelled") {
+      endCardWait("Card payment cancelled. No charge.");
+      return true;
+    }
+    if (result.status === "Declined") {
+      endCardWait("Card declined. No charge.");
+      return true;
+    }
+    return false;
+  }
+  async function finishCardWait(waiting, reason) {
+    if (!waiting || state.cardWait !== waiting || waiting.finishing) return;
+    waiting.finishing = true;
+    stopCardPoll();
+    render();
+    showPayNotice("Press Cancel on the card reader now.");
     try {
-      const result = await call("retail_store.pos.helcim.poll_card_payment", { transaction: waiting.transaction, cart: cartPayload() });
+      let result = null;
+      try {
+        result = await call("retail_store.pos.helcim.end_card_wait", { transaction: waiting.transaction, reason });
+      } catch (e) { result = null; }
+      if (state.cardWait !== waiting) return;
+      if (await handleFinalCardResult(result, waiting)) return;
+
+      const finalDeadline = Date.now() + CARD_FINAL_WAIT_MS;
+      while (state.cardWait === waiting && Date.now() < finalDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, Math.min(2000, finalDeadline - Date.now())));
+        if (state.cardWait !== waiting) return;
+        let check = null;
+        try {
+          check = await call("retail_store.pos.helcim.poll_card_payment", {
+            transaction: waiting.transaction, cart: cartPayload(), final: 1
+          });
+        } catch (e) { check = null; }
+        if (state.cardWait !== waiting) return;
+        if (await handleFinalCardResult(check, waiting)) return;
+      }
+      if (state.cardWait === waiting) unknownCardStatus(waiting);
+    } catch (e) {
+      unknownCardStatus(waiting);
+      showPayNotice(UNKNOWN_CARD_MESSAGE + ". " + e.message);
+    }
+  }
+  async function recheckUnknownCard() {
+    const waiting = state.cardWait;
+    if (!waiting || !waiting.unknown || waiting.checking) return;
+    waiting.checking = true;
+    try {
+      const result = await call("retail_store.pos.helcim.poll_card_payment", {
+        transaction: waiting.transaction, cart: cartPayload(), final: 1
+      });
       if (state.cardWait !== waiting) return;
       if (result.status === "Approved") {
         await finishApprovedCard(result);
-        return;
+        if (state.page !== "done") showPayNotice("Previous card attempt was approved, payment recorded.");
+      } else if (!(await handleFinalCardResult(result, waiting))) {
+        showPayNotice(UNKNOWN_CARD_MESSAGE);
       }
-      if (["Timed Out", "Declined", "Cancelled"].includes(result.status)) {
-        endCardWait(result.status === "Timed Out" ? "Terminal timed out, no charge" : (result.message || "Card payment was not approved. No payment was recorded."));
-        return;
+    } catch (e) {
+      if (state.cardWait === waiting) showPayNotice(UNKNOWN_CARD_MESSAGE);
+      else showPayNotice(e.message);
+    } finally {
+      waiting.checking = false;
+    }
+  }
+  function cancelCardWait() {
+    if (state.cardWait) finishCardWait(state.cardWait, "cancel");
+  }
+  async function pollCardOnce() {
+    const waiting = state.cardWait;
+    if (!waiting || waiting.finishing) return;
+    let result = null;
+    try {
+      result = await call("retail_store.pos.helcim.poll_card_payment", { transaction: waiting.transaction, cart: cartPayload() });
+    } catch (e) { result = null; }
+    if (state.cardWait !== waiting || waiting.finishing) return;
+    try {
+      if (result && await handleFinalCardResult(result, waiting)) return;
+      const serverTimeout = Number(result && result.timeout_seconds);
+      if (serverTimeout > waiting.timeoutSeconds) {
+        waiting.deadline += (serverTimeout - waiting.timeoutSeconds) * 1000;
+        waiting.timeoutSeconds = serverTimeout;
       }
       if (Date.now() >= waiting.deadline) {
-        const expired = await call("retail_store.pos.helcim.poll_card_payment", { transaction: waiting.transaction, cart: cartPayload() });
-        if (state.cardWait !== waiting) return;
-        if (expired.status === "Approved") {
-          await finishApprovedCard(expired);
-          return;
-        }
-        if (expired.status === "Pending" && Date.now() - waiting.deadline < 5000) {
-          // Allow a small difference between browser and server clocks.
-          state.cardTimer = setTimeout(pollCardOnce, 1000);
-          return;
-        }
-        if (expired.status === "Pending") {
-          endCardWait("The terminal has not answered. Check the terminal before taking another payment. No card payment was added here.");
-          return;
-        }
-        endCardWait(expired.status === "Timed Out" ? "Terminal timed out, no charge" : (expired.message || "Card payment was not approved. No payment was recorded."));
+        await finishCardWait(waiting, "timeout");
         return;
       }
       scheduleCardPoll();
     } catch (e) {
-      if (state.cardWait !== waiting) return;
-      stopCardPoll();
-      state.cardWait = null;
-      render();
-      showPayNotice(e.message);
+      unknownCardStatus(waiting);
+      showPayNotice(UNKNOWN_CARD_MESSAGE + ". " + e.message);
     }
   }
   async function startCardPayment(mode, amount) {
+    if (state.cardStarting || state.cardWait) {
+      if (state.cardWait && state.cardWait.unknown) await recheckUnknownCard();
+      return;
+    }
+    state.cardStarting = true;
     try {
       const started = await call("retail_store.pos.helcim.start_card_payment", { cart: cartPayload(), amount });
       if (started.invoice) state.cart.name = started.invoice;
       if (started.status === "Approved") {
         await finishApprovedCard(started);
+        if (started.previous_approved && state.page !== "done") {
+          showPayNotice("Previous card attempt was approved, payment recorded.");
+        }
         return;
       }
-      if (started.status && started.status !== "Pending") {
+      if (started.retry_blocked || started.status === "Unknown") {
+        unknownCardStatus({ transaction: started.transaction, mode });
+        return;
+      }
+      const timeout = cardTimeoutSeconds(started.timeout_seconds);
+      if (!started.transaction) {
         render();
-        showPayNotice(started.status === "Timed Out" ? "Terminal timed out, no charge" : (started.message || "The card payment was not approved. No payment was recorded."));
+        showPayNotice(UNKNOWN_CARD_MESSAGE);
         return;
       }
-      state.cardWait = { transaction: started.transaction, mode, deadline: Date.now() + CARD_TIMEOUT_MS };
+      state.cardWait = {
+        transaction: started.transaction, mode,
+        deadline: Date.now() + timeout * 1000 + CARD_GRACE_MS,
+        timeoutSeconds: timeout
+      };
       render();
       stopCardPoll();
+      if (started.status && started.status !== "Pending") {
+        const waiting = state.cardWait;
+        if (!(await handleFinalCardResult(started, waiting))) await finishCardWait(waiting, "timeout");
+        return;
+      }
       scheduleCardPoll();
       const cancel = root.querySelector("#card-cancel");
-      if (cancel) cancel.onclick = () => {
-        stopCardPoll();
-        state.cardWait = null;
-        render();
-        showPayNotice("Stopped waiting. The reader may still finish. No payment is recorded unless the terminal approves.");
-      };
+      if (cancel) cancel.onclick = cancelCardWait;
     } catch (e) {
-      state.cardWait = null;
       render();
       showPayNotice(e.message);
+    } finally {
+      state.cardStarting = false;
     }
   }
 
@@ -1125,6 +1276,41 @@
     }
   }
 
+  function closePaymentRows(ctx) {
+    return (ctx.modes || []).filter((m) => String(m.mode_of_payment || "").trim().toLowerCase() !== "exchange clearing");
+  }
+  function totalExpected(ctx) {
+    return closePaymentRows(ctx).reduce((n, m) => n + Math.round((Number(m.expected_amount) || 0) * 100), 0) / 100;
+  }
+
+  function helcimReconciliationView(r) {
+    if (!r) return "";
+    let html = "<h3>Helcim reconciliation</h3>";
+    if (!r.available) html += '<div class="rs-banner" role="status">Helcim transaction records are not available. Check the card reader report.</div>';
+    html += "<p>Helcim: " + esc(money(r.helcim_total)) + " · Register: " + esc(money(r.register_total)) + " · Matched: " + esc(r.matched_count || 0) + "</p>";
+    let warnings = 0;
+    let items = "";
+    for (const t of r.unmatched_transactions || []) {
+      warnings++;
+      const label = Number(t.amount) < 0 ? "Helcim refund with no matching register payment" : "Charged on Helcim but no matching submitted sale payment";
+      items += "<li>" + esc(label) + ": " + esc(money(t.amount)) + " · " + esc(t.transaction_id || t.transaction) +
+        (t.invoice ? " · " + esc(t.invoice) : "") + (t.time ? " · " + esc(formatRegisterTime(t.time)) : "") + "</li>";
+    }
+    for (const p of r.unmatched_payments || []) {
+      warnings++;
+      items += "<li>Register card payment with no matching Helcim transaction: " + esc(money(p.amount)) + " · " + esc(p.invoice) +
+        (p.reference_no || p.transaction ? " · " + esc(p.reference_no || p.transaction) : "") + "</li>";
+    }
+    for (const t of r.unresolved || []) {
+      warnings++;
+      items += "<li>Helcim status unknown (" + esc(t.status) + "): " + esc(money(t.amount)) + " · " + esc(t.transaction) +
+        (t.invoice ? " · " + esc(t.invoice) : "") + ". Check the reader.</li>";
+    }
+    if (warnings) html += '<div class="rs-banner" role="status"><strong>Card reconciliation warnings: ' + warnings + '</strong><ul>' + items + "</ul></div>";
+    else if (r.available) html += "<p>All Helcim transactions match the register.</p>";
+    return html;
+  }
+
   async function loadOpenClose() {
     const box = root.querySelector("#open-close");
     if (!box) return;
@@ -1165,7 +1351,7 @@
     box.innerHTML = `
       <div class="rs-banner">Close your register to finalize payments and sales for the day.</div>
       <h3>Register details</h3>
-      <p>Outlet: ${esc(ctx.outlet)}<br>Register: ${esc(ctx.register)}<br>Closure #: ${esc(ctx.closure_number)}<br>Opening time: ${esc(ctx.opening_time)}</p>
+      <p>Outlet: ${esc(ctx.outlet)}<br>Register: ${esc(ctx.register)}<br>Closure #: ${esc(ctx.closure_number)}<br>Opening time: ${esc(formatRegisterTime(ctx.opening_time))}</p>
       <h3>Count cash</h3>
       <p>Enter the amount from the till.</p>
       <div class="rs-toggle">
@@ -1180,7 +1366,7 @@
       <table class="rs-table">
         <thead><tr><th>Payment types</th><th>Expected ($)</th><th>Counted ($)</th><th>Differences ($)</th></tr></thead>
         <tbody>
-          ${(ctx.modes || []).map((m) => {
+          ${closePaymentRows(ctx).map((m) => {
             const counted = m.is_cash ? cashCounted(ctx) : (m.system_tracked ? m.expected_amount : (state.close.counted[m.mode_of_payment] ?? ""));
             const diff = m.system_tracked ? "-" : ((Number(counted) || 0) - Number(m.expected_amount)).toFixed(2);
             return `<tr>
@@ -1190,13 +1376,22 @@
               <td>${diff}</td>
             </tr>`;
           }).join("")}
-          <tr><td>Totals</td><td></td><td>${money(totalCounted(ctx))}</td><td></td></tr>
+          <tr><td>Totals</td><td>${money(ctx.expected_total != null ? ctx.expected_total : totalExpected(ctx))}</td><td>${money(totalCounted(ctx))}</td><td></td></tr>
         </tbody>
       </table>
+      ${ctx.exchange_clearing_warning ? `<div class="rs-banner" role="status">${esc(ctx.exchange_clearing_warning)}</div>` : ""}
       <h3>Returns and exchanges</h3>
       <p>Returns: ${esc(ctx.returns_count || 0)} · ${money(ctx.returns_total || 0)}</p>
       <p>Exchanges: ${esc(ctx.exchanges_count || 0)} · ${money(ctx.exchanges_total || 0)}</p>
+      ${helcimReconciliationView(ctx.helcim_reconciliation)}
       <h3>Closing summary</h3>
+      <h4 style="margin-bottom:8px">Discounts by cashier</h4>
+      <table class="rs-table" id="close-discounts">
+        <thead><tr><th>Cashier</th><th>Discounted sales</th><th>Total discounts</th></tr></thead>
+        <tbody>
+          ${(ctx.discounts_by_cashier || []).map((d) => `<tr><td>${esc(d.cashier_name || d.cashier)}</td><td>${esc(d.discounted_sales)}</td><td>${money(d.discount_total)}</td></tr>`).join("") || '<tr><td colspan="3">No discounts this session.</td></tr>'}
+        </tbody>
+      </table>
       <label>Note</label>
       <textarea id="close-note" placeholder="Type to add a register closure note">${esc(state.close.note)}</textarea>
       <p><button class="rs-btn primary" id="do-close">Close register</button></p>`;
@@ -1216,7 +1411,7 @@
       const cash_amounts = {};
       if (cash) cash_amounts[cash.mode_of_payment] = cashCounted(ctx);
       const other = {};
-      (ctx.modes || []).forEach((m) => { if (!m.is_cash) other[m.mode_of_payment] = m.system_tracked ? m.expected_amount : (state.close.counted[m.mode_of_payment] || m.expected_amount); });
+      closePaymentRows(ctx).forEach((m) => { if (!m.is_cash) other[m.mode_of_payment] = m.system_tracked ? m.expected_amount : (state.close.counted[m.mode_of_payment] || m.expected_amount); });
       await call("retail_store.pos.cash.close_register", {
         pos_opening_entry: ctx.pos_opening_entry, cash_amounts, other_amounts: other, notes: state.close.note,
       });
@@ -1226,7 +1421,7 @@
 
   function denomTable(denoms) {
     return `<table class="rs-table"><thead><tr><th>Denomination</th><th>Quantity</th><th>Amount</th></tr></thead><tbody>
-      ${(denoms || []).map((d) => `<tr><td>${esc(d.label)}</td><td><input data-denom="${esc(d.key)}" type="number" min="0" value="${esc(state.close.counts[d.key] || 0)}"></td><td>${money((state.close.counts[d.key] || 0) * d.value)}</td></tr>`).join("")}
+      ${(denoms || []).filter((d) => Number(d.value) >= 0.05).map((d) => `<tr><td>${esc(d.label)}</td><td><input data-denom="${esc(d.key)}" type="number" min="0" value="${esc(state.close.counts[d.key] || 0)}"></td><td>${money((state.close.counts[d.key] || 0) * d.value)}</td></tr>`).join("")}
     </tbody></table>`;
   }
   function bindDenom(ctx, which) {
@@ -1239,14 +1434,14 @@
     });
   }
   function denomTotal(denoms) {
-    return (denoms || []).reduce((n, d) => n + (Number(state.close.counts[d.key]) || 0) * d.value, 0);
+    return (denoms || []).filter((d) => Number(d.value) >= 0.05).reduce((n, d) => n + (Number(state.close.counts[d.key]) || 0) * d.value, 0);
   }
   function cashCounted(ctx) {
     if (state.close.cashMode === "total") return Number(state.close.cashTotal || 0);
     return denomTotal(ctx.denominations);
   }
   function totalCounted(ctx) {
-    return (ctx.modes || []).reduce((n, m) => n + (m.is_cash ? cashCounted(ctx) : Number(m.system_tracked ? m.expected_amount : (state.close.counted[m.mode_of_payment] || 0))), 0);
+    return closePaymentRows(ctx).reduce((n, m) => n + (m.is_cash ? cashCounted(ctx) : Number(m.system_tracked ? m.expected_amount : (state.close.counted[m.mode_of_payment] || 0))), 0);
   }
 
   async function loadCash() {

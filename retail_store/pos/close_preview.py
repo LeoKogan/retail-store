@@ -14,6 +14,7 @@ from retail_store.pos.access import require_till
 from retail_store.pos.cash import _company_currency, _is_drawer_cash, _load_open_entry, _profile_modes
 from retail_store.pos.denominations import denominations_for_client
 from retail_store.pos.till_cash import get_submitted_movements, signed_amount
+from retail_store.pos.helcim_reconciliation import helcim_reconciliation
 from retail_store.pos.web_denominations import total_from_counts, web_denominations
 
 
@@ -59,6 +60,10 @@ def get_open_close_context(pos_profile: str | None = None) -> dict:
 		"currency": _company_currency(opening.company),
 		"denominations": web_denominations(),
 		"modes": preview,
+		"expected_total": flt(sum(flt(row["expected_amount"]) for row in preview), 2),
+		**exchange_clearing_summary(opening),
+		"discounts_by_cashier": discounts_by_cashier(opening),
+		"helcim_reconciliation": helcim_reconciliation(opening),
 		"expected_help": "Expected is the amount the system processed this session for each payment method: submitted POS Invoice payments, minus refunds. Cash also includes the opening float and cash in/out. Compare it with the till and the terminal totals.",
 		"parked_count": count_parked_for_shift(opening.name)["count"],
 		**shift_return_totals(opening),
@@ -66,17 +71,11 @@ def get_open_close_context(pos_profile: str | None = None) -> dict:
 	}
 
 
-def processed_by_mode(opening) -> dict[str, float]:
-	"""Sum of payments on submitted till sales in this session, minus refunds.
-
-	Sales Invoice mode reads Sales Invoices created by the POS. POS Invoice
-	mode reads POS Invoices. The cashier compares the total with the till
-	and the payment terminals.
-	"""
+def session_invoices(opening) -> list[str]:
+	"""Submitted till invoices in this session, including earlier unlinked returns."""
 	from retail_store.pos.invoice_mode import get_sale_doctype
 
 	doctype = get_sale_doctype()
-	totals = {}
 	filters = {
 		"docstatus": 1,
 		"pos_profile": opening.pos_profile,
@@ -86,20 +85,136 @@ def processed_by_mode(opening) -> dict[str, float]:
 	}
 	if doctype == "Sales Invoice" and frappe.get_meta("Sales Invoice").has_field("is_created_using_pos"):
 		filters["is_created_using_pos"] = 1
-	if frappe.get_meta(doctype).has_field("retail_opening_entry"):
+	linked = frappe.get_meta(doctype).has_field("retail_opening_entry")
+	if linked:
 		filters = {"docstatus": 1, "retail_opening_entry": opening.name, "is_pos": 1}
-	invoices = frappe.get_all(doctype, filters=filters, pluck="name")
+	invoices = list(frappe.get_all(doctype, filters=filters, pluck="name"))
+	if linked:
+		# Earlier web register returns did not copy the opening entry.
+		returns = frappe.get_all(
+			doctype,
+			filters={
+				"docstatus": 1,
+				"pos_profile": opening.pos_profile,
+				"is_pos": 1,
+				"is_return": 1,
+				"creation": [">=", opening.period_start_date],
+			},
+			fields=["name", "retail_opening_entry"],
+		)
+		seen = set(invoices)
+		for row in returns:
+			if not row.get("retail_opening_entry") and row.name not in seen:
+				invoices.append(row.name)
+				seen.add(row.name)
+	return invoices
 
-	for name in invoices:
-		for row in frappe.get_all(
-			"Sales Invoice Payment",
-			filters={"parent": name, "parenttype": doctype},
-			fields=["mode_of_payment", "amount"],
-		):
-			if not row.mode_of_payment:
-				continue
-			totals[row.mode_of_payment] = flt(totals.get(row.mode_of_payment, 0) + flt(row.amount), 2)
-	return totals
+
+def clearing_keys(opening) -> tuple[set, set]:
+	"""Exchange Clearing payment mode(s) and the account they post to."""
+	company = opening.get("company")
+	filters = {"account_name": "Exchange Clearing"}
+	if company:
+		filters["company"] = company
+	accounts = set(frappe.get_all("Account", filters=filters, pluck="name"))
+	modes = {"Exchange Clearing"}
+	if accounts:
+		mapping = {"default_account": ["in", sorted(accounts)]}
+		if company:
+			mapping["company"] = company
+		modes.update(frappe.get_all("Mode of Payment Account", filters=mapping, pluck="parent"))
+	return modes, accounts
+
+
+def _payment_totals(opening) -> tuple[dict[str, float], float]:
+	from retail_store.pos.invoice_mode import get_sale_doctype
+
+	doctype = get_sale_doctype()
+	invoices = session_invoices(opening)
+	modes, accounts = clearing_keys(opening)
+	totals = {}
+	clearing = 0.0
+	if not invoices:
+		return totals, clearing
+	for row in frappe.get_all(
+		"Sales Invoice Payment",
+		filters={"parent": ["in", invoices], "parenttype": doctype},
+		fields=["parent", "mode_of_payment", "amount", "account"],
+		limit_page_length=0,
+	):
+		if row.get("mode_of_payment") in modes or (row.get("account") and row.get("account") in accounts):
+			clearing = flt(clearing + flt(row.amount), 2)
+			continue
+		if not row.mode_of_payment:
+			continue
+		totals[row.mode_of_payment] = flt(totals.get(row.mode_of_payment, 0) + flt(row.amount), 2)
+	return totals, flt(clearing, 2)
+
+
+def processed_by_mode(opening) -> dict[str, float]:
+	"""Signed payments on submitted till sales: sales are positive, refunds negative."""
+	return _payment_totals(opening)[0]
+
+
+def exchange_clearing_summary(opening) -> dict:
+	net = _payment_totals(opening)[1]
+	warning = ""
+	if net:
+		currency = _company_currency(opening.company) or "CAD"
+		warning = f"Exchange Clearing does not net to 0 for this session ({currency} {net:.2f}). Check the exchange records."
+	return {"exchange_clearing_net": net, "exchange_clearing_warning": warning}
+
+
+def discounts_by_cashier(opening) -> list[dict]:
+	"""Invoice and item discounts on submitted sales, grouped by invoice owner."""
+	from retail_store.pos.invoice_mode import get_sale_doctype
+
+	names = session_invoices(opening)
+	if not names:
+		return []
+	doctype = get_sale_doctype()
+	invoices = frappe.get_all(
+		doctype,
+		filters={"name": ["in", names], "docstatus": 1, "is_return": 0},
+		fields=["name", "owner", "discount_amount"],
+		limit_page_length=0,
+	)
+	if not invoices:
+		return []
+	line_totals = {}
+	# ERPNext item discount_amount is per unit. Do not add distributed discounts:
+	# those are the invoice-level discount already included in invoice.discount_amount.
+	for item in frappe.get_all(
+		doctype + " Item",
+		filters={"parent": ["in", [row.name for row in invoices]], "parenttype": doctype},
+		fields=["parent", "qty", "discount_amount", "discount_percentage", "price_list_rate"],
+		limit_page_length=0,
+	):
+		per_unit = flt(item.get("discount_amount"))
+		if not per_unit and flt(item.get("discount_percentage")):
+			per_unit = flt(item.get("price_list_rate")) * flt(item.get("discount_percentage")) / 100.0
+		line_totals[item.parent] = line_totals.get(item.parent, 0.0) + flt(per_unit * flt(item.qty), 2)
+
+	by_user = {}
+	for inv in invoices:
+		user = inv.owner
+		bucket = by_user.setdefault(user, {
+			"cashier": user,
+			"cashier_name": frappe.utils.get_fullname(user) or user,
+			"discounted_sales": 0,
+			"invoice_discounts": 0.0,
+			"item_discounts": 0.0,
+			"discount_total": 0.0,
+		})
+		invoice_discount = flt(inv.discount_amount, 2)
+		item_discount = flt(line_totals.get(inv.name, 0), 2)
+		total = flt(invoice_discount + item_discount, 2)
+		if total:
+			bucket["discounted_sales"] += 1
+			bucket["invoice_discounts"] = flt(bucket["invoice_discounts"] + invoice_discount, 2)
+			bucket["item_discounts"] = flt(bucket["item_discounts"] + item_discount, 2)
+			bucket["discount_total"] = flt(bucket["discount_total"] + total, 2)
+	return [by_user[user] for user in sorted(by_user, key=lambda u: by_user[u]["cashier_name"] or "")]
 
 
 def expected_rows(opening) -> list[dict]:
@@ -138,9 +253,12 @@ def expected_rows(opening) -> list[dict]:
 
 	from retail_store.pos.register import _mode_hidden
 
+	clearing_modes, _ = clearing_keys(opening)
 	profile = frappe.get_cached_doc("POS Profile", opening.pos_profile)
 	merged = {}
 	for name, row in rows.items():
+		if name in clearing_modes:
+			continue
 		# One row per payment type. Duplicate Loyalty rows are merged.
 		key = name
 		mode_type = frappe.db.get_value("Mode of Payment", name, "type")

@@ -72,24 +72,33 @@ def cashier_first_name(user: str | None) -> str:
 
 
 def _stamp(doc):
-	return get_datetime(str(doc.posting_date) + " " + str(doc.posting_time or "00:00:00"))
+	from zoneinfo import ZoneInfo
+	from frappe.utils import get_system_timezone
+
+	stamp = get_datetime(str(doc.posting_date) + " " + str(doc.posting_time or "00:00:00"))
+	if stamp.tzinfo is None:
+		stamp = stamp.replace(tzinfo=ZoneInfo(get_system_timezone()))
+	return stamp.astimezone(ZoneInfo("America/Edmonton"))
 
 
 def _clock(stamp) -> str:
 	hour = stamp.strftime("%I").lstrip("0") or "12"
-	return hour + ":" + stamp.strftime("%M") + stamp.strftime("%p").lower()
+	return hour + ":" + stamp.strftime("%M") + " " + stamp.strftime("%p")
+
+
+def _format(stamp) -> str:
+	months = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+	return months[stamp.month - 1] + " " + str(stamp.day) + ", " + _clock(stamp)
 
 
 def receipt_datetime(doc) -> str:
-	"""29 Dec 2026 3:46pm"""
-	stamp = _stamp(doc)
-	return stamp.strftime("%d %b %Y") + " " + _clock(stamp)
+	"""Dec 29, 7:30 PM"""
+	return _format(_stamp(doc))
 
 
 def payment_datetime(doc) -> str:
-	"""Tue, 29 Dec 26 3:46pm"""
-	stamp = _stamp(doc)
-	return stamp.strftime("%a, %d %b %y") + " " + _clock(stamp)
+	"""Dec 29, 7:30 PM"""
+	return _format(_stamp(doc))
 
 
 def is_gift_receipt() -> bool:

@@ -240,6 +240,8 @@ def _invoice_payload(doc) -> dict:
 	]
 	return {
 		"name": doc.name,
+		"posting_date": str(doc.get("posting_date")) if doc.get("posting_date") else None,
+		"posting_time": str(doc.get("posting_time")) if doc.get("posting_time") is not None else None,
 		"customer": doc.customer,
 		"customer_name": doc.customer_name,
 		"pos_profile": doc.pos_profile,
@@ -375,6 +377,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 @frappe.whitelist()
 def get_boot() -> dict:
 	require_till()
+	from retail_store.pos.helcim import get_card_timeout_seconds
 	shift = _open_shift()
 	profiles = list_pos_profiles()
 	pos_profile = _preferred_profile(profiles, shift)
@@ -391,6 +394,8 @@ def get_boot() -> dict:
 		"can_manage_cash": False,
 		"discount_limit": get_discount_limit(),
 		"date_format": frappe.db.get_single_value("System Settings", "date_format") or "yyyy-mm-dd",
+		"time_zone": frappe.utils.get_system_timezone(),
+		"helcim_timeout_seconds": get_card_timeout_seconds(pos_profile=pos_profile),
 	}
 	from retail_store.pos.till_cash import can_manage_till_cash
 
@@ -877,6 +882,9 @@ def submit_sale(cart=None, on_account: int | str = 0) -> dict:
 		if mode.mode_of_payment not in have:
 			doc.append("payments", {"mode_of_payment": mode.mode_of_payment, "amount": 0})
 	_assert_helcim_payments_approved(doc)
+	from retail_store.pos.helcim import assert_card_attempts_settled
+
+	assert_card_attempts_settled(data, doc)
 	doc.save()
 	doc.submit()
 	result = _invoice_payload(doc)
@@ -1151,6 +1159,9 @@ def process_return(doctype: str, name: str, pos_profile: str) -> dict:
 	ret = make_sales_return(name)
 	ret.is_pos = 1
 	ret.pos_profile = pos_profile
+	from retail_store.pos.invoice_mode import mark_pos_sale
+
+	mark_pos_sale(ret, _opening_name(pos_profile))
 	if ret.doctype == "Sales Invoice" and ret.meta.has_field("is_created_using_pos"):
 		ret.is_created_using_pos = 1
 	ret.insert()

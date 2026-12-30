@@ -330,58 +330,15 @@ def parse_log(raw) -> list:
 
 
 def closing_discount_summary(pos_opening_entry: str) -> str:
-	"""Per-cashier discount lines for a POS Closing Entry."""
+	"""Per-cashier discount lines saved with a POS Closing Entry."""
+	from retail_store.pos.close_preview import discounts_by_cashier
+
 	opening = frappe.get_doc("POS Opening Entry", pos_opening_entry)
-	from retail_store.pos.invoice_mode import get_sale_doctype
-
-	doctype = get_sale_doctype()
-	filters = {"docstatus": 1, "pos_profile": opening.pos_profile, "is_return": 0, "is_pos": 1}
-	if frappe.get_meta(doctype).has_field("retail_opening_entry"):
-		filters["retail_opening_entry"] = pos_opening_entry
-	fields = ["name", "owner", "discount_amount", "additional_discount_percentage", "grand_total"]
-	if frappe.get_meta(doctype).has_field("retail_discount_log"):
-		fields += ["retail_discount_log", "retail_discount_applied_by", "retail_pricing_rule"]
-	rows = frappe.get_all(doctype, filters=filters, fields=fields)
-	if not rows:
-		rows = frappe.get_all(
-			doctype,
-			filters={
-				"docstatus": 1,
-				"pos_profile": opening.pos_profile,
-				"owner": opening.user,
-				"is_pos": 1,
-				"creation": [">=", opening.period_start_date],
-			},
-			fields=fields,
-		)
-
-	by_user = {}
-	for row in rows:
-		log = parse_log(row.get("retail_discount_log"))
-		user = row.get("retail_discount_applied_by") or row.owner
-		bucket = by_user.setdefault(user, {"count": 0, "amount": 0.0, "rules": {}})
-		amount = flt(row.discount_amount)
-		if not amount and not log:
-			continue
-		bucket["count"] += 1
-		bucket["amount"] = flt(bucket["amount"] + amount, 2)
-		label = None
-		if log:
-			label = log[-1].get("title") or log[-1].get("pricing_rule") or log[-1].get("source")
-		elif row.get("retail_pricing_rule"):
-			label = row.retail_pricing_rule
-		elif row.additional_discount_percentage:
-			label = f"{flt(row.additional_discount_percentage):g}%"
-		if label:
-			bucket["rules"][label] = bucket["rules"].get(label, 0) + 1
-
-	if not by_user:
-		return ""
-	lines = []
-	for user, info in sorted(by_user.items()):
-		detail = ", ".join(f"{name} ×{n}" for name, n in sorted(info["rules"].items()))
-		lines.append(f"{user}: {info['count']} sale(s), discount {info['amount']:.2f}" + (f" ({detail})" if detail else ""))
-	return "\n".join(lines)
+	return "\n".join(
+		f"{row['cashier']}: {row['discounted_sales']} sale(s), discount {row['discount_total']:.2f}"
+		for row in discounts_by_cashier(opening)
+		if row["discounted_sales"]
+	)
 
 
 def add_closing_discount_summary(doc, method=None) -> None:

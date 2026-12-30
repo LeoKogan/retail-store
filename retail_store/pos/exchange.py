@@ -171,6 +171,10 @@ def submit_exchange(original_doctype: str, original_name: str, return_items=None
 
 	ret = _make_return(original_name, return_items)
 	ret.pos_profile = pos_profile
+	from retail_store.pos.invoice_mode import mark_pos_sale
+	from retail_store.pos.register import _opening_name
+
+	mark_pos_sale(ret, _opening_name(pos_profile))
 	credit = abs(flt(ret.rounded_total or ret.grand_total))
 
 	sale = None
