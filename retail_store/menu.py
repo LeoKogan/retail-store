@@ -16,7 +16,7 @@ page still has to check who opens it.
 
 import frappe
 
-from retail_store.staff import MANAGER_ROLES, has_any_role, is_staff
+from retail_store.staff import MANAGER_ROLES, can_count, has_any_role, is_staff
 
 SIDEBAR = "Employee Side Bar"
 # Sections in the order they are shown. Any others come after these.
@@ -140,6 +140,8 @@ def get_menu_items():
 		items.append(item("Catalog", "Brands", "/catalog?page=brands"))
 		items.append(item("Catalog", "Suppliers", "/catalog?page=suppliers"))
 		items.append(item("Catalog", "Gift cards", "/catalog?page=giftcards"))
+	if can_count():
+		items.append(item("Store", "Inventory Counts", "/inventory-count", "Count a store's stock"))
 	labels = _get_labels_route()
 	if labels:
 		items.append(item("Store", "Labels", labels, "Print product labels"))
@@ -196,6 +198,8 @@ def _icon(name):
 		"Sales history": '<path d="M4 12a8 8 0 108-8"/><path d="M4 5v7h7"/>',
 		"Cash management": '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
 		"Customer display": '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
+		"Store": '<path d="M4 9l1.5-5h13L20 9M5 9v11h14V9M4 9h16M10 20v-6h4v6"/>',
+		"Inventory Counts": '<rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2M9 13l2 2 4-4"/>',
 		"Catalog": '<path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 8v8l8 4 8-4V8"/>',
 	}
 	body = paths.get(name, '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1.5-4 12.5-4 14 0"/>')

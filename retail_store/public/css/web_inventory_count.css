@@ -1,0 +1,76 @@
+/* Inventory counts (/inventory-count). Base styles come from web_catalog.css. */
+#rs-count [hidden] { display: none !important; }
+#rs-count h2 { font-size: 16px; margin: 0 0 12px; }
+#rs-count input[type="checkbox"] { width: 18px; height: 18px; margin: 0; flex: none; }
+#rs-count .ic-back, #rs-count .ic-link { border: 0; background: none; padding: 0; color: var(--text-muted); cursor: pointer; font-size: 13px; }
+#rs-count .ic-link { color: var(--text-color); text-decoration: underline; white-space: nowrap; }
+#rs-count .ic-back { margin-bottom: 8px; }
+#rs-count .ic-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+#rs-count #ic-saved { color: var(--text-muted); font-size: 13px; }
+#rs-count .ic-danger { color: var(--red-600, #b42318); }
+#rs-count .ic-status { white-space: nowrap; padding: 4px 10px; border-radius: 8px; background: var(--subtle-fg); font-size: 13px; }
+#rs-count .ic-details summary { color: var(--text-muted); font-size: 13px; cursor: pointer; }
+#rs-count .ic-details p { margin: 8px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+#rs-count .ic-card { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+#rs-count .ic-grid, #rs-count .ic-filters { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; }
+#rs-count .ic-filters { margin: 16px 0; }
+#rs-count .ic-check { display: flex; gap: 8px; align-items: center; margin: 14px 0 0; font-size: 14px; color: var(--text-color); }
+#rs-count .ic-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+#rs-count .ic-types button { padding: 18px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--card-bg); color: var(--text-color); cursor: pointer; }
+#rs-count .ic-types button.active { outline: 2px solid var(--primary); outline-offset: -1px; }
+#rs-count .ic-types span { display: block; margin-top: 4px; color: var(--text-muted); font-size: 13px; }
+#rs-count #ic-pick { margin-top: 16px; }
+#rs-count .ic-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#rs-count .ic-chips span { background: var(--subtle-fg); border-radius: 8px; padding: 4px 8px; font-size: 13px; }
+#rs-count .ic-chips button { border: 0; background: none; cursor: pointer; color: inherit; }
+#rs-count .ic-preview { margin: 16px 0 0; font-weight: 600; }
+#rs-count .ic-search { position: relative; }
+#rs-count .ic-drop { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; max-height: 320px; overflow: auto; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: var(--shadow-md); }
+#rs-count .ic-drop button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 10px 12px; color: var(--text-color); cursor: pointer; }
+#rs-count .ic-drop button:is(:hover, :focus) { background: var(--subtle-fg); }
+#rs-count .ic-drop p { margin: 0; padding: 10px 12px; color: var(--text-muted); }
+#rs-count .ic-drop small { color: var(--text-muted); }
+#rs-count .ic-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--border-color); overflow-x: auto; margin-bottom: 12px; }
+#rs-count .ic-tabs button { border: 0; background: none; padding: 8px 0; color: var(--text-muted); cursor: pointer; white-space: nowrap; border-bottom: 2px solid transparent; }
+#rs-count .ic-tabs button.active { color: var(--text-color); border-bottom-color: var(--primary); font-weight: 600; }
+#rs-count .ic-count { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 20px; align-items: start; }
+#rs-count .ic-scan { display: grid; grid-template-columns: minmax(0, 1fr) 96px auto; gap: 12px; align-items: end; margin-bottom: 16px; }
+#rs-count .ic-scan .ic-check { grid-column: 1 / -1; margin: 0; }
+#rs-count .ic-scan input:not([type="checkbox"]), #rs-count .ic-scan .btn { min-height: 44px; }
+#rs-count .ic-listsearch { max-width: 320px; margin-bottom: 12px; }
+#rs-count .ic-scroll { overflow-x: auto; margin-bottom: 12px; }
+#rs-count th.n, #rs-count td.n { text-align: right; white-space: nowrap; }
+#rs-count th.c, #rs-count td.c { width: 34px; }
+#rs-count tfoot td { font-weight: 600; background: var(--subtle-fg); }
+#rs-count .ic-counted { width: 76px; text-align: right; }
+#rs-count td em { display: block; font-style: normal; font-size: 12px; color: var(--text-muted); }
+#rs-count td em.minus { color: var(--red-600, #b42318); }
+#rs-count .ic-product { display: flex; gap: 10px; align-items: center; min-width: 180px; }
+#rs-count .ic-product img, #rs-count .ic-noimg { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; background: var(--subtle-fg); flex: none; }
+#rs-count .ic-product strong { font-weight: 500; }
+#rs-count .ic-product small { display: block; color: var(--text-muted); overflow-wrap: anywhere; }
+#rs-count .ic-warn { color: var(--red-600, #b42318); font-weight: 500; }
+#rs-count .ic-excluded td:not(.c) { opacity: .55; }
+#rs-count .ic-entry { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border-color); font-size: 14px; }
+#rs-count .ic-error, #rs-count .ic-note { border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; background: var(--subtle-fg); }
+#rs-count .ic-error { border-left: 3px solid var(--red-600, #b42318); }
+#rs-count .ic-empty { color: var(--text-muted); }
+#rs-count .ic-flash td { animation: ic-flash 1.5s; }
+@keyframes ic-flash { from { background: var(--subtle-fg); } }
+@media (max-width: 900px) {
+  #rs-count .main { padding: 16px 12px; }
+  #rs-count .rs-page-head { flex-wrap: wrap; }
+  #rs-count .ic-count { grid-template-columns: minmax(0, 1fr); }
+  #rs-count .ic-scan { grid-template-columns: minmax(0, 1fr) 84px; }
+  #rs-count .ic-scan .ic-search { grid-column: 1 / -1; }
+  #rs-count .ic-product { min-width: 140px; }
+  #rs-count .ic-noimg { display: none; }
+}
+/* Fields and quiet buttons sit on the page background here, so they need their own surface. */
+#rs-count :is(input, select):not([type="checkbox"]), #rs-count .btn { min-height: 40px; }
+#rs-count :is(input, select):not([type="checkbox"]), #rs-count .btn:not(.primary) { background-color: var(--card-bg); border: 1px solid var(--gray-400, var(--border-color)); }
+#rs-count input[type="checkbox"] { padding: 0; border: 1px solid var(--gray-500, var(--border-color)); border-radius: 4px; background-color: var(--card-bg); background-size: 14px; background-position: center; background-repeat: no-repeat; }
+#rs-count input[type="checkbox"]:checked { background-color: var(--primary); }
+#rs-count .ic-card .ic-check + .btn { margin-top: 14px; }
+#rs-count [data-waiting] li { overflow-wrap: anywhere; }
+#rs-count #ic-saved:empty { display: none; }

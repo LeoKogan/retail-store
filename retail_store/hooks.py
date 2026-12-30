@@ -3,6 +3,7 @@
 * Menu: one menu for the web pages of the retail apps, by role.
 * Staff portal: /staff landing, shift scheduling, tasks, sales goals, time clock,
   staff DocTypes, Staff Portal workspace/desktop icon, and optional clock SMS.
+* Inventory counts: full or partial counts of a store on the web, by several people at once.
 * POS: enhanced presentation of the standard ERPNext Point of Sale,
   register cash counts and quick customer creation.
 * Loyalty: points earned on the pre-tax amount.

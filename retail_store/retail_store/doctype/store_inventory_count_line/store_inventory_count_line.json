@@ -1,0 +1,212 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-30 19:50:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "inventory_count",
+  "item_code",
+  "item_name",
+  "column_break_1",
+  "counted",
+  "counted_qty",
+  "expected_qty",
+  "entry_count",
+  "stock_moved",
+  "counted_by",
+  "counted_at",
+  "result_section",
+  "excluded",
+  "handler",
+  "owner_name",
+  "posted",
+  "column_break_2",
+  "voucher_type",
+  "voucher_no",
+  "error"
+ ],
+ "fields": [
+  {
+   "fieldname": "inventory_count",
+   "fieldtype": "Link",
+   "label": "Inventory Count",
+   "options": "Store Inventory Count",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "label": "Item",
+   "options": "Item",
+   "reqd": 1,
+   "search_index": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "label": "Item Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "counted",
+   "fieldtype": "Check",
+   "label": "Is Counted",
+   "default": "0",
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "counted_qty",
+   "fieldtype": "Float",
+   "label": "Counted",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "expected_qty",
+   "fieldtype": "Float",
+   "label": "Expected",
+   "in_list_view": 1,
+   "description": "The stock ERPNext had when the product was last counted.",
+   "read_only": 1
+  },
+  {
+   "fieldname": "entry_count",
+   "fieldtype": "Int",
+   "label": "Times Counted",
+   "default": "0",
+   "read_only": 1
+  },
+  {
+   "fieldname": "stock_moved",
+   "fieldtype": "Check",
+   "label": "Stock Moved While Counting",
+   "default": "0",
+   "read_only": 1
+  },
+  {
+   "fieldname": "counted_by",
+   "fieldtype": "Link",
+   "label": "Counted By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "counted_at",
+   "fieldtype": "Datetime",
+   "label": "Counted At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "result_section",
+   "fieldtype": "Section Break",
+   "label": "Result"
+  },
+  {
+   "fieldname": "excluded",
+   "fieldtype": "Check",
+   "label": "Excluded",
+   "default": "0",
+   "in_standard_filter": 1,
+   "read_only": 1,
+   "description": "The stock of this product stays as it is."
+  },
+  {
+   "fieldname": "handler",
+   "fieldtype": "Data",
+   "label": "Handled By",
+   "description": "The app that updates the stock of this product, when it isn't the store's own.",
+   "read_only": 1
+  },
+  {
+   "fieldname": "owner_name",
+   "fieldtype": "Data",
+   "label": "Owner",
+   "read_only": 1
+  },
+  {
+   "fieldname": "posted",
+   "fieldtype": "Check",
+   "label": "Done",
+   "default": "0",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "voucher_type",
+   "fieldtype": "Link",
+   "label": "Document Type",
+   "options": "DocType",
+   "read_only": 1
+  },
+  {
+   "fieldname": "voucher_no",
+   "fieldtype": "Dynamic Link",
+   "label": "Document",
+   "options": "voucher_type",
+   "read_only": 1
+  },
+  {
+   "fieldname": "error",
+   "fieldtype": "Small Text",
+   "label": "Error",
+   "depends_on": "error",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-12-30 19:50:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Store",
+ "name": "Store Inventory Count Line",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "delete": 1
+  },
+  {
+   "role": "Store Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Sales Store Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Stock Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

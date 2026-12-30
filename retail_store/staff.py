@@ -22,6 +22,20 @@ STAFF_ROLES = MANAGER_ROLES | {
 }
 
 
+# Who counts a store's stock (retail_store/inventory_count.py).
+COUNTER_ROLES = {
+	"System Manager",
+	"Store Manager",
+	"Sales Store Manager",
+	"Sales Manager",
+	"Stock Manager",
+	"Stock User",
+	"Sales Associate",
+	"Store Associate",
+	"Consignor Manager",
+}
+
+
 def has_any_role(roles, user=None):
 	user = user or frappe.session.user
 	return user == "Administrator" or bool(roles.intersection(frappe.get_roles(user)))
@@ -29,6 +43,10 @@ def has_any_role(roles, user=None):
 
 def is_staff(user=None):
 	return has_any_role(STAFF_ROLES, user)
+
+
+def can_count():
+	return frappe.session.user != "Guest" and has_any_role(COUNTER_ROLES)
 
 
 @frappe.whitelist()
