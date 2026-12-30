@@ -202,9 +202,36 @@ def payments_with_gift_cards(doc) -> list:
 	return rows
 
 
+def _find_cards_to_refund(doc) -> None:
+	"""ERPNext's return doesn't copy the card numbers, so take them from the sale."""
+	modes = {get_mode_of_payment(), get_expired_mode()} - {None, ""}
+	rows = [row for row in doc.get("payments") or [] if row.mode_of_payment in modes and flt(row.amount) < 0]
+	if not rows:
+		return
+	used = []
+	if doc.get("return_against"):
+		used = frappe.get_all(
+			"Sales Invoice Payment",
+			filters={"parenttype": doc.doctype, "parent": doc.return_against, "gift_card": ["is", "set"]},
+			fields=["mode_of_payment", "gift_card"],
+			order_by="idx asc",
+		)
+	for row in rows:
+		if not row.get("gift_card"):
+			match = next((u for u in used if u.mode_of_payment == row.mode_of_payment), None)
+			if match:
+				used.remove(match)
+				row.gift_card = match.gift_card
+		if not row.get("gift_card"):
+			frappe.throw(_("Enter the gift card number to refund to."))
+
+
 def validate_invoice(doc, method=None) -> None:
 	"""Refuse a gift card tender the card cannot cover."""
 	if doc.doctype not in ("POS Invoice", "Sales Invoice"):
+		return
+	if cint(doc.get("is_return")):
+		_find_cards_to_refund(doc)
 		return
 	for row in payments_with_gift_cards(doc):
 		code = row.get("gift_card")
@@ -227,6 +254,19 @@ def on_submit_invoice(doc, method=None) -> None:
 	if doc.doctype not in ("POS Invoice", "Sales Invoice"):
 		return
 	if cint(doc.get("is_return")):
+		for row in doc.get("payments") or []:
+			if row.get("gift_card") and flt(row.amount) < 0:
+				card = find_card(row.gift_card)
+				make_entry(
+					card.name,
+					-flt(row.amount, 2),
+					"Adjust",
+					reference_doctype=doc.doctype,
+					reference_name=doc.name,
+					remarks=_("Refunded on {0}").format(doc.name),
+				)
+				if card.status == "Redeemed":
+					frappe.db.set_value(CARD, card.name, "status", "Active", update_modified=False)
 		return
 	for row in payments_with_gift_cards(doc):
 		card = find_card(row.get("gift_card"))
@@ -248,7 +288,7 @@ def on_cancel_invoice(doc, method=None) -> None:
 		filters={
 			"reference_doctype": doc.doctype,
 			"reference_name": doc.name,
-			"entry_type": "Redeem",
+			"entry_type": ["in", ["Redeem", "Adjust"]],
 			"docstatus": 1,
 		},
 		fields=["name", "gift_card", "amount"],

@@ -321,6 +321,21 @@ def get_submitted_movements(pos_opening_entry: str | None) -> list[dict]:
 	)
 
 
+def get_deposits(pos_opening_entry: str | None) -> float:
+	"""Cash the web register took for layaways and sales on account in this shift.
+
+	These are Payment Entries, which ERPNext's closing doesn't know about.
+	"""
+	if not pos_opening_entry:
+		return 0.0
+	rows = frappe.get_all(
+		"Payment Entry",
+		filters={"retail_opening_entry": pos_opening_entry, "docstatus": 1},
+		fields=["paid_amount"],
+	)
+	return flt(sum(flt(row.get("paid_amount")) for row in rows), 2)
+
+
 def signed_amount(movement: dict) -> float:
 	"""Positive for Cash In, negative for Cash Out."""
 	amt = flt(movement.get("amount"), 2)
@@ -372,11 +387,15 @@ def adjust_pos_closing_entry(doc, method=None) -> None:
 		return
 
 	movements = get_submitted_movements(doc.pos_opening_entry)
-	net = flt(sum(signed_amount(m) for m in movements), 2)
+	deposits = get_deposits(doc.pos_opening_entry)
+	net = flt(sum(signed_amount(m) for m in movements) + deposits, 2)
 	already_applied = flt(doc.get("till_cash_net_movement"), 2)
 	delta = flt(net - already_applied, 2)
 
 	doc.till_cash_movements_summary = format_movements_summary(movements)
+	if deposits:
+		line = f"Cash for layaways and sales on account: +{deposits:.2f}"
+		doc.till_cash_movements_summary = "\n".join(filter(None, [doc.till_cash_movements_summary, line]))
 
 	if not delta:
 		doc.till_cash_net_movement = net

@@ -10,7 +10,7 @@
     a.textContent = "Desk";
     a.title = "Go to Desk";
     a.style.cssText = "padding:4px 12px;border-radius:6px;font-size:13px;font-weight:600;text-decoration:none;" +
-      "background:var(--btn-default-bg,#f3f3f3);color:var(--text-color,#1f272e);border:1px solid var(--border-color,#d1d8dd);";
+      "background:var(--btn-default-bg);color:var(--text-color);border:1px solid var(--border-color);";
     var brand = document.querySelector(".navbar .navbar-brand");
     if (brand) {
       a.style.marginLeft = "10px"; a.style.display = "inline-block"; a.style.alignSelf = "center";

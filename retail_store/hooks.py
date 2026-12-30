@@ -1,5 +1,6 @@
 """Hooks for Retail Store, an open-source retail store operations app for ERPNext v16.
 
+* Menu: one menu for the web pages of the retail apps, by role.
 * Staff portal: /staff landing, shift scheduling, tasks, sales goals, time clock,
   staff DocTypes, Staff Portal workspace/desktop icon, and optional clock SMS.
 * POS: enhanced presentation of the standard ERPNext Point of Sale,
@@ -39,7 +40,6 @@ fixtures = [
                 [
                     "Sort Hours by Employee",
                     "Sort Time In Timesheet Detail Table",
-                    "Retail Store Schedule-Form",
                 ],
             ]
         ],
@@ -51,22 +51,38 @@ fixtures = [
                 "name",
                 "in",
                 [
-                    "Employee Checkin-store_schedule",
+                    "Employee Checkin-store_shift",
                     "Employee-employee_category",
+                    "Employee-retail_commissions_tab",
+                    "Employee-preferred_name",
+                    "Employee-retail_commission_rate",
+                    "Employee-personal_commission_rate",
+                    "Employee-retail_commissions_column_break",
+                    "Employee-pay_type",
+                    "Employee-rate_per_hour",
                     "ToDo-custom_category",
                     "Sales Invoice-external_id",
                     "Sales Invoice-is_backfilled_sale",
                     "POS Closing Entry-till_cash_net_movement",
                     "POS Closing Entry-till_cash_movements_summary",
+                    "Sales Invoice-retail_web_register",
+                    "Payment Entry-retail_opening_entry",
                     "POS Invoice-retail_parked",
                     "POS Invoice-retail_device_id",
                     "POS Invoice-retail_opening_entry",
                     "POS Invoice-retail_park_note",
-                    "POS Profile-retail_hidden_payment_modes",
-                    "Sales Invoice Payment-gift_card",
                     "POS Invoice-retail_discount_log",
                     "POS Invoice-retail_discount_applied_by",
                     "POS Invoice-retail_pricing_rule",
+                    "Sales Invoice-retail_parked",
+                    "Sales Invoice-retail_device_id",
+                    "Sales Invoice-retail_opening_entry",
+                    "Sales Invoice-retail_park_note",
+                    "POS Profile-retail_hidden_payment_modes",
+                    "Sales Invoice Payment-gift_card",
+                    "Sales Invoice-retail_discount_log",
+                    "Sales Invoice-retail_discount_applied_by",
+                    "Sales Invoice-retail_pricing_rule",
                     "POS Closing Entry-retail_discount_summary",
                 ],
             ]
@@ -135,13 +151,11 @@ fixtures = [
                     "Create Time Sheet for Employee",
                     "Employee Checkin Use Server Time",
                     "Employee Clock In-Out Notification",
-                    "New Employee Sync Creation",
-                    "Roll Store Schedule to Next Payroll Period",
+                    "Roll Store Shifts to Next Payroll Period",
                     "Retail Store Sales Commissions Hourly Calculation",
-                    "Store Schedule Lock Past Shifts (Delete)",
-                    "Store Schedule Lock Past Shifts (Save)",
+                    "Store Shift Lock Past Shifts (Delete)",
+                    "Store Shift Lock Past Shifts (Save)",
                     "Update Comissionable Amount",
-                    "Update Employee Status",
                     "Update Retail Store Sales Commissions on Timesheet Submit",
                     "Update Worked Hours",
                 ],
@@ -236,6 +250,9 @@ doc_events = {
         "on_update": "retail_store.staff.clear_web_form_leave_warnings",
         "validate": "retail_store.staff.validate_web_form_employee",
     },
+    "Employee": {
+        "validate": "retail_store.employee.set_preferred_name",
+    },
     "Employee Checkin": {
         "validate": "retail_store.staff.validate_checkin_employee",
         "on_trash": "retail_store.staff.validate_checkin_employee",
@@ -243,6 +260,12 @@ doc_events = {
     },
     "Loyalty Point Entry": {
         "before_insert": "retail_store.loyalty.earn_on_pre_tax_amount",
+    },
+    "POS Profile": {
+        "before_validate": [
+            "retail_store.pos.walk_in.set_default_customer",
+            "retail_store.pos.default_cash.set_cash_default",
+        ],
     },
     # Store credit spent and refunded on till invoices. See retail_store/store_credit.py.
     ("POS Invoice", "Sales Invoice"): {
@@ -253,9 +276,9 @@ doc_events = {
         "validate": [
             "retail_store.backfill.validate_invoice",  # past sales from another system
             "retail_store.store_credit.validate_invoice",
+            "retail_store.pos.walk_in.skip_loyalty_points",
             "retail_store.pos.discounts.validate_invoice",  # discount limit per role
             "retail_store.pos.gift_cards.validate_invoice",
-            "retail_store.pos.cash_rounding.restore_cash_rounding",
             "retail_store.pos.register_discounts.validate_selected_discount",
         ],
         "on_submit": [
@@ -289,11 +312,19 @@ auto_cancel_exempted_doctypes = ["Store Credit Entry"]
 # The POS sets a customer's loyalty program twice at once. See retail_store/loyalty.py.
 override_whitelisted_methods = {
     "erpnext.accounts.doctype.sales_invoice.sales_invoice.set_loyalty_program": "retail_store.loyalty.set_loyalty_program",
+    # Till staff can't read Address, and don't need to. See retail_store/pos/address.py.
+    "frappe.contacts.doctype.address.address.get_address_display": "retail_store.pos.address.get_address_display",
+    "erpnext.accounts.party.get_party_details": "retail_store.pos.address.get_party_details",
+}
+
+extend_doctype_class = {
+    "POS Invoice": ["retail_store.pos.address.TillAddressMixin"],
+    "Sales Invoice": ["retail_store.pos.address.TillAddressMixin"],
 }
 
 doctype_js = {
     "Customer": "public/js/customer_store_credit.js",
-    "Store Schedule": "public/js/store_schedule.js",
+    "Store Shift": "public/js/store_shift.js",
 }
 
 # Show the linked outlet on the ERPNext Warehouse form.
@@ -331,6 +362,7 @@ override_doctype_dashboards = {
 # text; the grid hides again when the box is cleared.
 # Asks for the stores while the site has none (server side: retail_store/store_setup.py).
 app_include_js = [
+    "/assets/retail_store/js/old_addresses.js",
     "/assets/retail_store/js/store_setup.js",
     "/assets/retail_store/js/employee_navigation.js",
     "/assets/retail_store/js/desk_web_switch.js",
@@ -364,19 +396,24 @@ after_migrate = "retail_store.install.after_migrate"
 
 web_include_css = [
     "/assets/retail_store/css/web_register.css?v=cons9",
+    "/assets/retail_store/css/retail_menu.css?v=1",
 ]
 
 web_include_js = [
     "/assets/retail_store/js/clock_login.js",
     "/assets/retail_store/js/web_desk_switch.js?v=cons9",
-    "/assets/retail_store/js/portal_pos_nav.js?v=cons9",
+    "/assets/retail_store/js/retail_menu.js?v=1",
 ]
+
+# One menu for the web pages of the retail apps, by role. Other apps add entries with
+# the hook retail_menu_items. See retail_store/menu.py.
+update_website_context = "retail_store.menu.update_website_context"
 
 standard_portal_menu_items = [
     {
         "title": "My Shifts",
         "route": "/manage-shifts",
-        "reference_doctype": "Store Schedule",
+        "reference_doctype": "Store Shift",
         "role": "Employee"
     },
     {
@@ -386,8 +423,8 @@ standard_portal_menu_items = [
         "role": "Employee"
     },
     {
-        "title": "Block Time Off",
-        "route": "/block-time-off",
+        "title": "My Time Off Requests",
+        "route": "/clock#time-off",
         "reference_doctype": "Leave Application",
         "role": "Employee"
     },
@@ -430,5 +467,3 @@ scheduler_events = {
 jinja = {
     "methods": ["retail_store.goals.get_company_goal", "retail_store.pos.receipt.code128_svg", "retail_store.pos.receipt.receipt_logo", "retail_store.pos.receipt.receipt_legal_name", "retail_store.pos.receipt.receipt_gst_number", "retail_store.pos.receipt.cashier_first_name", "retail_store.pos.receipt.receipt_datetime", "retail_store.pos.receipt.payment_datetime", "retail_store.pos.receipt.is_gift_receipt"],
 }
-
-update_website_context = "retail_store.www.staff.update_website_context"

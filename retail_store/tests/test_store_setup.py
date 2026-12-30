@@ -35,14 +35,15 @@ class StoreSetupTest(unittest.TestCase):
 		f.db = mock.Mock()
 		f.db.exists.return_value = None
 		f.db.get_single_value.return_value = "Retail - C"
-		f.db.get_value.side_effect = lambda doctype, name, field: self.warehouses.get(
-			name["warehouse_name"] if isinstance(name, dict) else None
+		f.db.get_value.side_effect = lambda doctype, name, field: (
+			self.warehouses.get(name["warehouse_name"]) if isinstance(name, dict) else "C"
 		)
 		self.warehouses = {}
 		self.made = []
 
 		def get_doc(values):
 			doc = mock.Mock()
+			doc.warehouse = values.get("warehouse")
 			doc.name = values.get("warehouse_name") or values.get("outlet_name") or "ADDR"
 			if values["doctype"] == "Warehouse":
 				doc.name += " - C"
@@ -53,11 +54,16 @@ class StoreSetupTest(unittest.TestCase):
 		nestedset = types.ModuleType("frappe.utils.nestedset")
 		nestedset.get_descendants_of = lambda *args, **kwargs: ["West - C"]
 		self.f = f
+		self.registers = mock.Mock()
+		self.registers.get_stores_without_register.return_value = [f._dict(name="Old", warehouse="Old - C")]
+		run = self.registers.RegisterSetup.return_value
+		run.new, run.kept, run.stops_rounding = {"POS Profile": ["R"]}, [], False
 		patcher = mock.patch.dict(
 			sys.modules,
 			{
 				"frappe": f,
-				"frappe.utils": types.ModuleType("frappe.utils"),
+				"frappe.utils": mock.Mock(cint=lambda value: int(value or 0)),
+				"retail_store.register_setup": self.registers,
 				"frappe.utils.nestedset": nestedset,
 				"retail_store.install": mock.Mock(),
 			},
@@ -83,7 +89,7 @@ class StoreSetupTest(unittest.TestCase):
 		self.assertFalse(self.setup.needs_stores())
 
 	def test_new_store_gets_a_warehouse_in_the_group(self):
-		self.assertEqual(self.setup.create_stores(json.dumps([{**STORE, "store_name": " East "}])), ["East"])
+		self.assertEqual(self.setup.create_stores(json.dumps([{**STORE, "store_name": " East "}]))["Store Outlets"], ["East"])
 		self.assertEqual(self.made_of("Warehouse")[0]["parent_warehouse"], "Retail - C")
 		self.assertEqual(self.made_of("Store Outlets")[0]["warehouse"], "East - C")
 
@@ -107,6 +113,19 @@ class StoreSetupTest(unittest.TestCase):
 			with self.assertRaises(self.f.ValidationError):
 				self.setup.create_stores(rows)
 		self.assertEqual(self.made, [])
+
+	def test_preview_writes_nothing(self):
+		plan = self.setup.create_stores([{**STORE, "store_name": "East"}], registers={"payments": []}, preview=1)
+		self.assertEqual(self.made, [])
+		self.assertEqual((plan["Warehouse"], plan["POS Profile"]), (["East"], ["R"]))
+		self.assertTrue(self.registers.RegisterSetup.call_args.kwargs["preview"])
+
+	def test_stores_without_a_register_are_included_when_asked(self):
+		run = self.registers.RegisterSetup.return_value.run
+		self.setup.create_stores([], registers={"existing_stores": 1})
+		self.assertEqual([row.name for row in run.call_args.args[0]], ["Old"])
+		self.setup.create_stores([{**STORE, "store_name": "East"}], registers={"payments": []})
+		self.assertEqual([row.name for row in run.call_args.args[0]], ["East"])
 
 	def test_others_cannot_create_stores(self):
 		self.f.roles = ["Store Manager"]

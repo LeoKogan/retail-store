@@ -10,7 +10,9 @@ business data.
 ## Features
 
 ### Point of sale
-- **Web register** at `/register`: sell screen on ERPNext POS Invoices.
+- **Web register** at `/register`: sell screen that writes the same Sales
+  Invoices as the desk till. It takes cash, gift cards and store credit; cards
+  only work on the desk till for now.
   Open and close the shift, search or scan items, park and retrieve sales
   on the same browser, take split payments, and print a receipt that
   includes the sale note. Customer display: `/register-display`.
@@ -94,7 +96,8 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
 2. Add your stores. While the site has no outlets, the app asks a System Manager
    for them when they open the desk. You can also click **Set Up Stores** in the
    **Store Outlets** list or in **Retail Store Settings**. Enter each store's
-   name and address. The app creates its warehouse, branch, address and outlet.
+   name and address. The app creates its warehouse, branch, address, outlet,
+   register and accounts, after showing you the list.
    - Installing the app adds a **Retail** group under \`All Warehouses\` and
      selects it in **Retail Store Settings**. Store warehouses go in that group,
      and outlets can only use warehouses from it, which keeps places like Goods
@@ -117,24 +120,44 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
    managers. These roles, and the consignment app's \`Store Associate\`,
    include the rights to use the till: open and
    close a register, sell, take returns and add customers. Change them in
-   **Role Permissions Manager**; updates don't add them back. Create
-   **Employee Info** records for any employees that existed before Retail was
-   installed; new employees get one automatically.
+   **Role Permissions Manager**; updates don't add them back.
+   The **Store & Commissions** tab of the Employee holds the preferred name, both
+   commission rates (0.1% to start with), the pay type and the hourly rate. `HR User`
+   and `HR Manager` change them, `Store Manager` and `Sales Store Manager` can read
+   the rates and pay, and other staff can't see those on the Employee.
    Keep **Create User Permission** ticked on each Employee. Without it, the
    standard Frappe HR rights let anyone with the \`Employee\` role read other
    people's employee, check-in and leave records. Nobody can add, change or
    delete a check-in for someone else without \`HR User\` or \`HR Manager\`.
    Give \`HR User\` to store managers who correct check-ins, and to the user of
    a time clock device.
-6. Create a **POS Profile** with a warehouse, price list and Modes of Payment,
-   including a Cash mode. Add Items and taxes. Check the default Customer
-   Group and Territory in **Selling Settings**.
-   - Turn on **Disable Rounded Total** in **Global Defaults**. Otherwise
-     ERPNext rounds each sale to a whole dollar for currencies such as CAD
-     that have no smallest fraction set.
-   - In the POS Profile, turn on **Automatically Add Filtered Item To Cart**,
-     which barcode scanning needs, and turn off **Set Grand Total to Default
-     Payment Method**. With it on, choosing a card still records cash.
+6. Check the registers. **Set Up Stores** creates a **POS Profile** for each store,
+   and for stores that were already there without one. A warehouse that already
+   has a POS Profile keeps it unchanged. Your user needs the \`Accounts Manager\`
+   role. Then add Items, and check the default Customer Group and Territory in
+   **Selling Settings**.
+   - **Cash:** each store gets its own cash payment method and account, such as
+     \`CFM West Cash\`, because ERPNext links a payment method to one account per
+     company. Untick **Keep each store's cash in its own account** to share one.
+   - **Default:** cash is the default payment method on every register, the
+     store's own cash if it has one. A new POS Profile without cash gets it.
+   - **Cards and other methods:** all stores share them, with one account per
+     method. Leave the account empty in the setup to create it.
+   - **Sales per store:** each store gets a cost center, which its register puts
+     on every sale. The Profit and Loss Statement can be filtered by it. An item,
+     item group or brand with its own selling cost center keeps that one.
+   - **Walk-in customer:** every register starts each sale with one shared
+     customer, \`Walk-in Customer\` unless you already use another. Staff can pick
+     a different customer. A POS Profile saved without a Customer gets it too.
+     The walk-in customer earns no loyalty points and holds no store credit.
+   - **Addresses:** the till roles can't read addresses. They see the company's
+     own address, and a customer's address is left off the sales they make.
+   - **Rounding:** the setup offers to turn on **Disable Rounded Total** in
+     **Global Defaults**. Otherwise ERPNext rounds each sale to a whole dollar
+     for currencies such as CAD that have no smallest fraction set.
+   - If you create a POS Profile yourself, turn on **Automatically Add Filtered
+     Item To Cart**, which barcode scanning needs, and turn off **Set Grand Total
+     to Default Payment Method**. With it on, choosing a card still records cash.
 7. Optionally create a **Loyalty Program** for the company. For 5% rewards, set
    the collection factor to \`0.2\` and the conversion factor to \`0.01\`, and
    assign the program to customers or the POS Profile.
@@ -151,10 +174,10 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
    \`frappe.db.set_default("retail_notification_email", "<email>,<email>")\`.
 10. Optionally configure **SMS Settings** to send clock-in/out text messages.
    Without an SMS gateway, Retail skips these messages.
-11. Ensure the scheduler is enabled. Create **Store Schedule** shifts and
+11. Ensure the scheduler is enabled. Create **Store Shift** shifts and
     **Sales Targets** as needed.
     - Set a **Leave Approver** on each employee, so that requests from the
-      **Block Time Off** page reach a manager. Blocked days need no leave
+      **Time Off** section of **/clock** reach a manager. Blocked days need no leave
       allocation and don't change pay.
     - Every hour the app fills **Actual Sales** on Store Sales Targets, and
       Store Sales By Employee, from the till: before tax, after discounts and
@@ -165,7 +188,8 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
       employee whose own user is signed in at the till.
     - On each **Store Outlet**, fill in **Keeps the Lights On** (tab Store Hours
       and Sales Goals): the least the store must sell on each day of the week,
-      month by month. Store Managers can change it. The app adds today's Store
+      month by month. A new store starts with 100 for every day, and open from
+      9:00 to 17:00 all week. Store Managers can change both. The app adds today's Store
       Sales Targets record for every open store. The day's goal is this amount
       or the **Target for the Day**, whichever is higher. The target is the
       store's sales on the same weekday last year (52 weeks earlier) plus the
@@ -178,6 +202,10 @@ On Frappe Cloud, enable Server Scripts in the site configuration.
       from a store's warehouse count for that store, in its sales today and
       in its goal the next year, so give other sales their own warehouse. The
       company goal doesn't change commissions.
+    - An approved (submitted) timesheet keeps its hours. If the person works more
+      in the same payroll period, that time goes on a second timesheet (its name
+      ends in `_2`), which a manager checks and approves too. Both count for
+      commissions.
     - A manager who approves other people's timesheets in the Desk must have
       **Create User Permission** off on their own Employee record. With it on,
       ERPNext shows them only their own records.

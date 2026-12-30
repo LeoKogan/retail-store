@@ -280,7 +280,7 @@
    "search_index": 0,
    "not_nullable": 0,
    "mask": 0,
-   "options": "Store Outlet Hours and Hard Target Sales",
+   "options": "Store Outlet Hours",
    "sort_options": 0,
    "show_dashboard": 0,
    "link_filters": null,
@@ -871,7 +871,7 @@
    "doctype": "DocField"
   },
   {
-   "label": "Store Hours and Hard Target Goals",
+   "label": "Store Hours",
    "fieldtype": "Table",
    "fieldname": "outlet_hours_and_target_sales",
    "length": 0,
@@ -884,7 +884,7 @@
    "search_index": 0,
    "not_nullable": 0,
    "mask": 0,
-   "options": "Store Outlet Hours and Hard Target Sales",
+   "options": "Store Outlet Hours",
    "sort_options": 0,
    "show_dashboard": 0,
    "link_filters": null,
@@ -1528,7 +1528,7 @@
  "actions": [],
  "links": [],
  "states": [],
- "modified": "2026-12-29 06:00:00.000000",
+ "modified": "2026-12-29 12:30:00.000000",
  "field_order": [
   "outlet_name",
   "color",

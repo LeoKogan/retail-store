@@ -58,4 +58,5 @@ class CustomerMatchTest(unittest.TestCase):
 		self.frappe.get_roles = mock.Mock(return_value=["Sales Associate"])
 		self.frappe.get_meta = mock.Mock(return_value=types.SimpleNamespace(has_field=lambda f: True))
 		self.frappe.db.get_single_value = lambda dt, f: None
+		self.frappe.db.get_values = lambda *a, **k: ()
 		self.assertIn("manager", discount_limit_message(25, "promotion").lower())

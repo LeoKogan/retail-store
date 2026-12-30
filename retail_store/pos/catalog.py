@@ -442,8 +442,10 @@ def save_promotion(promotion=None) -> dict:
 	if data.get("item_code"):
 		rule.apply_on = "Item Code"
 		rule.append("items", {"item_code": data["item_code"]})
-	rule.insert()
 	coupon_code = (data.get("coupon_code") or "").strip()
+	# Without this, ERPNext gives the discount on every sale, code or not.
+	rule.coupon_code_based = 1 if coupon_code else 0
+	rule.insert()
 	if coupon_code:
 		coupon = frappe.new_doc("Coupon Code")
 		coupon.coupon_name = title

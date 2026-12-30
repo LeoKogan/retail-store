@@ -51,6 +51,7 @@ class OutletWarehouseTest(unittest.TestCase):
 		doc.name = "West"
 		doc.warehouse = warehouse
 		doc.has_value_changed = lambda field: changed
+		doc.is_new = lambda: False
 		return doc
 
 	def test_warehouse_is_optional(self):

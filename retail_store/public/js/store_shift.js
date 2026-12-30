@@ -1,8 +1,8 @@
-// Hours, colours and the calendar text are set on the server, in store_schedule.py.
-frappe.ui.form.on('Store Schedule', {
+// Hours, colours and the calendar text are set on the server, in store_shift.py.
+frappe.ui.form.on('Store Shift', {
   setup(frm) {
     frm.set_query('employee', () => ({
-      filters: [['Store Employee Info', 'employee_status', '=', 'Active']],
+      filters: [['Employee', 'status', '=', 'Active']],
     }));
   },
 

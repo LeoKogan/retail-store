@@ -92,6 +92,9 @@ class TestRegisterFollowup(unittest.TestCase):
 		db = MagicMock()
 		settings = {"max_discount_employee": 25, "max_discount_manager": 50}
 		db.get_single_value.side_effect = lambda dt, field: settings.get(field)
+		db.get_values.side_effect = lambda dt, filters, *a, **k: (
+			((settings[filters["field"]],),) if filters.get("field") in settings else ()
+		)
 		roles = []
 		with patch.object(frappe, "db", db, create=True), \
 			patch.object(frappe, "session", SimpleNamespace(user="user@example.com"), create=True), \

@@ -9,9 +9,10 @@
       body: JSON.stringify(args || {}),
     });
     const data = await res.json();
-    if (data.exc) throw new Error("Request failed");
+    if (!res.ok || data.exc) throw new Error("Request failed");
     return data.message;
   }
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   function money(v) {
     return (Number(v) || 0).toLocaleString("en-CA", { style: "currency", currency: "CAD" });
   }
@@ -23,12 +24,12 @@
         : { items: [] };
       const items = cart.items || [];
       root.innerHTML = `
-        <h1>${boot.company_name || "Sale"}</h1>
-        <p>${cart.customer_name || ""}</p>
+        <h1>${esc(boot.company_name || "Sale")}</h1>
+        <p>${esc(cart.customer_name)}</p>
         <table class="rs-table">
           <thead><tr><th>Qty</th><th>Item</th><th>Amount</th></tr></thead>
           <tbody>
-            ${items.map((i) => `<tr><td>${i.qty}</td><td>${i.item_name || i.item_code}</td><td>${money(i.amount)}</td></tr>`).join("") || "<tr><td colspan=3>Welcome</td></tr>"}
+            ${items.map((i) => `<tr><td>${i.qty}</td><td>${esc(i.item_name || i.item_code)}</td><td>${money(i.amount)}</td></tr>`).join("") || "<tr><td colspan=3>Welcome</td></tr>"}
           </tbody>
         </table>
         <h2>Total ${money(cart.grand_total)}</h2>`;

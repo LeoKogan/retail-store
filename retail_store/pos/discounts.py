@@ -87,10 +87,21 @@ def _setting(fieldname, default):
 	"""A limit from Retail Store Settings. Only an empty value falls back to the default; 0 is kept."""
 	if not frappe.get_meta("Retail Store Settings").has_field(fieldname):
 		return default
-	value = frappe.db.get_single_value("Retail Store Settings", fieldname)
-	if value in (None, ""):
-		return default
-	return flt(value)
+	value = saved_limit(fieldname)
+	return default if value is None else flt(value)
+
+
+def saved_limit(fieldname):
+	"""The limit as saved, or None if nobody saved one.
+
+	frappe.db.get_single_value can't tell the two apart: it returns 0.0 for a Percent
+	field that was never saved, which would refuse every discount.
+	"""
+	rows = frappe.db.get_values(
+		"Singles", {"doctype": "Retail Store Settings", "field": fieldname}, "value", order_by=None
+	)
+	value = rows[0][0] if rows else None
+	return None if value in (None, "") else value
 
 
 def is_pos_document(doc):

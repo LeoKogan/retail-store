@@ -145,7 +145,8 @@ def quick_create_customer(
 				"links": [{"link_doctype": "Customer", "link_name": doc.name}],
 			}
 		)
-		address.insert()
+		# Till roles have no rights on Address on purpose, so it is saved for them here.
+		address.insert(ignore_permissions=True)
 	return {"customer": doc.name, "customer_name": doc.customer_name}
 
 
