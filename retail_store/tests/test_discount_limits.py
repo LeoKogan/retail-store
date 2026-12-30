@@ -105,15 +105,15 @@ class DiscountLimitTest(unittest.TestCase):
 	def test_pos_invoice_is_checked_too(self):
 		self.assertBlocked(self.invoice(line(rate=50), doctype="POS Invoice", is_pos=0), "discounted 50%")
 
-	# Store managers: 50%
-	def test_manager_at_50_percent_passes(self):
-		for role in ("Store Manager", "Sales Store Manager"):
-			self.as_user("manager@example.com", "Sales Associate", role)
-			self.check(self.invoice(line(rate=50)))
+	# Store Manager: no limit. Sales Store Manager: the employee limit.
+	def test_store_manager_is_unlimited(self):
+		self.as_user("manager@example.com", "Sales Associate", "Store Manager")
+		self.check(self.invoice(line(rate=1)))
 
-	def test_manager_at_51_percent_is_blocked(self):
-		self.as_user("manager@example.com", "Store Manager")
-		self.assertBlocked(self.invoice(line(rate=49)), "Max discount for your role is 50%", "discounted 51%")
+	def test_sales_store_manager_has_employee_limit(self):
+		self.as_user("manager@example.com", "Sales Associate", "Sales Store Manager")
+		self.check(self.invoice(line(rate=75)))
+		self.assertBlocked(self.invoice(line(rate=74)), "Max discount for your role is 25%", "discounted 26%")
 
 	# Exempt
 	def test_system_manager_is_exempt(self):
@@ -170,8 +170,7 @@ class DiscountLimitTest(unittest.TestCase):
 		self.check(self.invoice(line(rate=75)))
 		self.assertBlocked(self.invoice(line(rate=74)), "Max discount for your role is 25%")
 		self.as_user("manager@example.com", "Store Manager")
-		self.check(self.invoice(line(rate=50)))
-		self.assertBlocked(self.invoice(line(rate=49)), "Max discount for your role is 50%")
+		self.check(self.invoice(line(rate=1)))
 
 	def test_empty_setting_uses_default_but_zero_is_kept(self):
 		for empty in (None, ""):

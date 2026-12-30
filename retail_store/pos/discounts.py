@@ -1,7 +1,7 @@
 """Role-based discount limits on the till.
 
-Leonardo's rule: employees can discount up to 25%, store managers up to 50%.
-The limits live in Retail Store Settings (max_discount_employee, max_discount_manager).
+Owner rule (December 30, 2026): employees are limited to 25% on manual discounts; Store Manager has no limit; promotions ignore the limit.
+The limit lives in Retail Store Settings (max_discount_employee). Store Manager and System Manager have none.
 
 ERPNext only has an on/off switch per POS Profile ("Allow User to Edit Discount" /
 "Allow User to Edit Rate"), which is why the till said "Editing Discount is not
@@ -23,11 +23,10 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt
 
-MANAGER_ROLES = ("Store Manager", "Sales Store Manager")
-EXEMPT_ROLES = ("System Manager",)
+UNLIMITED_ROLES = ("Store Manager", "System Manager")
 
 DEFAULT_EMPLOYEE_LIMIT = 25
-DEFAULT_MANAGER_LIMIT = 50
+DEFAULT_MANAGER_LIMIT = 50  # legacy: only the v0_6 patch still fills max_discount_manager
 
 # Rounding of rates and of the spread discount can move a percentage by a hair.
 TOLERANCE = 0.01
@@ -39,10 +38,9 @@ def discount_is_subject_to_role_limit(source="manual"):
 	``source`` is ``manual`` (% / $ typed on the till) or ``promotion``
 	(a Pricing Rule or Coupon Code).
 
-	Owner decision: promotions are not exempt. Every discount counts toward
-	the role limit (managers 50%, others 25%).
+	Owner decision (December 30, 2026): promotions ignore the limit; only manual discounts are limited.
 	"""
-	return True
+	return source != "promotion"
 
 
 def discount_limit_message(limit, source="manual"):
@@ -60,12 +58,9 @@ def get_discount_limit(user=None):
 		return None
 
 	roles = set(frappe.get_roles(user))
-	if roles.intersection(EXEMPT_ROLES):
+	if roles.intersection(UNLIMITED_ROLES):
 		return None
-
-	if roles.intersection(MANAGER_ROLES):
-		return _setting("max_discount_manager", DEFAULT_MANAGER_LIMIT)
-	# Everyone else, with or without a store role, gets the employee limit.
+	# Everyone else, including Sales Store Manager, gets the employee limit.
 	return _setting("max_discount_employee", DEFAULT_EMPLOYEE_LIMIT)
 
 

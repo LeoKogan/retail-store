@@ -50,9 +50,8 @@ class CustomerMatchTest(unittest.TestCase):
 		self.assertTrue(self.mod.customer_matches_rule(rule, "Jane"))
 		self.assertFalse(self.mod.customer_matches_rule(rule, "Other"))
 
-	def test_promotions_still_use_role_limit(self):
-		from retail_store.pos.discounts import discount_is_subject_to_role_limit, discount_limit_message
+	def test_promotions_ignore_role_limit(self):
+		from retail_store.pos.discounts import discount_is_subject_to_role_limit
 
-		self.assertTrue(discount_is_subject_to_role_limit("promotion"))
+		self.assertFalse(discount_is_subject_to_role_limit("promotion"))
 		self.assertTrue(discount_is_subject_to_role_limit("manual"))
-		self.assertIn("manager", discount_limit_message(25, "promotion").lower())
