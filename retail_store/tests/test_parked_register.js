@@ -133,5 +133,37 @@ run(
   assert.equal(state.cart.items.length, 0);
   assert(calls.some(x => x.name === "discard_sale" && x.args.name === "SINV-DRAFT"));
   assert.deepEqual(Array.from(run("readParked()"), p => p.name), ["park-other"]);
+  // The header offers Discard sale directly after Park sale; the summary link remains.
+  const headerStart=src.indexOf('<div class="actions">');
+  const header=src.slice(headerStart,src.indexOf("</div>",headerStart));
+  assert(header.indexOf('id="park"') >= 0);
+  assert(header.indexOf('id="discard-header"') > header.indexOf('id="park"'));
+  assert(header.includes('class="rs-link" id="discard-header"'));
+  assert(!src.includes("More actions"));
+  assert(!src.includes('type === "more"'));
+  assert(src.includes('class="rs-link" id="discard"'));
+  const headerButton={}, summaryButton={};
+  const previousRoot=c.root;
+  c.root={querySelectorAll(sel){
+    assert.equal(sel,"#discard, #discard-header");
+    return [headerButton,summaryButton];
+  }};
+  c.discardSale=run("discardSale");
+  run(extract('    root.querySelectorAll("#discard', '    const taxPick ='));
+  assert.equal(headerButton.onclick,c.discardSale);
+  assert.equal(summaryButton.onclick,c.discardSale);
+  c.root=previousRoot;
+  state.cart=Object.assign(run("emptyCart")(),{name:"SINV-HEADER",items:[{item_code:"TOTE"}]});
+  const previousConfirm=c.rsConfirm;
+  let confirmation="";
+  c.rsConfirm=async message=>{confirmation=message;return false;};
+  await headerButton.onclick();
+  assert.equal(confirmation,"Discard this sale?");
+  assert.equal(state.cart.items.length,1);
+  c.rsConfirm=previousConfirm;
+  await headerButton.onclick();
+  assert.equal(state.cart.items.length,0);
+  assert(calls.some(x=>x.name==="discard_sale" && x.args.name==="SINV-HEADER"));
+
   console.log("Parked sale time and discard tests passed");
 })().catch(e => { console.error(e); process.exit(1); });
