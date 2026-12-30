@@ -162,10 +162,36 @@
     } catch (e) { rsAlert(e.message); }
   }
 
+
+  async function restoreCardDraft() {
+    if (!state.boot || !state.boot.pos_profile) return;
+    let draft = null;
+    try {
+      draft = await call("retail_store.pos.helcim.open_card_attempt", { pos_profile: state.boot.pos_profile, device_id: deviceId() });
+    } catch (e) { return; }
+    if (!draft || !draft.name) return;
+    const cart = draft.cart || {};
+    state.cart = Object.assign(emptyCart(), cart, { name: draft.name, payments: draft.payments || cart.payments || [] });
+    state.priced = draft;
+    state.page = "pay";
+    if (draft.card_status === "Timed Out" || draft.card_status === "Pending") {
+      state.cardWait = {
+        transaction: draft.transaction,
+        amount: draft.card_amount,
+        timedOut: draft.card_status === "Timed Out",
+        unknown: draft.card_status === "Timed Out",
+        deadline: Date.now() + cardTimeoutSeconds(draft.timeout_seconds) * 1000,
+        timeoutSeconds: cardTimeoutSeconds(draft.timeout_seconds)
+      };
+      if (draft.card_status === "Pending") scheduleCardPoll();
+    }
+  }
+
   async function boot() {
     state.boot = await call("retail_store.pos.register.get_boot");
     if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
     await refreshParked();
+    await restoreCardDraft();
     const view = new URLSearchParams(location.search).get("view");
     await loadReturnSource();
     if (view && ["sell", "open", "history", "cash"].includes(view)) state.page = view;
@@ -292,12 +318,67 @@
     paintCompleteButton();
   }
 
+
+  function setPageInert(on) {
+    const nodes = [document.querySelector(".sidebar-column"), document.querySelector(".navbar"), document.querySelector("header"), root];
+    nodes.forEach((node) => {
+      if (!node) return;
+      if (on) node.setAttribute("inert", "");
+      else node.removeAttribute("inert");
+    });
+    document.body.classList.toggle("rs-card-locked", !!on);
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || !state.cardWait) return;
+    const host = document.getElementById("rs-card-modal");
+    if (!host) return;
+    const buttons = Array.from(host.querySelectorAll("button:not([disabled])"));
+    if (!buttons.length) { event.preventDefault(); return; }
+    const index = buttons.indexOf(document.activeElement);
+    event.preventDefault();
+    const next = event.shiftKey ? (index <= 0 ? buttons.length - 1 : index - 1) : (index === buttons.length - 1 ? 0 : index + 1);
+    buttons[next].focus();
+  }, true);
+
+  function paintCardModal() {
+    let host = document.getElementById("rs-card-modal");
+    if (!state.cardWait) {
+      if (host) host.remove();
+      setPageInert(false);
+      return;
+    }
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "rs-card-modal";
+      document.body.appendChild(host);
+    }
+    const timedOut = !!state.cardWait.timedOut;
+    const dots = '<div class="rs-card-dots" aria-hidden="true"><span></span><span></span><span></span></div>';
+    host.innerHTML = '<div class="rs-card-backdrop" role="dialog" aria-modal="true" aria-label="' + (timedOut ? "Card timed out" : "Waiting for card") + '">' +
+      '<div class="rs-card-popup">' +
+      '<h2>' + (timedOut ? "Card timed out" : "Waiting for card") + '</h2>' +
+      (timedOut ? '<p>The card was not approved. You can send the same payment again, or cancel and choose another tender.</p>' : dots) +
+      '<div class="rs-card-actions">' +
+      (timedOut ? '<button type="button" class="rs-btn primary" id="card-send-again">Send again</button>' : '') +
+      '<button type="button" class="rs-btn" id="card-cancel">' + (timedOut ? "Cancel" : "Cancel") + '</button>' +
+      '</div></div></div>';
+    setPageInert(true);
+    const cancel = host.querySelector("#card-cancel");
+    if (cancel) cancel.onclick = () => cancelCardFromModal();
+    const again = host.querySelector("#card-send-again");
+    if (again) again.onclick = () => sendCardAgain();
+    const focus = again || cancel;
+    if (focus) focus.focus();
+  }
+
   function render() {
     if (!state.boot) { root.innerHTML = "<p style='padding:24px'>Loading register…</p>"; return; }
-    if (state.page === "pay") { root.innerHTML = payScreen(); bind(); formatMoneyInputs(); return; }
+    if (state.page === "pay") { root.innerHTML = payScreen(); bind(); formatMoneyInputs(); paintCardModal(); return; }
     if (state.page === "done") {
       root.innerHTML = '<div class="rs-register-head">' + (state.boot.pos_profile ? '<p class="rs-profile-sub">' + esc(state.boot.pos_profile) + '</p>' : '') + '<span class="rs-status-badge ' + (state.boot.shift ? 'open' : 'closed') + '">' + (state.boot.shift ? 'Open' : 'Closed') + '</span></div>' + completionScreen();
       bindCompletion();
+      paintCardModal();
       return;
     }
     const profile = state.boot.pos_profile ? ('<p class="rs-profile-sub">' + esc(state.boot.pos_profile) + '</p>') : '';
@@ -317,6 +398,7 @@
     }
     bind();
     formatMoneyInputs();
+    paintCardModal();
   }
 
   function registerIsOpen() {
@@ -902,17 +984,6 @@
           </div>
         <div class="rs-top"><h1>Pay</h1></div>
         <div id="pay-notice" class="rs-pay-notice" hidden></div>
-        ${state.cardWait ? (state.cardWait.unknown ?
-          '<div class="rs-card-wait"><p>Status unknown – check the reader before retrying</p><button class="rs-btn" id="card-recheck">Check card status</button>' +
-          (state.cardWait.manualCancelAllowed ?
-            '<div class="rs-card-cancel-confirm" style="flex-basis:100%;margin-top:8px">' +
-            '<label style="display:block;margin:8px 0"><input id="card-reader-confirmed" type="checkbox"' +
-            (state.cardWait.readerConfirmed ? ' checked' : '') + '> I pressed Cancel on the card reader and it is back to idle.</label> ' +
-            '<button class="rs-btn" id="card-mark-cancelled"' + (state.cardWait.readerConfirmed ? '' : ' disabled') + '>Mark cancelled</button></div>' : '') +
-          '</div>' :
-          state.cardWait.finishing ?
-          '<div class="rs-card-wait"><p>Press Cancel on the card reader now.</p></div>' :
-          '<div class="rs-card-wait"><p>Waiting for card on terminal...</p><button class="rs-btn" id="card-cancel">Cancel</button></div>') : ""}
         ${refund ? `<p>Refund ${money(refund)} with:</p>
         <div class="rs-modes">${(ex.refund_modes || []).map((m) => `<button data-refund-mode="${esc(m.mode_of_payment)}" ${m.max != null && refund > Number(m.max) + 0.009 ? "disabled" : ""}>${esc(m.mode_of_payment).toUpperCase()}</button>`).join("") || "<p>This register has no way to refund it. Ask a manager to do the return in the Desk.</p>"}</div>
         <p>To refund a card, ask a manager to do the return in the Desk.</p>` : nothingDue ? `<p>The returned items pay for the new ones.</p>
@@ -1345,7 +1416,7 @@
   }
   async function discardSale() {
     const cart = state.cart;
-    if (state.cardWait || state.cardStarting) { rsAlert("Finish the card payment first."); return; }
+    if (state.cardStarting || (state.cardWait && !state.cardWait.timedOut)) { rsAlert("Finish the card payment first."); return; }
     const parkedRef = cart.parked_ref || (/^park-/.test(String(cart.name || "")) ? cart.name : null);
     if (cartEmpty() && !parkedRef) return;
     if (!(await rsConfirm("Discard this sale?"))) return;
@@ -1487,7 +1558,7 @@
   }
   const CARD_GRACE_MS = 3000;
   const CARD_FINAL_WAIT_MS = 30000;
-  const UNKNOWN_CARD_MESSAGE = "Status unknown – check the reader before retrying";
+  const UNKNOWN_CARD_MESSAGE = "Card timed out";
   function cardTimeoutSeconds(value) {
     const n = Number(value);
     if (Number.isFinite(n) && n > 0) return n;
@@ -1511,11 +1582,9 @@
   function unknownCardStatus(waiting) {
     stopCardPoll();
     state.cardWait = {
-      transaction: waiting.transaction, mode: waiting.mode, unknown: true, finishing: true
+      transaction: waiting.transaction, mode: waiting.mode, amount: waiting.amount, unknown: true, timedOut: true, finishing: true
     };
     render();
-    showPayNotice(UNKNOWN_CARD_MESSAGE);
-    recheckUnknownCard();
   }
   // Returns true when the result is definitive and the waiting flow has ended.
   async function handleFinalCardResult(result, waiting) {
@@ -1539,7 +1608,6 @@
     waiting.finishing = true;
     stopCardPoll();
     render();
-    showPayNotice("Press Cancel on the card reader now.");
     try {
       let result = null;
       try {
@@ -1547,24 +1615,14 @@
       } catch (e) { result = null; }
       if (state.cardWait !== waiting) return;
       if (await handleFinalCardResult(result, waiting)) return;
-
-      const finalDeadline = Date.now() + CARD_FINAL_WAIT_MS;
-      while (state.cardWait === waiting && Date.now() < finalDeadline) {
-        await new Promise((resolve) => setTimeout(resolve, Math.min(2000, finalDeadline - Date.now())));
-        if (state.cardWait !== waiting) return;
-        let check = null;
-        try {
-          check = await call("retail_store.pos.helcim.poll_card_payment", {
-            transaction: waiting.transaction, cart: cartPayload(), final: 1
-          });
-        } catch (e) { check = null; }
-        if (state.cardWait !== waiting) return;
-        if (await handleFinalCardResult(check, waiting)) return;
+      if (reason === "cancel") {
+        await markCardCancelled();
+        return;
       }
-      if (state.cardWait === waiting) unknownCardStatus(waiting);
+      unknownCardStatus(waiting);
     } catch (e) {
       unknownCardStatus(waiting);
-      showPayNotice(UNKNOWN_CARD_MESSAGE + ". " + e.message);
+      showPayNotice(e.message);
     }
   }
   async function handleUnknownCardResult(result, waiting) {
@@ -1600,13 +1658,52 @@
       waiting.checking = false;
     }
   }
+  async function cancelCardFromModal() {
+    const waiting = state.cardWait;
+    if (!waiting) return;
+    if (waiting.timedOut) {
+      await markCardCancelled();
+      return;
+    }
+    await finishCardWait(waiting, "cancel");
+  }
+  async function sendCardAgain() {
+    const waiting = state.cardWait;
+    if (!waiting || !waiting.timedOut || waiting.checking) return;
+    waiting.checking = true;
+    try {
+      const result = await call("retail_store.pos.helcim.resend_card_payment", {
+        transaction: waiting.transaction, cart: cartPayload(), amount: waiting.amount
+      });
+      if (result && result.invoice) state.cart.name = result.invoice;
+      if (result && result.status === "Approved") {
+        await finishApprovedCard(result);
+        return;
+      }
+      if (!result || !result.transaction || result.retry_blocked) {
+        showPayNotice((result && result.message) || "The card was not sent again.");
+        return;
+      }
+      const timeout = cardTimeoutSeconds(result.timeout_seconds);
+      state.cardWait = {
+        transaction: result.transaction, mode: waiting.mode, amount: waiting.amount,
+        deadline: Date.now() + timeout * 1000 + CARD_GRACE_MS, timeoutSeconds: timeout
+      };
+      render();
+      scheduleCardPoll();
+    } catch (e) {
+      showPayNotice(e.message);
+    } finally {
+      if (state.cardWait) state.cardWait.checking = false;
+    }
+  }
   async function markCardCancelled() {
     const waiting = state.cardWait;
-    if (!waiting || !waiting.unknown || !waiting.manualCancelAllowed || !waiting.readerConfirmed || waiting.checking) return;
+    if (!waiting || waiting.checking) return;
     waiting.checking = true;
     try {
       const result = await call("retail_store.pos.helcim_manual_cancel.mark_card_payment_cancelled", {
-        transaction: waiting.transaction, reader_cancelled: 1
+        transaction: waiting.transaction
       });
       await handleUnknownCardResult(result, waiting);
     } catch (e) {
@@ -1674,7 +1771,7 @@
         return;
       }
       state.cardWait = {
-        transaction: started.transaction, mode,
+        transaction: started.transaction, mode, amount,
         deadline: Date.now() + timeout * 1000 + CARD_GRACE_MS,
         timeoutSeconds: timeout
       };

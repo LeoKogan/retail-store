@@ -98,12 +98,13 @@ class TestWebCardTimeout(unittest.TestCase):
 		self.h.assert_no_open_card_attempts("S1", [frappe._dict(helcim_transaction="T1")])
 
 	def test_draft_with_a_charge_is_not_thrown_away(self):
-		for status in ("Approved", "Pending", "Timed Out"):
+		for status in ("Approved", "Pending"):
 			self.txn.status = status
 			with self.assertRaises(Exception):
 				self.h.assert_no_live_card_attempt("S1")
-		self.txn.status = "Cancelled"
-		self.h.assert_no_live_card_attempt("S1")
+		for status in ("Cancelled", "Timed Out"):
+			self.txn.status = status
+			self.h.assert_no_live_card_attempt("S1")
 
 	def test_end_wait_records_late_approval_once(self):
 		self.txn.status = "Timed Out"
@@ -132,30 +133,87 @@ class TestWebCardTimeout(unittest.TestCase):
 	def test_retry_records_previous_approval_without_new_charge(self):
 		self.txn.status = "Timed Out"
 		self.api.recheck_transaction.side_effect = lambda t: self.approve()
-		result = self.retry()
-		self.api.recheck_transaction.assert_called_once_with("T1")
+		with patch("retail_store.pos.helcim_manual_cancel._lookup", side_effect=lambda t: self.approve()):
+			result = self.retry()
 		self.assertEqual(result["message"], "Previous card attempt was approved, payment recorded.")
 		self.assertEqual(len(self.inv.payments), 1)
 		self.build.assert_not_called()
 		self.api.start_purchase.assert_not_called()
 
-	def test_retry_blocked_while_unknown(self):
-		for status in ("Pending", "Timed Out"):
-			self.txn.status = status
+	def test_retry_blocked_while_pending(self):
+		self.txn.status = "Pending"
+		with patch("retail_store.pos.helcim_manual_cancel._lookup", side_effect=lambda t: self.status()):
 			result = self.retry()
-			self.assertTrue(result["retry_blocked"])
-			self.assertEqual(result["message"], "Status unknown – check the reader before retrying")
+		self.assertTrue(result["retry_blocked"])
 		self.api.start_purchase.assert_not_called()
+
+	def test_retry_allowed_after_timed_out_when_not_approved(self):
+		self.txn.status = "Timed Out"
+		with patch("retail_store.pos.helcim_manual_cancel._lookup", side_effect=lambda t: self.status()):
+			result = self.retry()
+		self.api.start_purchase.assert_called_once()
+		self.assertEqual(result["transaction"], "T2")
 
 	def test_retry_allowed_after_cancelled(self):
 		self.txn.status = "Cancelled"
-		result = self.retry()
-		self.api.recheck_transaction.assert_called_once_with("T1")
+		with patch("retail_store.pos.helcim_manual_cancel._lookup", side_effect=lambda t: self.status()):
+			result = self.retry()
 		self.api.start_purchase.assert_called_once()
 		self.assertEqual(result["timeout_seconds"], 30)
 
 	def test_failed_recheck_prevents_retry(self):
-		self.api.recheck_transaction.side_effect = RuntimeError("mock lookup failure")
-		with self.assertRaises(RuntimeError):
-			self.retry()
+		with patch("retail_store.pos.helcim_manual_cancel._lookup", side_effect=RuntimeError("mock lookup failure")):
+			result = self.retry()
+		self.assertTrue(result.get("retry_blocked"))
 		self.api.start_purchase.assert_not_called()
+
+	def test_resend_starts_new_attempt_when_not_approved(self):
+		self.txn.status = "Timed Out"
+		with patch("retail_store.pos.helcim_manual_cancel._lookup", side_effect=lambda t: self.status()):
+			result = self.h.resend_card_payment("T1", cart={"name": "S1", "pos_profile": "Register"}, amount=20)
+		self.api.start_purchase.assert_called_once()
+		self.assertEqual(self.api.start_purchase.call_args.args[0], "S1")
+		self.assertEqual(result["transaction"], "T2")
+
+	def test_resend_records_payment_when_previous_approved(self):
+		self.txn.status = "Timed Out"
+		with patch("retail_store.pos.helcim_manual_cancel._lookup", side_effect=lambda t: self.approve()):
+			result = self.h.resend_card_payment("T1", cart={"name": "S1", "pos_profile": "Register"}, amount=20)
+		self.assertEqual(result["status"], "Approved")
+		self.assertTrue(result.get("previous_approved"))
+		self.assertEqual(len(self.inv.payments), 1)
+		self.api.start_purchase.assert_not_called()
+
+	def test_resend_refuses_when_helcim_unreachable(self):
+		self.txn.status = "Timed Out"
+		with patch("retail_store.pos.helcim_manual_cancel._lookup", side_effect=RuntimeError("offline")):
+			with self.assertRaises(Exception):
+				self.h.resend_card_payment("T1", cart={"name": "S1", "pos_profile": "Register"}, amount=20)
+		self.api.start_purchase.assert_not_called()
+
+	def test_resend_refuses_while_reader_pending(self):
+		self.txn.status = "Pending"
+		with patch("retail_store.pos.helcim_manual_cancel._lookup", side_effect=lambda t: self.status()):
+			with self.assertRaises(Exception):
+				self.h.resend_card_payment("T1", cart={"name": "S1", "pos_profile": "Register"}, amount=20)
+		self.api.start_purchase.assert_not_called()
+
+	def test_discard_allowed_after_timeout_confirmed_not_approved(self):
+		self.txn.status = "Timed Out"
+		with patch("retail_store.pos.helcim_manual_cancel._lookup", side_effect=lambda t: self.status()):
+			self.h.assert_discard_card_attempts("S1")
+		self.txn.status = "Cancelled"
+		self.h.assert_discard_card_attempts("S1")
+
+	def test_discard_refused_when_approved_pending_or_unreachable(self):
+		for status in ("Approved", "Pending"):
+			self.txn.status = status
+			with self.assertRaises(Exception):
+				self.h.assert_discard_card_attempts("S1")
+		self.txn.status = "Timed Out"
+		with patch("retail_store.pos.helcim_manual_cancel._lookup", side_effect=lambda t: self.approve()):
+			with self.assertRaises(Exception):
+				self.h.assert_discard_card_attempts("S1")
+		with patch("retail_store.pos.helcim_manual_cancel._lookup", side_effect=RuntimeError("offline")):
+			with self.assertRaises(Exception):
+				self.h.assert_discard_card_attempts("S1")
