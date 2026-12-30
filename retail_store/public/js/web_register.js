@@ -924,6 +924,7 @@
         </div>
         ${hasCustomer ? "" : '<p style="margin-top:16px">Add a customer to pay with the following options:</p>'}
         <div class="rs-modes">
+          <button data-special="loyalty" ${hasCustomer ? "" : "disabled"}>Loyalty</button>
           <button data-special="layaway" ${hasCustomer ? "" : "disabled"}>Layaway</button>
           <button data-special="credit" ${hasCustomer ? "" : "disabled"}>Store credit</button>
           <button data-special="account" ${hasCustomer && !ex ? "" : "disabled"}>On account</button>
@@ -1322,6 +1323,7 @@
       manual_sale_discount_percentage: sale.manual_sale_discount_percentage || 0,
       manual_sale_discount_amount: sale.manual_sale_discount_amount || 0,
       manual_whole_sale: sale.manual_whole_sale || 0,
+      redeem_loyalty_points: sale.redeem_loyalty_points || 0,
     });
     state.returnSource = null;
     writeParked(rows.filter((p) => p.name !== name));
@@ -1755,6 +1757,13 @@
     if (kind === "credit") {
       const info = await call("retail_store.store_credit.get_till_credit", { customer: state.cart.customer, pos_profile: state.boot.pos_profile });
       await recordTender(info.mode_of_payment, Math.min(info.balance, state.priced.remaining || state.priced.grand_total));
+      return;
+    }
+    if (kind === "loyalty") {
+      // PR 22 register: redeem the customer's loyalty points on this sale when it is paid.
+      state.cart.redeem_loyalty_points = 1;
+      await price();
+      rsAlert("Loyalty points will be redeemed on this sale when it is paid.");
       return;
     }
     if (kind === "layaway") {

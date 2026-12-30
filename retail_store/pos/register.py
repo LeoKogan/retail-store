@@ -37,14 +37,36 @@ DISPLAY_KEY = "retail_web_pos_display"
 SALE = "Sales Invoice"
 
 
-def _open_shift(user: str | None = None):
+def _open_shift(user: str | None = None, pos_profile: str | None = None):
+	"""Open POS Opening Entry for this cashier, or for their profile if another user opened it.
+
+	Shared register opening, as on the PR 22 register: a cashier can sell on a register
+	that a colleague opened, instead of being told to open it again.
+	"""
 	user = user or frappe.session.user
-	return frappe.db.get_value(
+	fields = ["name", "pos_profile", "company", "period_start_date", "user"]
+	own = frappe.db.get_value(
 		"POS Opening Entry",
 		{"user": user, "status": "Open", "docstatus": 1},
-		["name", "pos_profile", "company", "period_start_date"],
+		fields,
 		as_dict=True,
 	)
+	if own and (not pos_profile or own.pos_profile == pos_profile):
+		return own
+	profile = pos_profile
+	if not profile:
+		profiles = list_pos_profiles()
+		profile = _preferred_profile(profiles, own)
+	if not profile:
+		return own
+	shared = frappe.db.get_value(
+		"POS Opening Entry",
+		{"pos_profile": profile, "status": "Open", "docstatus": 1},
+		fields,
+		as_dict=True,
+		order_by="period_start_date desc",
+	)
+	return shared or own
 
 
 def _preferred_profile(profiles: list[str], shift) -> str | None:
@@ -408,7 +430,7 @@ def _hold(doc, shift, device_id=None) -> None:
 
 
 def _need_shift(pos_profile):
-	shift = _open_shift()
+	shift = _open_shift(pos_profile=pos_profile)
 	message = sale_opening_error(shift, pos_profile)
 	if message:
 		frappe.throw(_(message))
