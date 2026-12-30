@@ -239,6 +239,11 @@ role_home_page = {
 
 # Loyalty: earn points on the PRE-TAX amount. See retail_store/loyalty.py.
 doc_events = {
+    # Uppercase SKU rule: new Items get item_code (and name) in capital letters.
+    "Item": {
+        "before_insert": "retail_store.sku_case.before_insert",
+        "validate": "retail_store.sku_case.validate",
+    },
     "Helcim Transaction": {
         "before_save": "retail_store.pos.helcim.flag_discarded_sale_approval",
     },
