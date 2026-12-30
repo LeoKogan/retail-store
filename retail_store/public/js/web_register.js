@@ -429,6 +429,7 @@
       ${state.modal ? modalView() : ""}`;
     const page = root.querySelector(":scope > .rs-page");
     const title = page && page.querySelector(":scope > h1");
+    if (page && state.page === "cash") page.classList.add("rs-cash-page");
     if (title) {
       const head = document.createElement("div");
       head.className = "rs-page-head";
@@ -2167,33 +2168,230 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     return closePaymentRows(ctx).reduce((n, m) => n + (m.is_cash ? cashCounted(ctx) : Number(m.system_tracked ? m.expected_amount : (state.close.counted[m.mode_of_payment] || 0))), 0);
   }
 
+  let cashRefreshSequence = 0;
+  let cashSaving = false;
+  let cashToastTimer = null;
+
+  function showCashToast(message) {
+    const previous = document.getElementById("rs-cash-toast");
+    if (previous) previous.remove();
+    clearTimeout(cashToastTimer);
+    const toast = document.createElement("div");
+    toast.id = "rs-cash-toast";
+    toast.className = "rs-toast rs-cash-toast";
+    toast.setAttribute("role", "status");
+    toast.setAttribute("aria-live", "polite");
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    cashToastTimer = setTimeout(() => toast.remove(), 4000);
+  }
+
   async function loadCash() {
     const box = root.querySelector("#cash-box");
+    if (!box) return;
+    if (!state.boot.shift) {
+      box.innerHTML = '<section class="rs-cash-card"><dl class="rs-cash-header"><div><dt>Register</dt><dd>' + esc(state.boot.pos_profile || "—") +
+        '</dd></div><div><dt>Open shift</dt><dd>No open shift</dd></div><div><dt>Cashier</dt><dd>' + esc(state.boot.full_name || state.boot.user || "—") +
+        '</dd></div></dl><p>Open the register before managing cash. <a href="/register?view=open">Open register</a></p></section>';
+      return;
+    }
+    const opening = state.boot.shift.name;
+    let ctx;
+    try {
+      ctx = await call("retail_store.pos.till_cash.get_web_cash_management", { pos_opening_entry: opening });
+    } catch (e) {
+      box.innerHTML = '<section class="rs-cash-card"><p class="rs-error">' + esc(e.message || "Cash management could not be loaded.") + '</p><button type="button" class="rs-link" id="cash-retry">Try again</button></section>';
+      box.querySelector("#cash-retry").onclick = () => loadCash();
+      return;
+    }
 
-    if (!state.boot.shift) { box.innerHTML = "<p>Open the register first.</p>"; return; }
-    const ctx = await call("retail_store.pos.till_cash.get_till_cash_context", { pos_opening_entry: state.boot.shift.name });
-    box.innerHTML = `
-      <p>Net movement ${money(ctx.net_movement)}</p>
-      <select id="cash-dir"><option>In</option><option>Out</option></select>
-      <input id="cash-amt" type="number" step="0.01" placeholder="Amount">
-      <select id="cash-reason"></select>
-      <input id="cash-note" placeholder="Note">
-      <button class="rs-btn primary" id="cash-save">Record</button>
-      <table class="rs-table">${(ctx.movements || []).map((m) => `<tr><td>${esc(m.name)}</td><td>${esc(m.direction)}</td><td>${money(m.amount)}</td><td>${esc(m.reason)}</td></tr>`).join("")}</table>`;
-    const direction = root.querySelector("#cash-dir");
-    const showReasons = () => {
-      root.querySelector("#cash-reason").innerHTML = (ctx.reasons || []).filter((r) => !r.direction || r.direction === direction.value)
-        .map((r) => `<option value="${esc(r.name)}">${esc(r.reason_name)}</option>`).join("");
+    box.innerHTML = [
+      '<section class="rs-cash-card"><dl class="rs-cash-header">',
+      '<div><dt>Register</dt><dd>' + esc(ctx.pos_profile) + '</dd></div>',
+      '<div><dt>Open shift</dt><dd>' + esc(ctx.pos_opening_entry) + (ctx.opening_time ? '<small>Opened ' + esc(formatRegisterTime(ctx.opening_time)) + '</small>' : '') + '</dd></div>',
+      '<div><dt>Cashier</dt><dd>' + esc(ctx.cashier_name || ctx.cashier) + (ctx.opened_by && ctx.opened_by !== ctx.cashier ? '<small>Shift opened by ' + esc(ctx.opened_by_name || ctx.opened_by) + '</small>' : '') + '</dd></div>',
+      '</dl></section>',
+      '<div class="rs-cash-layout">',
+      '<section class="rs-cash-card rs-cash-entry"><h2>Record cash movement</h2>',
+      '<form id="cash-form" novalidate>',
+      '<div class="rs-cash-directions" role="group" aria-label="Cash movement type">',
+      '<button type="button" class="rs-cash-direction rs-cash-in" data-cash-direction="In" aria-pressed="true"><span aria-hidden="true">+</span> Pay in</button>',
+      '<button type="button" class="rs-cash-direction rs-cash-out" data-cash-direction="Out" aria-pressed="false"><span aria-hidden="true">−</span> Pay out</button>',
+      '</div><div class="rs-cash-fields">',
+      '<div class="rs-cash-field rs-cash-amount-field"><label for="cash-amt">Amount</label>',
+      '<div class="rs-cash-amount"><span aria-hidden="true">$</span><input id="cash-amt" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required aria-describedby="cash-amt-error"></div>',
+      '<div class="rs-error" id="cash-amt-error" role="alert" hidden></div></div>',
+      '<div class="rs-cash-field"><label for="cash-reason">Reason</label>',
+      '<select id="cash-reason" required aria-describedby="cash-reason-error"></select>',
+      '<div class="rs-error" id="cash-reason-error" role="alert" hidden></div></div>',
+      '<div class="rs-cash-field"><label for="cash-note" id="cash-note-label">Note (optional)</label>',
+      '<input id="cash-note" type="text" placeholder="Add a note" aria-describedby="cash-note-error">',
+      '<div class="rs-error" id="cash-note-error" role="alert" hidden></div></div>',
+      '</div><div class="rs-cash-actions"><button type="submit" class="rs-btn primary" id="cash-save">Record</button></div>',
+      '</form></section>',
+      '<section class="rs-cash-card rs-cash-summary" id="cash-summary" aria-label="Cash drawer summary"></section>',
+      '</div><section class="rs-cash-card" id="cash-movements"></section>'
+    ].join("");
+
+    const find = (selector) => box.querySelector(selector);
+    const form = find("#cash-form");
+    const amount = find("#cash-amt");
+    const reason = find("#cash-reason");
+    const note = find("#cash-note");
+    const save = find("#cash-save");
+    let direction = "In";
+
+    const signedMoney = (value) => {
+      const n = Number(value) || 0;
+      return n > 0 ? "+" + money(n) : n < 0 ? "−" + money(Math.abs(n)) : money(0);
     };
-    direction.onchange = showReasons;
-    showReasons();
-    root.querySelector("#cash-save").onclick = async () => {
-      await call("retail_store.pos.till_cash.record_till_cash_movement", {
-        pos_opening_entry: state.boot.shift.name, direction: val("#cash-dir"), amount: val("#cash-amt"),
-        reason: val("#cash-reason"), note: val("#cash-note"),
+    const badge = (dir) => '<span class="rs-cash-badge ' + (dir === "In" ? "rs-cash-in" : "rs-cash-out") + '">' + esc(dir) + '</span>';
+
+    function drawDetails() {
+      const s = ctx.summary || {};
+      const line = (label, value, cls) => '<div class="rs-cash-summary-row ' + (cls || "") + '"><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>';
+      find("#cash-summary").innerHTML = '<div class="rs-cash-summary-head"><h2>Cash drawer</h2><a href="/register?view=open">Close register</a></div><dl>' +
+        line("Opening float", money(s.opening_float)) +
+        line("Cash sales", money(s.cash_sales)) +
+        (Number(s.deposits) ? line("Layaway and on-account cash", signedMoney(s.deposits)) : "") +
+        line("Pay-ins", signedMoney(s.pay_ins)) +
+        line("Pay-outs", signedMoney(-Number(s.pay_outs || 0))) +
+        (Number(s.other) ? line("Other adjustments", signedMoney(s.other)) : "") +
+        line("Expected cash in drawer", money(s.expected_cash), "rs-cash-expected") +
+        '</dl><p class="rs-cash-help">Cash sales are net of change and refunds.</p>';
+
+      const movements = ctx.movements || [];
+      find("#cash-movements").innerHTML = '<h2>Cash movements this shift</h2><div class="rs-cash-table-wrap"><table class="rs-table rs-cash-table">' +
+        '<thead><tr><th>Time</th><th>In/Out</th><th>Reason</th><th>Note</th><th class="rs-cash-number">Amount</th><th>Cashier</th></tr></thead><tbody>' +
+        (movements.map((m) => '<tr><td class="rs-cash-time">' + esc(formatInvoiceTime(m)) + '</td><td>' + badge(m.direction) +
+          '</td><td>' + esc(m.reason) + '</td><td>' + (m.note ? esc(m.note) : "—") +
+          '</td><td class="rs-cash-number">' + esc(signedMoney(m.direction === "In" ? Math.abs(Number(m.amount)) : -Math.abs(Number(m.amount)))) +
+          '</td><td>' + esc(m.cashier_name || m.posted_by) + '</td></tr>').join("") ||
+          '<tr><td colspan="6" class="rs-cash-empty">No cash movements recorded during this shift.</td></tr>') +
+        '</tbody><tfoot><tr><th colspan="4">Net total</th><th class="rs-cash-number" id="cash-net">' + esc(signedMoney(ctx.net_movement)) + '</th><th></th></tr></tfoot></table></div>';
+    }
+
+    function setError(field, message) {
+      const error = find("#" + field.id + "-error");
+      error.textContent = message || "";
+      error.hidden = !message;
+      if (message) field.setAttribute("aria-invalid", "true");
+      else field.removeAttribute("aria-invalid");
+    }
+    const allowedReasons = () => (ctx.reasons || []).filter((r) => !r.direction || r.direction === direction);
+    function updateNote() {
+      const selected = allowedReasons().find((r) => r.name === reason.value);
+      const required = !!(selected && Number(selected.requires_note));
+      find("#cash-note-label").textContent = required ? "Note (required)" : "Note (optional)";
+      note.required = required;
+      if (!required) setError(note, "");
+    }
+    function showDirection() {
+      box.querySelectorAll("[data-cash-direction]").forEach((button) => {
+        const active = button.dataset.cashDirection === direction;
+        button.setAttribute("aria-pressed", active ? "true" : "false");
+        button.classList.toggle("active", active);
       });
-      loadCash();
+      const choices = allowedReasons();
+      const selected = choices.some((r) => r.name === reason.value) ? reason.value : "";
+      reason.innerHTML = '<option value="">' + (choices.length ? "Choose a reason" : "No reasons available") + '</option>' +
+        choices.map((r) => '<option value="' + esc(r.name) + '">' + esc(r.reason_name || r.name) + '</option>').join("");
+      reason.value = selected;
+      updateNote();
+    }
+    function setBusy(busy) {
+      save.disabled = busy;
+      save.textContent = busy ? "Recording…" : "Record";
+      box.querySelectorAll("[data-cash-direction]").forEach((button) => { button.disabled = busy; });
+      reason.disabled = busy;
+      amount.readOnly = busy;
+      note.readOnly = busy;
+    }
+
+    box.querySelectorAll("[data-cash-direction]").forEach((button) => {
+      button.onclick = () => {
+        if (cashSaving) return;
+        direction = button.dataset.cashDirection;
+        setError(reason, "");
+        showDirection();
+      };
+    });
+    amount.oninput = () => setError(amount, "");
+    reason.onchange = () => { setError(reason, ""); updateNote(); };
+    note.oninput = () => setError(note, "");
+
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      if (cashSaving) return;
+      const raw = String(amount.value || "").trim();
+      const value = Number(raw);
+      let amountError = "";
+      if (!raw || !Number.isFinite(value) || value <= 0 || Math.round(value * 100) <= 0) {
+        amountError = "Enter an amount greater than 0.";
+      } else if (!/^\d*(?:\.\d{1,2})?$/.test(raw)) {
+        amountError = "Enter an amount with no more than 2 decimal places.";
+      }
+      const selected = allowedReasons().find((r) => r.name === reason.value);
+      const enteredNote = note.value.trim();
+      setError(amount, amountError);
+      setError(reason, selected ? "" : "Choose a reason.");
+      setError(note, selected && Number(selected.requires_note) && !enteredNote ? "Enter a note for this reason." : "");
+      const invalid = [amount, reason, note].find((field) => field.getAttribute("aria-invalid") === "true");
+      if (invalid) { invalid.focus(); return; }
+
+      let recorded;
+      cashSaving = true;
+      setBusy(true);
+      try {
+        recorded = await call("retail_store.pos.till_cash.record_till_cash_movement", {
+          pos_opening_entry: opening, direction: direction, amount: value,
+          reason: selected.name, note: enteredNote,
+        });
+      } catch (e) {
+        setBusy(false);
+        cashSaving = false;
+        return;
+      }
+      cashSaving = false;
+      setBusy(false);
+
+      const recordedDirection = direction;
+      direction = "In";
+      amount.value = "";
+      reason.value = "";
+      note.value = "";
+      [amount, reason, note].forEach((field) => setError(field, ""));
+      showDirection();
+      showCashToast((recordedDirection === "In" ? "Pay in" : "Pay out") + " of " + money(value) + " recorded.");
+      if (window.rsClearRegisterError) window.rsClearRegisterError();
+
+      const old = find("#cash-refresh-error");
+      if (old) old.remove();
+      const sequence = ++cashRefreshSequence;
+      try {
+        const fresh = await call("retail_store.pos.till_cash.get_web_cash_management", { pos_opening_entry: opening });
+        if (sequence !== cashRefreshSequence) return;
+        ctx = fresh;
+        drawDetails();
+      } catch (e) {
+        // The movement is already saved. Add it locally and ask the cashier to refresh the totals.
+        if (recorded) {
+          ctx.movements = [Object.assign({}, recorded, { cashier_name: ctx.cashier_name })].concat(ctx.movements || []);
+          ctx.net_movement = Math.round((Number(ctx.net_movement || 0) + (recordedDirection === "In" ? value : -value)) * 100) / 100;
+          drawDetails();
+        }
+        const warning = document.createElement("p");
+        warning.id = "cash-refresh-error";
+        warning.className = "rs-error";
+        warning.textContent = "The movement was recorded, but the drawer summary could not be refreshed. Refresh the page to see current totals.";
+        find("#cash-summary").appendChild(warning);
+      }
     };
+
+    showDirection();
+    drawDetails();
+    setBusy(cashSaving);
+    formatMoneyInputs();
   }
 
   function val(sel) { const el = root.querySelector(sel); return el ? el.value : ""; }

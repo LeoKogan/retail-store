@@ -16,6 +16,9 @@ def get_context(context):
 	if not is_staff(user):
 		raise frappe.PermissionError(frappe._("The staff portal is only available to staff."))
 
+	from retail_store.assets import set_asset_context
+
+	set_asset_context(context)
 	context.retail_menu_page = True
 	menu = get_menu()
 	context.title = "Staff portal"

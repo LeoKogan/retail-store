@@ -229,6 +229,10 @@ expected amount, counted amount, over/short and the cashier's note.
 Bill and coin counting is available for CAD companies; other currencies use a
 single cash amount.
 
+The web register's **Cash management** page records pay-ins and pay-outs, lists the current shift`s submitted movements newest first, and shows the same expected cash as the Close register page.
+
+Website CSS and JavaScript use content-based version URLs from `retail_store/assets.py`, so browsers load changed files after a deployment without manually changing asset versions.
+
 ## Project structure
 
 | Path | Purpose |
