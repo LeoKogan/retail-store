@@ -763,7 +763,8 @@ def discard_sale(name: str | None = None, device_id: str | None = None) -> dict:
 		doc = _get_draft(name)
 		if device_id and doc.retail_device_id and doc.retail_device_id != device_id:
 			frappe.throw(_("This parked sale belongs to another register browser."))
-		assert_no_live_card_attempt(name)
+		from retail_store.pos.helcim import assert_discard_card_attempts
+		assert_discard_card_attempts(name)
 		# Till roles can't delete invoices. This is only ever a draft of the web register.
 		frappe.delete_doc(SALE, name, ignore_permissions=True)
 	return {"ok": True}

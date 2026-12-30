@@ -18,7 +18,7 @@ SALE = "Sales Invoice"
 TRANSACTION = "Helcim Transaction"
 OPEN_STATUSES = ("Pending", "Timed Out")
 NO_CHARGE_STATUSES = ("Declined", "Cancelled")
-UNKNOWN_CARD_MESSAGE = "Status unknown – check the reader before retrying"
+UNKNOWN_CARD_MESSAGE = "Card timed out"
 DEFAULT_TIMEOUT_SECONDS = 30
 
 
@@ -75,9 +75,28 @@ def _purchases(invoice_name) -> list:
 
 
 def has_live_card_attempt(invoice_name) -> bool:
-	"""A card was charged for this draft, or may still be. Such a draft must not be thrown away."""
-	return any(row.status == "Approved" or row.status in OPEN_STATUSES for row in _purchases(invoice_name))
+	"""A card was charged, or is still pending. Timed Out is not live once it is not approved."""
+	return any(row.status in ("Approved", "Pending") for row in _purchases(invoice_name))
 
+
+
+def assert_discard_card_attempts(invoice_name) -> None:
+	"""A draft may be discarded after a timed-out or cancelled attempt, never if a charge is approved or pending."""
+	for row in _purchases(invoice_name):
+		if row.status == "Approved":
+			frappe.throw(_("A card payment was approved for this sale, so it cannot be discarded."), title=_("Card payment on this sale"))
+		if row.status == "Pending":
+			frappe.throw(_("A card payment is still waiting on the reader, so this sale cannot be discarded."), title=_("Card payment open"))
+		if row.status == "Timed Out":
+			from retail_store.pos.helcim_manual_cancel import _lookup
+			try:
+				checked = _lookup(row.name)
+			except Exception:
+				frappe.throw(_("Could not check Helcim, so this sale was not discarded."))
+			if checked.get("status") == "Approved":
+				frappe.throw(_("A card payment was approved for this sale, so it cannot be discarded."), title=_("Card payment on this sale"))
+			if checked.get("status") == "Pending":
+				frappe.throw(_("The card reader is still busy, so this sale cannot be discarded."))
 
 def assert_no_live_card_attempt(invoice_name) -> None:
 	if has_live_card_attempt(invoice_name):
@@ -116,7 +135,18 @@ def _previous_attempt(data) -> dict | None:
 		return None
 	_get_draft(data["name"])
 	for attempt in attempts:
-		status = dict(_api().recheck_transaction(attempt.name) or {})
+		from retail_store.pos.helcim_manual_cancel import _lookup
+		try:
+			status = _lookup(attempt.name)
+		except Exception:
+			return {
+				"status": "Timed Out",
+				"transaction": attempt.name,
+				"invoice": data["name"],
+				"retry_blocked": True,
+				"timed_out": True,
+				"message": _("Could not check Helcim. The card was not sent again."),
+			}
 		state = status.get("status")
 		if state == "Approved":
 			return {
@@ -124,13 +154,16 @@ def _previous_attempt(data) -> dict | None:
 				"previous_approved": True,
 				"message": _("Previous card attempt was approved, payment recorded."),
 			}
-		if state not in NO_CHARGE_STATUSES and state not in ("Refunded", "Reversed"):
+		if state in ("Timed Out", "Cancelled", "Declined") or state in NO_CHARGE_STATUSES:
+			continue
+		if state not in ("Refunded", "Reversed"):
 			return {
-				"status": "Unknown",
+				"status": "Timed Out" if state == "Timed Out" else state,
 				"transaction": attempt.name,
 				"invoice": data["name"],
 				"retry_blocked": True,
-				"message": _(UNKNOWN_CARD_MESSAGE),
+				"timed_out": True,
+				"message": _("Card timed out. The reader is still busy, or the result is not confirmed."),
 			}
 	return None
 
@@ -217,3 +250,71 @@ def end_card_wait(transaction, reason="timeout") -> dict:
 	"""Recheck Helcim when waiting ends. Never cancels the reader."""
 	require_till()
 	return {**_result(transaction, _api().recheck_transaction(transaction)), "reason": reason}
+
+
+@frappe.whitelist(methods=["POST"])
+def resend_card_payment(transaction=None, cart=None, amount=None) -> dict:
+	"""Send the same draft and amount again, only after Helcim confirms the previous attempt was not approved."""
+	from retail_store.pos.helcim_manual_cancel import _lookup
+
+	require_till()
+	if not transaction:
+		frappe.throw(_("No card attempt to send again."))
+	try:
+		checked = _lookup(transaction)
+	except Exception as exc:
+		frappe.throw(_("Could not check Helcim. The card was not sent again. {0}").format(str(exc)))
+	if checked.get("status") == "Approved":
+		recorded = _result(transaction, checked)
+		recorded["previous_approved"] = True
+		recorded["message"] = _("Previous card attempt was approved, payment recorded.")
+		return recorded
+	if checked.get("status") == "Pending":
+		frappe.throw(_("The card reader is still busy. Wait, then send again."))
+	if checked.get("status") not in ("Timed Out", "Cancelled", "Declined"):
+		frappe.throw(_("The previous card attempt is not confirmed as unpaid, so it was not sent again."))
+
+	data = parse_json(cart, {})
+	invoice = checked.get("invoice") or frappe.db.get_value(TRANSACTION, transaction, "invoice")
+	if invoice:
+		data["name"] = invoice
+	charge = money(amount if amount not in (None, "") else frappe.db.get_value(TRANSACTION, transaction, "amount"))
+	return start_card_payment(cart=data, amount=charge)
+
+
+@frappe.whitelist()
+def open_card_attempt(pos_profile=None, device_id=None) -> dict | None:
+	"""The open card-attempt draft for this register and cashier, if the cart was lost on reload."""
+	require_till()
+	if not frappe.db.exists("DocType", TRANSACTION):
+		return None
+	filters = {"invoice_doctype": SALE, "transaction_type": "Purchase", "status": ["in", ["Pending", "Timed Out"]]}
+	rows = frappe.get_all(
+		TRANSACTION,
+		filters=filters,
+		fields=["name", "status", "amount", "invoice", "creation"],
+		order_by="creation desc",
+		limit_page_length=20,
+	)
+	from retail_store.pos.register import _invoice_payload
+
+	for row in rows:
+		if not row.invoice or not frappe.db.exists(SALE, row.invoice):
+			continue
+		doc = frappe.get_doc(SALE, row.invoice)
+		if cint(doc.docstatus) != 0:
+			continue
+		if pos_profile and doc.get("pos_profile") and doc.pos_profile != pos_profile:
+			continue
+		if device_id and doc.get("retail_device_id") and doc.retail_device_id != device_id:
+			continue
+		if doc.owner != frappe.session.user and frappe.session.user != "Administrator":
+			continue
+		payload = _invoice_payload(doc)
+		payload["cart"] = parse_json(doc.get("retail_cart"), None)
+		payload["transaction"] = row.name
+		payload["card_status"] = row.status
+		payload["card_amount"] = row.amount
+		payload["timeout_seconds"] = timeout_seconds()
+		return payload
+	return None

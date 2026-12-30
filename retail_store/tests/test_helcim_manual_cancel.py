@@ -19,7 +19,7 @@ class TestManualCardCancellation(unittest.TestCase):
 	"""Closing an unknown card attempt. All Helcim requests are mocked."""
 
 	def setUp(self):
-		self.base = base.TestWebCardTimeout("test_retry_blocked_while_unknown")
+		self.base = base.TestWebCardTimeout("test_retry_blocked_while_pending")
 		self.base.setUp()
 		self.addCleanup(self.base.doCleanups)
 		b = self.base
@@ -95,17 +95,11 @@ class TestManualCardCancellation(unittest.TestCase):
 		kw.setdefault("reader_cancelled", True)
 		return self.m.mark_card_payment_cancelled("T1", **kw)
 
-	def test_reader_confirmation_is_required_for_managers_and_cashiers(self):
-		for user in ("manager@example.com", "cashier@example.com"):
-			frappe.session.user = user
-			with self.assertRaises(Exception):
-				self.m.mark_card_payment_cancelled("T1")
-			for value in (False, 0, "0", None):
-				with self.assertRaises(Exception):
-					self.cancel(reader_cancelled=value)
-			self.assertEqual(self.txn.status, "Timed Out")
-		self.assertEqual(self.comments, [])
-		self.base.api.recheck_transaction.assert_not_called()
+	def test_cashier_can_cancel_without_reader_checkbox(self):
+		frappe.session.user = "cashier@example.com"
+		result = self.m.mark_card_payment_cancelled("T1")
+		self.assertEqual(result["status"], "Cancelled")
+		self.assertEqual(self.txn.status, "Cancelled")
 
 	def test_reader_confirmation_is_saved_in_audit(self):
 		self.manager()

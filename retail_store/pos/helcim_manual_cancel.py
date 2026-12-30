@@ -10,7 +10,7 @@ from frappe.utils import cint, flt, now
 from retail_store.pos.access import require_till
 from retail_store.pos.helcim import OPEN_STATUSES, TRANSACTION, _api, _result
 
-MANUAL_PREFIX = "Retail register: Cancelled after checking reader"
+MANUAL_PREFIX = "Retail register: Cancelled by cashier"
 READER_CONFIRMATION = "I pressed Cancel on the card reader and it is back to idle."
 
 
@@ -74,8 +74,7 @@ def mark_card_payment_cancelled(transaction: str, reader_cancelled=0) -> dict:
 	"""Close an unknown attempt. Helcim is asked one last time: an approval is recorded, never cancelled."""
 	require_till()
 	_load_transaction(transaction)
-	if not cint(reader_cancelled):
-		frappe.throw(_("Confirm that you pressed Cancel on the card reader and that it is back to idle."))
+	# The cashier may cancel without a manager and without confirming the reader.
 	result = _lookup(transaction)
 	if result.get("status") not in OPEN_STATUSES:
 		return result
