@@ -186,4 +186,7 @@ def helcim_reconciliation(opening) -> dict:
 			transactions.setdefault(t.name, t)
 
 	result = match_transactions(list(transactions.values()), payments)
+	from retail_store.pos.helcim_manual_cancel import manual_cancellations
+
+	result["manual_cancellations"] = manual_cancellations(list(transactions.values()))
 	return result
