@@ -119,6 +119,10 @@
   window.rsRegisterError = function (message) {
     showRegisterNotice(message, true);
   };
+  // Clears a persistent register error once the cart is valid again.
+  window.rsClearRegisterError = function () {
+    if (notice && notice.dataset.persistent === "1") clearNotice();
+  };
 
   window.rsAlert = function (message) {
     if (document.getElementById("rs-register")) {

@@ -107,6 +107,8 @@
     const priced = await call("retail_store.pos.register.price_cart", { cart: cartPayload() });
     if (state.cart !== cart) return;
     state.priced = priced;
+    // A successful re-price means the cart is valid, so drop any stale refusal.
+    if (typeof window !== "undefined" && window.rsClearRegisterError) window.rsClearRegisterError();
     render();
   }
 
