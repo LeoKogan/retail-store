@@ -1,3 +1,12 @@
+/* Register opening lock */
+.rs-web-pos .rs-opening-banner {
+  border: 2px solid var(--red-500, #b42318);
+  background: var(--red-50, #fff1f0);
+  color: var(--text-color, #7a1c14);
+}
+.rs-web-pos .rs-opening-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+.rs-web-pos .rs-opening-banner p { margin: 8px 0 0; }
+
 /* Web register (/register, /register-display). Scoped so desk POS CSS from
    theme PRs #20/#21 (pos_retail.css, pos_register.css) is left alone. */
 body:has(.rs-web-pos) .page-breadcrumbs { display: none !important; }
