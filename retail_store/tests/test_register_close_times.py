@@ -102,6 +102,7 @@ class TestRegisterCloseAndTimes(unittest.TestCase):
 		self.invoice("RET", [("Exchange Clearing", -18.90), ("Cash", -5)], is_return=1, linked=False)
 		self.invoice("NEW", [("Exchange Clearing", 18.90), ("Cash", 2)])
 		self.invoice("SALE", [("Cash", 40)])
+		next(row for row in self.data["Sales Invoice"] if row.name == "RET").return_against = "SALE"
 
 	def test_exchange_nets_to_zero_and_refunds_are_signed(self):
 		self.exchange()
@@ -125,6 +126,55 @@ class TestRegisterCloseAndTimes(unittest.TestCase):
 			Row(parent="Exchange Alias", company="Company", default_account="Exchange Clearing - CG"))
 		self.invoice("A", [("Exchange Alias", 10, {"account": "Exchange Clearing - CG"})])
 		self.assertNotIn("Exchange Alias", [r["mode_of_payment"] for r in self.cp.expected_rows(self.opening)])
+
+	def test_close_excludes_sessionless_returns_and_keeps_related_returns(self):
+		self.invoice("SALE", [("Cash", 180.20)])
+		self.invoice("LINKED-RETURN", [("Cash", -10)], is_return=1)
+		previous = {
+			"00002": 40.54, "00006": 40, "00007": 40, "00019": 40,
+			"00021": 40, "00023": 40, "00025": 40,
+		}
+		self.invoice("PREVIOUS-SALE", [("Cash", 500)], opening="OPEN-OLD")
+		for i, (suffix, amount) in enumerate(previous.items()):
+			name = "ACC-SINV-2026-" + suffix
+			self.invoice(name, [("Cash", -amount)], is_return=1, linked=False)
+			if i % 2:
+				self.data["Sales Invoice"][-1].return_against = "PREVIOUS-SALE"
+
+		rows = self.cp.expected_rows(self.opening)
+		cash = next(r["expected_amount"] for r in rows if r["mode_of_payment"] == "Cash")
+		self.assertAlmostEqual(cash, 270.20, places=2)
+		self.assertEqual(set(self.cp.session_invoices(self.opening)), {"SALE", "LINKED-RETURN"})
+
+		self.invoice("RELATED-RETURN", [("Cash", -5)], is_return=1, linked=False)
+		self.data["Sales Invoice"][-1].return_against = "SALE"
+		self.invoice("OTHER-SESSION-RETURN", [("Cash", -8)], is_return=1, opening="OPEN-OLD")
+		self.data["Sales Invoice"][-1].return_against = "SALE"
+		self.invoice("DRAFT-RETURN", [("Cash", -9)], is_return=1, linked=False, docstatus=0)
+		self.data["Sales Invoice"][-1].return_against = "SALE"
+
+		self.assertEqual(
+			set(self.cp.session_invoices(self.opening)),
+			{"SALE", "LINKED-RETURN", "RELATED-RETURN"},
+		)
+		rows = self.cp.expected_rows(self.opening)
+		cash = next(r["expected_amount"] for r in rows if r["mode_of_payment"] == "Cash")
+		self.assertAlmostEqual(cash, 265.20, places=2)
+
+	def test_return_summary_excludes_sessionless_returns(self):
+		self.invoice("SALE", [("Cash", 20)])
+		self.invoice("RETURN", [("Cash", -5)], is_return=1)
+		self.invoice("UNLINKED", [("Cash", -8)], is_return=1, linked=False)
+		from unittest.mock import Mock
+		frappe.db.has_column = Mock(return_value=False)
+		frappe.db.sql = Mock(return_value=[
+			Row(name="SALE", grand_total=20, is_return=0, retail_exchange_ref=None),
+			Row(name="RETURN", grand_total=-5, is_return=1, retail_exchange_ref=None),
+			Row(name="UNLINKED", grand_total=-8, is_return=1, retail_exchange_ref=None),
+		])
+		result = self.cp.shift_return_totals(self.opening)
+		self.assertEqual(result["returns_count"], 1)
+		self.assertEqual(result["returns_total"], 5)
 
 	def test_returns_from_other_sessions_are_excluded(self):
 		self.invoice("OLD", [("Cash", -20)], is_return=1, linked=False, created="2026-12-28 10:00:00")

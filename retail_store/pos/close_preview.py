@@ -72,7 +72,7 @@ def get_open_close_context(pos_profile: str | None = None) -> dict:
 
 
 def session_invoices(opening) -> list[str]:
-	"""Submitted till invoices in this session, including earlier unlinked returns."""
+	"""Submitted till invoices in this session and their unlinked returns."""
 	from retail_store.pos.invoice_mode import get_sale_doctype
 
 	doctype = get_sale_doctype()
@@ -89,24 +89,40 @@ def session_invoices(opening) -> list[str]:
 	if linked:
 		filters = {"docstatus": 1, "retail_opening_entry": opening.name, "is_pos": 1}
 	invoices = list(frappe.get_all(doctype, filters=filters, pluck="name"))
-	if linked:
-		# Earlier web register returns did not copy the opening entry.
-		returns = frappe.get_all(
+	if linked and invoices:
+		# Legacy returns without a session belong here only when their original
+		# sale is in this session.
+		sales = list(frappe.get_all(
 			doctype,
 			filters={
-				"docstatus": 1,
-				"pos_profile": opening.pos_profile,
-				"is_pos": 1,
-				"is_return": 1,
-				"creation": [">=", opening.period_start_date],
+				"docstatus": 1, "retail_opening_entry": opening.name,
+				"is_pos": 1, "is_return": 0,
 			},
-			fields=["name", "retail_opening_entry"],
-		)
-		seen = set(invoices)
-		for row in returns:
-			if not row.get("retail_opening_entry") and row.name not in seen:
-				invoices.append(row.name)
-				seen.add(row.name)
+			pluck="name",
+			limit_page_length=0,
+		))
+		if sales:
+			returns = frappe.get_all(
+				doctype,
+				filters={
+					"docstatus": 1,
+					"is_pos": 1,
+					"is_return": 1,
+					"return_against": ["in", sales],
+				},
+				fields=["name", "retail_opening_entry", "return_against"],
+				limit_page_length=0,
+			)
+			seen = set(invoices)
+			sale_names = set(sales)
+			for row in returns:
+				if (
+					not row.get("retail_opening_entry")
+					and row.get("return_against") in sale_names
+					and row.name not in seen
+				):
+					invoices.append(row.name)
+					seen.add(row.name)
 	return invoices
 
 
@@ -330,12 +346,13 @@ def shift_return_totals(opening) -> dict:
 		(opening.pos_profile, opening.period_start_date),
 		as_dict=True,
 	)
+	session = set(session_invoices(opening))
 	returns = 0.0
 	exchanges = 0.0
 	return_count = 0
 	exchange_count = 0
 	for row in rows:
-		if not row.is_return:
+		if not row.is_return or row.name not in session:
 			continue
 		ref = row.retail_exchange_ref
 		paired = bool(ref) and ref != row.name and frappe.db.get_value('Sales Invoice', ref, 'is_return') == 0

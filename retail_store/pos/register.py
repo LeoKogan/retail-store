@@ -651,6 +651,28 @@ def list_parked(pos_profile: str, device_id: str | None = None) -> list[dict]:
 
 
 @frappe.whitelist()
+def get_register_parked_times(timestamps=None) -> dict:
+	"""Convert browser-parked UTC timestamps into Frappe's system timezone."""
+	from datetime import datetime, timezone
+	from frappe.utils import convert_utc_to_system_timezone
+
+	require_till()
+	values = parse_json(timestamps, []) or []
+	times = {}
+	for value in values:
+		raw = str(value).strip()
+		try:
+			stamp = datetime.fromisoformat(raw.replace("Z", "+00:00").replace("z", "+00:00"))
+		except ValueError:
+			continue
+		if stamp.tzinfo is None:
+			stamp = stamp.replace(tzinfo=timezone.utc)
+		utc = stamp.astimezone(timezone.utc).replace(tzinfo=None)
+		times[str(value)] = str(convert_utc_to_system_timezone(utc).replace(tzinfo=None))
+	return times
+
+
+@frappe.whitelist()
 def retrieve_sale(name: str, device_id: str | None = None, doctype: str | None = None) -> dict:
 	require_till()
 	doc = _load_sale(name, doctype)

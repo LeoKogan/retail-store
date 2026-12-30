@@ -105,7 +105,10 @@
 
   async function price() {
     if (cartEmpty()) { state.priced = { items: [], grand_total: 0, net_total: 0, taxes: [], item_count: 0 }; render(); return; }
-    state.priced = await call("retail_store.pos.register.price_cart", { cart: cartPayload() });
+    const cart = state.cart;
+    const priced = await call("retail_store.pos.register.price_cart", { cart: cartPayload() });
+    if (state.cart !== cart) return;
+    state.priced = priced;
     render();
   }
 
@@ -120,7 +123,20 @@
     localStorage.setItem(parkedKey(), JSON.stringify(rows || []));
     state.parked = rows || [];
   }
+  const parkedSystemTimes = Object.create(null);
   async function refreshParked() {
+    state.parked = readParked();
+    const missing = [...new Set(state.parked
+      .map((p) => String(p.parked_at || p.modified || ""))
+      .filter((v) => v && !parkedSystemTimes[v]))];
+    if (!missing.length) return;
+    try {
+      const times = await call("retail_store.pos.register.get_register_parked_times", { timestamps: missing });
+      Object.assign(parkedSystemTimes, times || {});
+    } catch (e) {
+      showRegisterError(e.message);
+    }
+    // Retrieval or discard may have changed the stored list while converting.
     state.parked = readParked();
   }
 
@@ -472,7 +488,10 @@
     return formatRegisterTime(String(inv.posting_date).slice(0, 10) + " " + String(inv.posting_time || "00:00:00"));
   }
   function formatParkedTime(p) {
-    return formatRegisterTime(p.parked_at || p.modified, "UTC");
+    const value = String(p.parked_at || p.modified || "");
+    const systemTime = parkedSystemTimes[value];
+    // Use the same system-local formatting as Sales history.
+    return systemTime ? formatRegisterTime(systemTime) : "";
   }
 
   function optionList(values, selected) {
@@ -785,7 +804,9 @@
     };
     root.querySelectorAll("[data-rule]").forEach((b) => b.onclick = async () => {
       try {
+        const cart = state.cart;
         const priced = await call("retail_store.pos.register_discounts.apply_selectable_discount", { cart: cartPayload(), pricing_rule: b.dataset.rule });
+        if (state.cart !== cart) return;
         Object.assign(state.cart, priced.cart || {});
         state.priced = priced; state.modal = null; render();
       } catch (e) { const err = root.querySelector("#disc-err"); if (err) err.textContent = e.message; else rsAlert(e.message); }
@@ -890,39 +911,61 @@
     const note = (root.querySelector("#park-note") || {}).value || "";
     const rows = readParked();
     const saved = JSON.parse(JSON.stringify(state.cart));
+    if (saved.parked_ref) writeParked(rows.filter((p) => p.name !== saved.parked_ref));
     saved.name = "park-" + Date.now();
     saved.park_note = note;
     saved.parked_at = new Date().toISOString();
     saved.modified = saved.parked_at;
     saved.grand_total = (state.priced && state.priced.grand_total) || 0;
-    rows.push(saved);
-    writeParked(rows);
+    delete saved.parked_ref;
+    writeParked(readParked().concat([saved]));
     state.cart = emptyCart();
     if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
     state.modal = null; state.priced = null;
+    render();
+    await refreshParked();
     render();
   }
   async function doRetrieve(name) {
     const rows = readParked();
     const sale = rows.find((p) => p.name === name);
     if (!sale) { rsAlert("That parked sale is no longer on this browser."); return; }
-    state.cart = {
-      items: sale.items || [], customer: sale.customer, customer_name: sale.customer_name, remarks: sale.remarks || "",
+    state.cart = Object.assign(emptyCart(), {
+      items: sale.items || [], customer: sale.customer || null, customer_name: sale.customer_name || null, remarks: sale.remarks || "",
       coupon_code: sale.coupon_code || "", additional_discount_percentage: sale.additional_discount_percentage || 0,
       discount_amount: sale.discount_amount || 0, taxes_and_charges: sale.taxes_and_charges, payments: [],
-      name: null, park_note: sale.park_note || "", pricing_rule: sale.pricing_rule || null, pricing_rule_title: sale.pricing_rule_title || null,
-    };
+      name: null, parked_ref: name, park_note: sale.park_note || "", pricing_rule: sale.pricing_rule || null,
+      pricing_rule_title: sale.pricing_rule_title || null, discount_log: sale.discount_log || [],
+      discount_applied_by: sale.discount_applied_by || null,
+      redeem_loyalty_points: sale.redeem_loyalty_points || 0,
+    });
+    state.returnSource = null;
     writeParked(rows.filter((p) => p.name !== name));
     state.modal = null; state.page = "sell";
     await price();
   }
   async function discardSale() {
-    if (cartEmpty()) return;
+    const cart = state.cart;
+    const parkedRef = cart.parked_ref || (/^park-/.test(String(cart.name || "")) ? cart.name : null);
+    if (cartEmpty() && !parkedRef) return;
     if (!(await rsConfirm("Discard this sale?"))) return;
-    if (state.cart.name) await call("retail_store.pos.register.discard_sale", { name: state.cart.name, device_id: deviceId() });
+    if (state.cart !== cart) return;
+    const draft = cart.name;
+    if (draft && !/^park-/.test(String(draft))) {
+      await call("retail_store.pos.register.discard_sale", { name: draft, device_id: deviceId() });
+    }
+    if (parkedRef) {
+      const rows = readParked();
+      if (rows.some((p) => p.name === parkedRef)) writeParked(rows.filter((p) => p.name !== parkedRef));
+    }
     state.cart = emptyCart();
     if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
     state.modal = null; state.priced = null;
+    state.returnSource = null;
+    state.noteOpen = false;
+    state.payAmount = "";
+    state.page = "sell";
+    render();
     await refreshParked();
     render();
   }
@@ -978,9 +1021,14 @@
     } catch (e) { const err = root.querySelector("#cust-err"); if (err) err.textContent = e.message; }
   }
   async function applyPromo() {
+    const cart = state.cart;
+    const input = root.querySelector("#promo-code");
+    const coupon = input.value;
     try {
-      state.priced = await call("retail_store.pos.register.apply_coupon", { cart: cartPayload(), coupon_code: root.querySelector("#promo-code").value });
-      state.cart.coupon_code = root.querySelector("#promo-code").value;
+      const priced = await call("retail_store.pos.register.apply_coupon", { cart: cartPayload(), coupon_code: coupon });
+      if (state.cart !== cart) return;
+      state.priced = priced;
+      cart.coupon_code = coupon;
       state.modal = null; render();
     } catch (e) { root.querySelector("#promo-err").textContent = e.message; }
   }
