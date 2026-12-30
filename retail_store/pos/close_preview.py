@@ -321,13 +321,14 @@ def discounts_by_cashier(opening, names=None) -> list[dict]:
 	return [by_user[user] for user in sorted(by_user, key=lambda u: by_user[u]["cashier_name"] or "")]
 
 
-def expected_rows(opening) -> list[dict]:
+def expected_rows(opening, breakdown: dict | None = None) -> list[dict]:
 	processed = processed_by_mode(opening)
 	opening_float = {d.mode_of_payment: flt(d.opening_amount) for d in opening.balance_details}
 
 	# Cash in/out during the session.
 	movements = get_submitted_movements(opening.name)
-	net = flt(sum(signed_amount(m) for m in movements) + get_deposits(opening.name), 2)
+	deposits = get_deposits(opening.name)
+	net = flt(sum(signed_amount(m) for m in movements) + deposits, 2)
 	cash_mode = next(
 		(m["mode_of_payment"] for m in _profile_modes(opening.pos_profile) if m["is_cash"]),
 		None,
@@ -387,6 +388,28 @@ def expected_rows(opening) -> list[dict]:
 			entry["counted_amount"] = entry["expected_amount"] if not entry["is_cash"] else 0
 			entry["difference"] = flt((entry["counted_amount"] or 0) - entry["expected_amount"], 2)
 		merged[key] = entry
+	if breakdown is not None:
+		cash = [row for row in merged.values() if row["is_cash"]]
+		cash_names = [row["mode_of_payment"] for row in cash]
+		included = cash_mode in cash_names
+		breakdown.update(
+			{
+				"opening_float": flt(sum(flt(row["opening_amount"]) for row in cash), 2),
+				"cash_sales": flt(sum(flt(processed.get(name, 0), 2) for name in cash_names), 2),
+				"pay_ins": flt(sum(flt(m["amount"], 2) for m in movements if m["direction"] == "In"), 2) if included else 0,
+				"pay_outs": flt(sum(flt(m["amount"], 2) for m in movements if m["direction"] != "In"), 2) if included else 0,
+				"deposits": flt(deposits, 2) if included else 0,
+				"expected_cash": flt(sum(flt(row["expected_amount"]) for row in cash), 2),
+			}
+		)
+		# Keep the displayed breakdown equal to the rounded Close total in edge cases,
+		# for example when Close leaves out a hidden cash payment method.
+		total = (
+			breakdown["opening_float"] + breakdown["cash_sales"] + breakdown["pay_ins"]
+			- breakdown["pay_outs"] + breakdown["deposits"]
+		)
+		other = flt(breakdown["expected_cash"] - total, 2)
+		breakdown["other"] = other
 	return list(merged.values())
 
 

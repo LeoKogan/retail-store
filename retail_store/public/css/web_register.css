@@ -676,3 +676,129 @@ body.rs-card-locked { overflow: hidden; }
 .rs-card-sale { font-size: 1rem; }
 .rs-card-reader-note { color: var(--text-muted, var(--text-color)); font-size: 0.85rem; margin-bottom: 0; }
 .rs-card-actions button:disabled { opacity: 0.55; cursor: default; }
+
+/* Cash management */
+#rs-register .rs-page.rs-cash-page {
+  background: transparent;
+  border: 0;
+  padding: 16px 0 24px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+#rs-register .rs-cash-page > .rs-page-head { margin: 0 0 16px; }
+#cash-box { display: flex; flex-direction: column; gap: 16px; container-type: inline-size; color: var(--text-color); }
+#cash-box .rs-cash-card {
+  min-width: 0;
+  background: var(--card-bg);
+  color: var(--text-color);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 20px;
+}
+#cash-box h2 { margin: 0 0 16px; color: var(--text-color); }
+#cash-box a, #cash-box .rs-link { color: var(--blue-600, var(--primary)); }
+#cash-box a:hover, #cash-box .rs-link:hover { color: var(--blue-700, var(--blue-600, var(--primary))); text-decoration: underline; }
+#cash-box dl, #cash-box dd { margin: 0; }
+#cash-box .rs-cash-header { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 24px; }
+#cash-box .rs-cash-header > div { min-width: 0; overflow-wrap: anywhere; }
+#cash-box .rs-cash-header dt { margin-bottom: 4px; font-size: 13px; font-weight: 400; color: var(--text-muted); }
+#cash-box .rs-cash-header dd { font-size: 15px; font-weight: 600; color: var(--text-color); }
+#cash-box .rs-cash-header small { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--text-color); }
+#cash-box .rs-cash-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 16px; align-items: stretch; }
+#cash-box .rs-cash-entry { container-type: inline-size; }
+#cash-box .rs-cash-directions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+#cash-box .rs-cash-in {
+  --cash-indicator-bg: var(--bg-green, var(--green-100));
+  --cash-indicator-text: var(--text-on-green, var(--green-800));
+  --cash-indicator-border: var(--indicator-dot-green, var(--green-700));
+}
+#cash-box .rs-cash-out {
+  --cash-indicator-bg: var(--bg-red, var(--red-100));
+  --cash-indicator-text: var(--text-on-red, var(--red-800));
+  --cash-indicator-border: var(--indicator-dot-red, var(--red-700));
+}
+#cash-box .rs-cash-direction {
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 2px solid var(--cash-indicator-border);
+  border-radius: 10px;
+  background: var(--card-bg);
+  color: var(--cash-indicator-text);
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#cash-box .rs-cash-direction.active { background: var(--cash-indicator-bg); font-weight: 700; box-shadow: inset 0 0 0 1px var(--cash-indicator-border); }
+#cash-box .rs-cash-direction.active::after { content: " ✓"; }
+#cash-box .rs-cash-direction:hover:not(:disabled) { background: var(--cash-indicator-bg); }
+#cash-box .rs-cash-direction:focus-visible, #cash-box a:focus-visible, #cash-box #cash-save:focus-visible {
+  outline: 2px solid var(--blue-600, var(--primary));
+  outline-offset: 2px;
+}
+#cash-box .rs-cash-direction:disabled { cursor: default; }
+#cash-box .rs-cash-fields { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+#cash-box .rs-cash-field { min-width: 0; }
+#cash-box .rs-cash-field label { display: block; margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--text-color); }
+#cash-box .rs-cash-field input, #cash-box .rs-cash-field select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background-color: var(--card-bg);
+  color: var(--text-color);
+  font-size: 14px;
+}
+#cash-box .rs-cash-amount { position: relative; width: 150px; max-width: 100%; }
+#cash-box .rs-cash-amount > span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-color); font-weight: 600; pointer-events: none; }
+#cash-box .rs-cash-amount input { padding-left: 30px; border-color: var(--gray-500, var(--dark-border-color, var(--border-color))); }
+#cash-box .rs-cash-field [aria-invalid="true"] { border-color: var(--indicator-dot-red, var(--red-600)); }
+#cash-box .rs-error { color: var(--text-on-red, var(--red-800)); font-size: 13px; font-weight: 500; margin: 6px 0 0; }
+#cash-box .rs-error[hidden] { display: none; }
+#cash-box .rs-cash-actions { display: flex; justify-content: flex-end; margin-top: 20px; }
+#cash-box #cash-save {
+  min-width: 140px;
+  min-height: 42px;
+  padding: 9px 24px;
+  background: var(--rs-primary);
+  border: 1px solid var(--rs-primary);
+  color: var(--rs-on-primary);
+  font-weight: 600;
+}
+#cash-box .rs-cash-summary-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+#cash-box .rs-cash-summary-head h2 { margin: 0; }
+#cash-box .rs-cash-summary-head a { font-size: 14px; font-weight: 600; }
+#cash-box .rs-cash-summary-row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border-color); }
+#cash-box .rs-cash-summary-row dd { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#cash-box .rs-cash-expected { margin-top: 4px; padding: 12px; border: 0; border-radius: 8px; align-items: center; background: var(--subtle-accent, var(--bg-color)); font-weight: 700; }
+#cash-box .rs-cash-expected dd { font-size: 20px; }
+#cash-box .rs-cash-help { margin: 10px 0 0; color: var(--text-muted); font-size: 12px; }
+#cash-box .rs-cash-table-wrap { overflow-x: auto; }
+#cash-box .rs-cash-table { min-width: 620px; color: var(--text-color); }
+#cash-box .rs-cash-table th { background: var(--subtle-fg, var(--bg-color)); color: var(--text-color); font-weight: 600; }
+#cash-box .rs-cash-table th, #cash-box .rs-cash-table td { padding: 10px; vertical-align: top; overflow-wrap: anywhere; }
+#cash-box .rs-cash-table .rs-cash-time { white-space: nowrap; }
+#cash-box .rs-cash-table .rs-cash-number { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#cash-box .rs-cash-table tfoot th { border-bottom: 0; }
+#cash-box .rs-cash-empty { text-align: center; color: var(--text-muted); padding: 24px; }
+#cash-box .rs-cash-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--cash-indicator-bg); color: var(--cash-indicator-text); font-weight: 600; font-size: 12px; }
+.rs-toast.rs-cash-toast { z-index: 2100; border-color: var(--indicator-dot-green, var(--green-700)); background: var(--bg-green, var(--green-100)); color: var(--text-on-green, var(--green-800)); font-weight: 600; box-shadow: var(--shadow-md, none); }
+
+@container (max-width: 900px) {
+  #cash-box .rs-cash-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 500px) {
+  #cash-box .rs-cash-fields { grid-template-columns: minmax(0, 1fr); }
+  #cash-box .rs-cash-amount { width: 180px; }
+}
+@media (max-width: 700px) {
+  #rs-register .rs-page.rs-cash-page { padding-top: 8px; }
+  #cash-box .rs-cash-card { padding: 14px; }
+  #cash-box .rs-cash-header, #cash-box .rs-cash-layout, #cash-box .rs-cash-fields { grid-template-columns: minmax(0, 1fr); }
+  #cash-box .rs-cash-amount { width: 180px; }
+  #cash-box .rs-cash-actions #cash-save { width: 100%; }
+}
+
+#cash-box dl.rs-cash-header dt { font-weight: 400; }

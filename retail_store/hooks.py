@@ -393,19 +393,19 @@ after_sync = "retail_store.install.after_sync"
 after_migrate = "retail_store.install.after_migrate"
 
 web_include_css = [
-    "/assets/retail_store/css/web_register.css?v=2",
-    "/assets/retail_store/css/retail_menu.css?v=1",
+    "/assets/retail_store/css/web_register.css",
+    "/assets/retail_store/css/retail_menu.css",
 ]
 
 web_include_js = [
     "/assets/retail_store/js/clock_login.js",
-    "/assets/retail_store/js/web_desk_switch.js?v=cons9",
-    "/assets/retail_store/js/retail_menu.js?v=1",
+    "/assets/retail_store/js/web_desk_switch.js",
+    "/assets/retail_store/js/retail_menu.js",
 ]
 
 # One menu for the web pages of the retail apps, by role. Other apps add entries with
 # the hook retail_menu_items. See retail_store/menu.py.
-update_website_context = "retail_store.menu.update_website_context"
+update_website_context = ["retail_store.menu.update_website_context", "retail_store.assets.update_website_context"]
 
 standard_portal_menu_items = [
     {
@@ -457,5 +457,5 @@ scheduler_events = {
 
 # The company's goal on the Sales Goals page.
 jinja = {
-    "methods": ["retail_store.goals.get_company_goal", "retail_store.pos.receipt.code128_svg", "retail_store.pos.receipt.receipt_logo", "retail_store.pos.receipt.receipt_legal_name", "retail_store.pos.receipt.receipt_gst_number", "retail_store.pos.receipt.cashier_first_name", "retail_store.pos.receipt.receipt_datetime", "retail_store.pos.receipt.payment_datetime", "retail_store.pos.receipt.is_gift_receipt"],
+    "methods": ["retail_store.assets.retail_asset", "retail_store.goals.get_company_goal", "retail_store.pos.receipt.code128_svg", "retail_store.pos.receipt.receipt_logo", "retail_store.pos.receipt.receipt_legal_name", "retail_store.pos.receipt.receipt_gst_number", "retail_store.pos.receipt.cashier_first_name", "retail_store.pos.receipt.receipt_datetime", "retail_store.pos.receipt.payment_datetime", "retail_store.pos.receipt.is_gift_receipt"],
 }

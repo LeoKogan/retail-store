@@ -479,6 +479,53 @@ def get_till_cash_context(pos_opening_entry: str) -> dict:
 	}
 
 
+@frappe.whitelist()
+def get_web_cash_management(pos_opening_entry: str) -> dict:
+	"""Current shift's cash movements and the same expected cash shown on Close."""
+	from retail_store.pos import close_preview
+	from retail_store.pos.access import require_till
+	from retail_store.pos.cash import _load_open_entry
+
+	require_till()
+	check_manager_role()
+	get_open_pos_opening_entry(pos_opening_entry)
+	opening = _load_open_entry(pos_opening_entry)
+	context = get_till_cash_context(opening.name)
+	summary = {}
+	close_preview.expected_rows(opening, breakdown=summary)
+
+	names = {}
+
+	def fullname(user):
+		if not user:
+			return ""
+		if user not in names:
+			names[user] = frappe.utils.get_fullname(user) or user
+		return names[user]
+
+	movements = []
+	for movement in reversed(context["movements"]):
+		row = dict(movement)
+		row["posting_date"] = str(row.get("posting_date") or "")
+		row["posting_time"] = str(row.get("posting_time") or "00:00:00")
+		row["signed_amount"] = signed_amount(movement)
+		row["cashier_name"] = fullname(row.get("posted_by"))
+		movements.append(row)
+
+	context.update(
+		{
+			"opening_time": str(opening.period_start_date or ""),
+			"opened_by": opening.user,
+			"opened_by_name": fullname(opening.user),
+			"cashier": frappe.session.user,
+			"cashier_name": fullname(frappe.session.user),
+			"movements": movements,
+			"summary": summary,
+		}
+	)
+	return context
+
+
 @frappe.whitelist(methods=["POST"])
 def record_till_cash_movement(
 	pos_opening_entry: str,
