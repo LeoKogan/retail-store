@@ -60,6 +60,8 @@ def verify_card_row(row, invoice_name) -> None:
 
 
 def assert_no_open_card_attempts(invoice_name) -> None:
+	if not frappe.db.exists("DocType", TRANSACTION):
+		return  # the Helcim app is optional
 	if frappe.get_all(TRANSACTION, filters={"invoice": invoice_name, "status": ["in", list(OPEN_STATUSES)]}, limit=1):
 		frappe.throw(
 			_("A card payment on this sale is still open. Wait for the terminal, or check the card status."),
