@@ -389,7 +389,10 @@ def search_items(query: str, pos_profile: str, limit: int = 20) -> list[dict]:
 	if not exact and frappe.db.exists("Item", query):
 		exact = query
 	if exact:
-		return [_serialize_item(exact, profile)]
+		sellable = frappe.db.get_value("Item", exact, ["disabled", "is_sales_item"], as_dict=True)
+		if sellable and not sellable.disabled and sellable.is_sales_item:
+			return [_serialize_item(exact, profile)]
+		return []
 
 	like = f"%{query}%"
 	rows = frappe.get_all(
@@ -461,19 +464,15 @@ def price_cart(cart=None) -> dict:
 	return payload
 
 
-def _opening_name(pos_profile: str | None = None) -> str | None:
+def _opening_name() -> str | None:
 	shift = _open_shift()
-	if not shift:
-		return None
-	if pos_profile and shift.pos_profile != pos_profile:
-		return shift.name
-	return shift.name
+	return shift.name if shift else None
 
 
 def _park_filters(pos_profile: str, device_id: str | None = None) -> dict:
 	filters = {"docstatus": 0, "pos_profile": pos_profile, "is_pos": 1}
 	filters["retail_parked"] = 1
-	opening = _opening_name(pos_profile)
+	opening = _opening_name()
 	if opening:
 		filters["retail_opening_entry"] = opening
 	if device_id:
@@ -806,28 +805,44 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 		if match(row):
 			rows.append(row)
 
-	if filters.get("payment_method"):
-		kept = []
-		for row in rows:
-			child = "Sales Invoice Payment"
-			paid = frappe.get_all(
-				child,
-				filters={"parent": row.name, "parenttype": row.doctype, "mode_of_payment": filters["payment_method"]},
+	if filters.get("payment_method") and rows:
+		paid = {
+			(p.parenttype, p.parent)
+			for p in frappe.get_all(
+				"Sales Invoice Payment",
+				filters={
+					"parent": ["in", [row.name for row in rows]],
+					"parenttype": ["in", ["POS Invoice", "Sales Invoice"]],
+					"mode_of_payment": filters["payment_method"],
+				},
+				fields=["parent", "parenttype"],
 			)
-			if paid:
-				kept.append(row)
-		rows = kept
+		}
+		rows = [row for row in rows if (row.doctype, row.name) in paid]
 
 	rows.sort(key=lambda r: (str(r.get("posting_date") or ""), str(r.get("posting_time") or ""), r.name), reverse=True)
 	total = len(rows)
 	page = rows[start : start + limit]
+	customer_names = {row.customer for row in page if row.customer}
+	customers = {
+		c.name: c
+		for c in frappe.get_all(
+			"Customer", filters={"name": ["in", list(customer_names)]}, fields=["name", "email_id", "mobile_no"]
+		)
+	} if customer_names else {}
+	warehouses = {row.set_warehouse for row in page if row.get("set_warehouse")}
+	outlets = {
+		o.warehouse: o.name
+		for o in frappe.get_all(
+			"Store Outlets", filters={"warehouse": ["in", list(warehouses)]}, fields=["name", "warehouse"]
+		)
+	} if warehouses else {}
 	for row in page:
 		row["status_label"] = _history_status(row)
-		row["email"] = frappe.db.get_value("Customer", row.customer, "email_id") if row.customer else None
-		row["phone"] = frappe.db.get_value("Customer", row.customer, "mobile_no") if row.customer else None
-		row["outlet"] = None
-		if row.get("set_warehouse"):
-			row["outlet"] = frappe.db.get_value("Store Outlets", {"warehouse": row.set_warehouse}, "name")
+		customer = customers.get(row.customer)
+		row["email"] = customer.email_id if customer else None
+		row["phone"] = customer.mobile_no if customer else None
+		row["outlet"] = outlets.get(row.get("set_warehouse")) if row.get("set_warehouse") else None
 		row["items"] = frappe.get_all(
 			"POS Invoice Item" if row.doctype == "POS Invoice" else "Sales Invoice Item",
 			filters={"parent": row.name},
@@ -874,6 +889,9 @@ def process_return(doctype: str, name: str, pos_profile: str) -> dict:
 	except ImportError:
 		from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
 	# A sale of either till is refunded as a till sale, with its payments. Others are credited.
+	original_profile = frappe.db.get_value(doctype, name, "pos_profile")
+	if original_profile:
+		check_profile(original_profile)
 	ret = make_sales_return(name)
 	if cint(ret.is_pos):
 		ret.pos_profile = pos_profile

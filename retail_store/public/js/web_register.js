@@ -601,7 +601,16 @@
     const amount = Math.min(state.modal.amount, card.balance);
     await submitTender(state.modal.mode, amount, code);
   }
+  let busy = false;
+  async function exclusive(fn) {
+    if (busy) return;
+    busy = true;
+    try { await fn(); } catch (e) { alert(e.message); } finally { busy = false; }
+  }
   async function submitTender(mode, amount, gift_card) {
+    return exclusive(() => recordTender(mode, amount, gift_card));
+  }
+  async function recordTender(mode, amount, gift_card) {
     try {
       const result = await call("retail_store.pos.register.take_payment", { cart: cartPayload(), tender: { mode_of_payment: mode, amount, gift_card } });
       state.cart.payments = result.payments;
@@ -620,6 +629,9 @@
     } catch (e) { alert(e.message); }
   }
   async function takeSpecial(kind) {
+    return exclusive(() => takeSpecialNow(kind));
+  }
+  async function takeSpecialNow(kind) {
     if (kind === "account") {
       if (!confirm("Put the remaining balance on account?")) return;
       const submitted = await call("retail_store.pos.register.submit_sale", { cart: cartPayload(), on_account: 1 });
@@ -628,7 +640,7 @@
     }
     if (kind === "credit") {
       const info = await call("retail_store.store_credit.get_till_credit", { customer: state.cart.customer, pos_profile: state.boot.pos_profile });
-      await submitTender(info.mode_of_payment, Math.min(info.balance, state.priced.remaining || state.priced.grand_total));
+      await recordTender(info.mode_of_payment, Math.min(info.balance, state.priced.remaining || state.priced.grand_total));
       return;
     }
     if (kind === "layaway") {

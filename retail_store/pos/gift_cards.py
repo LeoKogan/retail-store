@@ -243,6 +243,7 @@ def validate_invoice(doc, method=None) -> None:
 			frappe.throw(_("Gift card {0} has expired.").format(card.card_code))
 		if card.status == "Cancelled":
 			frappe.throw(_("Gift card {0} is cancelled.").format(card.card_code))
+		frappe.db.get_value(CARD, card.name, "name", for_update=True)
 		balance = get_balance(card.name)
 		if flt(row.amount) - balance > 0.009:
 			frappe.throw(
