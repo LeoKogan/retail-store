@@ -1,0 +1,76 @@
+/* The public shop (retail_store/shop_front.py). Everything is under body.rs-shop, so staff
+ * and consignor pages are untouched. The look is set by the variables below, which start
+ * from the site's Website Theme. */
+body.rs-shop {
+  --rs-shop-ink: var(--heading-color);
+  --rs-shop-page: var(--bg-color);
+  --rs-shop-tile: var(--subtle-fg);
+  --rs-shop-line: var(--border-color);
+  --rs-shop-font: var(--font-stack);
+  --rs-shop-heading-font: var(--font-stack);
+  --rs-shop-heading-weight: 500;
+  --rs-shop-radius: 0px;
+  --rs-shop-width: 1280px;
+  background: var(--rs-shop-page);
+  font-family: var(--rs-shop-font);
+}
+
+.rs-shop-bar { padding: 10px 16px; background: var(--rs-shop-ink); color: var(--rs-shop-page); font-size: 14px; line-height: 1.4; text-align: center; }
+
+/* Menu: logo on the left, links across, on every public page */
+body.rs-shop .navbar { padding: 18px 0; background: var(--rs-shop-page); border-bottom: 1px solid var(--rs-shop-line); }
+body.rs-shop .navbar > .container { max-width: var(--rs-shop-width); padding: 0 24px; }
+body.rs-shop .navbar .nav-link { color: var(--rs-shop-ink); font-size: 15px; }
+body.rs-shop .navbar .nav-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* Home page */
+body.rs-shop main:has(> .page_content > .rs-front) { max-width: none; margin: 0; padding: 0; }
+.rs-front h1, .rs-front h2, .rs-front h3 { color: var(--rs-shop-ink); font-family: var(--rs-shop-heading-font); font-weight: var(--rs-shop-heading-weight); }
+.rs-front h2 { margin: 0 0 28px; font-size: 28px; text-align: center; }
+.rs-hero { display: grid; place-items: center; min-height: 380px; padding: 64px 24px; background: var(--rs-shop-tile); text-align: center; }
+.rs-hero.has-image { padding: 0; }
+.rs-hero.has-image > * { grid-area: 1 / 1; }
+.rs-hero-image { width: 100%; height: min(70vh, 640px); object-fit: cover; }
+.rs-hero-text { max-width: 640px; }
+.rs-hero.has-image .rs-hero-text { margin: 24px; padding: 32px; background: var(--rs-shop-page); }
+.rs-hero h1 { margin: 0 0 16px; font-size: clamp(28px, 5vw, 48px); line-height: 1.15; }
+.rs-hero p { margin: 0 0 24px; font-size: 17px; line-height: 1.6; }
+.rs-front .rs-button { height: auto; padding: 12px 28px; border-radius: var(--rs-shop-radius); font-size: 15px; }
+.rs-section { max-width: var(--rs-shop-width); margin: 0 auto; padding: 56px 24px 0; scroll-margin-top: 24px; }
+.rs-front > :last-child { padding-bottom: 64px; }
+.rs-categories, .rs-products { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 20px; }
+.rs-category, .rs-product { display: flex; flex-direction: column; color: var(--rs-shop-ink); }
+.rs-category:hover, .rs-product:hover { color: var(--rs-shop-ink); text-decoration: none; }
+.rs-category:hover .rs-label, .rs-product:hover .rs-label { text-decoration: underline; text-underline-offset: 4px; }
+.rs-picture { display: block; aspect-ratio: 1; margin-bottom: 12px; overflow: hidden; background: var(--rs-shop-tile); border-radius: var(--rs-shop-radius); }
+.rs-picture img { width: 100%; height: 100%; object-fit: cover; }
+.rs-category .rs-label { text-align: center; font-size: 16px; }
+.rs-product .rs-label { font-size: 15px; line-height: 1.4; }
+.rs-price { margin-top: 4px; font-size: 15px; font-weight: 600; }
+.rs-stores { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; }
+.rs-store { padding: 24px; border: 1px solid var(--rs-shop-line); border-radius: var(--rs-shop-radius); }
+.rs-store h3 { margin: 0 0 12px; font-size: 19px; }
+.rs-store dl { display: grid; grid-template-columns: auto auto; gap: 4px 16px; margin: 12px 0 0; font-size: 14px; }
+.rs-store dt { font-weight: 400; }
+.rs-store dd { margin: 0; text-align: right; }
+.rs-story > div { max-width: 720px; margin: 0 auto; font-size: 16px; line-height: 1.7; }
+.rs-story.has-image { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
+.rs-story.has-image h2 { text-align: left; }
+.rs-story > img { width: 100%; border-radius: var(--rs-shop-radius); }
+
+/* Product pages of the Webshop app: flat cards that match the home page */
+body.rs-shop .item-card-group-section .card { border-radius: var(--rs-shop-radius); background: transparent; box-shadow: none; }
+body.rs-shop .item-card-group-section .card-img-container { height: auto; aspect-ratio: 1; overflow: hidden; background: var(--rs-shop-tile); }
+body.rs-shop .item-card-group-section .card-img { width: 100%; height: 100%; max-height: none; margin: 0; border-radius: var(--rs-shop-radius); object-fit: cover; }
+body.rs-shop .item-card-group-section .card-img-container a { display: block; height: 100%; }
+body.rs-shop .item-card-group-section .no-image { height: 100%; border-radius: var(--rs-shop-radius); }
+body.rs-shop .item-card-group-section .card-body { padding: 0 0 12px; }
+body.rs-shop .product-container { border: 0; border-radius: var(--rs-shop-radius); box-shadow: none; }
+
+body.rs-shop .web-footer { border-top: 1px solid var(--rs-shop-line); background: var(--rs-shop-page); }
+
+@media (max-width: 860px) {
+  .rs-categories, .rs-products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
+  .rs-section { padding: 40px 16px 0; }
+  .rs-story.has-image { grid-template-columns: 1fr; gap: 20px; }
+}

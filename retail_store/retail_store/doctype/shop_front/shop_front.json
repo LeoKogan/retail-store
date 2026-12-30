@@ -1,0 +1,169 @@
+{
+ "actions": [],
+ "creation": "2026-12-30 17:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "announcement",
+  "hero_section",
+  "hero_heading",
+  "hero_text",
+  "hero_column",
+  "hero_image",
+  "hero_button_label",
+  "hero_button_link",
+  "categories_section",
+  "categories_heading",
+  "categories",
+  "arrivals_section",
+  "arrivals_heading",
+  "arrivals_count",
+  "stores_section",
+  "show_stores",
+  "sections_section",
+  "sections"
+ ],
+ "fields": [
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Use the Shop Front",
+   "default": "0",
+   "description": "Opens the home page at /shop and gives the public pages the shop design. To make it the first page of the website, set Home Page to \"shop\" in Website Settings. The menu and footer links are in Website Settings too."
+  },
+  {
+   "fieldname": "announcement",
+   "fieldtype": "Small Text",
+   "label": "Announcement Bar",
+   "description": "Shown above the menu on every public page. Leave empty for no bar."
+  },
+  {
+   "fieldname": "hero_section",
+   "fieldtype": "Section Break",
+   "label": "Top of the Home Page"
+  },
+  {
+   "fieldname": "hero_heading",
+   "fieldtype": "Data",
+   "label": "Heading"
+  },
+  {
+   "fieldname": "hero_text",
+   "fieldtype": "Small Text",
+   "label": "Text"
+  },
+  {
+   "fieldname": "hero_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "hero_image",
+   "fieldtype": "Attach Image",
+   "label": "Picture"
+  },
+  {
+   "fieldname": "hero_button_label",
+   "fieldtype": "Data",
+   "label": "Button Label",
+   "default": "Shop now"
+  },
+  {
+   "fieldname": "hero_button_link",
+   "fieldtype": "Data",
+   "label": "Button Link",
+   "default": "/all-products"
+  },
+  {
+   "fieldname": "categories_section",
+   "fieldtype": "Section Break",
+   "label": "Categories"
+  },
+  {
+   "fieldname": "categories_heading",
+   "fieldtype": "Data",
+   "label": "Heading",
+   "default": "Shop by Categories"
+  },
+  {
+   "fieldname": "categories",
+   "fieldtype": "Table",
+   "label": "Categories",
+   "options": "Shop Front Category"
+  },
+  {
+   "fieldname": "arrivals_section",
+   "fieldtype": "Section Break",
+   "label": "New Arrivals"
+  },
+  {
+   "fieldname": "arrivals_heading",
+   "fieldtype": "Data",
+   "label": "Heading",
+   "default": "New Arrivals"
+  },
+  {
+   "fieldname": "arrivals_count",
+   "fieldtype": "Int",
+   "label": "Number of Products",
+   "default": "8",
+   "non_negative": 1,
+   "description": "The products published most recently. 0 hides this part."
+  },
+  {
+   "fieldname": "stores_section",
+   "fieldtype": "Section Break",
+   "label": "Stores"
+  },
+  {
+   "fieldname": "show_stores",
+   "fieldtype": "Check",
+   "label": "Show Stores and Opening Hours",
+   "default": "1",
+   "description": "Takes the open stores and their hours from Store Outlets."
+  },
+  {
+   "fieldname": "sections_section",
+   "fieldtype": "Section Break",
+   "label": "Other Sections"
+  },
+  {
+   "fieldname": "sections",
+   "fieldtype": "Table",
+   "label": "Sections",
+   "options": "Shop Front Section"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-30 17:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Store",
+ "name": "Shop Front",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Website Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}
