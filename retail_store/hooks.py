@@ -386,6 +386,7 @@ web_include_js = [
 	"/assets/retail_store/js/clock_login.js",
 	"/assets/retail_store/js/web_desk_switch.js",
 	"/assets/retail_store/js/retail_menu.js?v=1",
+	"/assets/retail_store/js/shop_front.js?v=1",
 ]
 web_include_css = [
 	"/assets/retail_store/css/retail_menu.css?v=1",

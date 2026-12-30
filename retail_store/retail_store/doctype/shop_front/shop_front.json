@@ -6,6 +6,15 @@
  "field_order": [
   "enabled",
   "announcement",
+  "announcement_button_label",
+  "announcement_button_link",
+  "look_section",
+  "fonts",
+  "page_color",
+  "text_color",
+  "look_column",
+  "bar_color",
+  "header_color",
   "hero_section",
   "hero_heading",
   "hero_text",
@@ -21,6 +30,7 @@
   "arrivals_count",
   "stores_section",
   "show_stores",
+  "stores",
   "sections_section",
   "sections"
  ],
@@ -37,6 +47,53 @@
    "fieldtype": "Small Text",
    "label": "Announcement Bar",
    "description": "Shown above the menu on every public page. Leave empty for no bar."
+  },
+  {
+   "fieldname": "announcement_button_label",
+   "fieldtype": "Data",
+   "label": "Announcement Button Label"
+  },
+  {
+   "fieldname": "announcement_button_link",
+   "fieldtype": "Data",
+   "label": "Announcement Button Link"
+  },
+  {
+   "fieldname": "look_section",
+   "fieldtype": "Section Break",
+   "label": "Look"
+  },
+  {
+   "fieldname": "fonts",
+   "fieldtype": "Select",
+   "label": "Fonts",
+   "options": "Website Theme\nSyne and Didact Gothic",
+   "default": "Website Theme"
+  },
+  {
+   "fieldname": "page_color",
+   "fieldtype": "Color",
+   "label": "Page Colour",
+   "description": "Empty colours follow the Website Theme."
+  },
+  {
+   "fieldname": "text_color",
+   "fieldtype": "Color",
+   "label": "Text Colour"
+  },
+  {
+   "fieldname": "look_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "bar_color",
+   "fieldtype": "Color",
+   "label": "Announcement Bar Colour"
+  },
+  {
+   "fieldname": "header_color",
+   "fieldtype": "Color",
+   "label": "Menu and Footer Colour"
   },
   {
    "fieldname": "hero_section",
@@ -121,6 +178,13 @@
    "label": "Show Stores and Opening Hours",
    "default": "1",
    "description": "Takes the open stores and their hours from Store Outlets."
+  },
+  {
+   "fieldname": "stores",
+   "fieldtype": "Table",
+   "label": "Store Details",
+   "options": "Shop Front Store",
+   "description": "Adds a picture and text to a store. Without rows, all open stores are listed."
   },
   {
    "fieldname": "sections_section",

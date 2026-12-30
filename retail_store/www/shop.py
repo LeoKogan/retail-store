@@ -1,6 +1,6 @@
 import frappe
 
-from retail_store.shop_front import get_new_arrivals, get_stores, is_enabled
+from retail_store.shop_front import can_buy, get_new_arrivals, get_stores, is_enabled
 
 sitemap = 1
 
@@ -16,4 +16,5 @@ def get_context(context):
 	# Prices and products change without this page being saved.
 	context.no_cache = 1
 	context.arrivals = get_new_arrivals(front.arrivals_count)
-	context.stores = get_stores() if front.show_stores else []
+	context.can_buy = can_buy()
+	context.stores = get_stores(front.stores) if front.show_stores else []

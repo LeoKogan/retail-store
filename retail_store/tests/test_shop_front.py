@@ -22,6 +22,13 @@ class ShopFrontTest(unittest.TestCase):
 		u.escape_html = escape
 		f.utils = u
 		self.values = {"enabled": 1, "announcement": "Free <b>delivery</b>"}
+
+		class Doc(dict):
+			__getattr__ = dict.get
+
+		f._dict = Doc
+		f.session = types.SimpleNamespace(user="Guest")
+		f.get_cached_doc = lambda doctype, name=None: Doc(self.values)
 		f.db = mock.Mock()
 		f.db.get_single_value = lambda doctype, field: self.values.get(field)
 		f.get_installed_apps = lambda: ["frappe", "retail_store"]
@@ -37,6 +44,29 @@ class ShopFrontTest(unittest.TestCase):
 		self.assertEqual(values["body_class"], "product-page rs-shop")
 		self.assertIn("Free &lt;b&gt;delivery", values["banner_html"])
 		self.assertTrue(values["banner_html"].endswith("<i>old</i>"))
+
+	def test_fonts_and_colours_come_from_the_settings(self):
+		self.values.update(fonts="Syne and Didact Gothic", bar_color="#9AAAB8")
+		values = self.front.update_website_context({})
+		self.assertEqual(values["body_class"], "rs-shop rs-shop-syne")
+		self.assertIn("<style>body.rs-shop{--rs-shop-bar:#9AAAB8;}</style>", values["banner_html"])
+
+	def test_a_visitor_sees_the_shop_price_without_a_customer_being_made(self):
+		product = types.ModuleType("erpnext.utilities.product")
+		product.get_price = mock.Mock(return_value={"formatted_price": "$ 5.00"})
+		modules = {
+			"erpnext": types.ModuleType("erpnext"),
+			"erpnext.utilities": types.ModuleType("erpnext.utilities"),
+			"erpnext.utilities.product": product,
+		}
+		self.values.update(show_price=1, price_list="Retail", default_customer_group="All", company="Co")
+		with mock.patch.dict(sys.modules, modules):
+			self.assertEqual(self.front.get_shop_price("A")["formatted_price"], "$ 5.00")
+			self.values["hide_price_for_guest"] = 1
+			self.assertIsNone(self.front.get_shop_price("A"))
+			self.values.update(hide_price_for_guest=0, show_price=0)
+			self.assertIsNone(self.front.get_shop_price("A"))
+		product.get_price.assert_called_once_with("A", "Retail", "All", "Co")
 
 	def test_staff_and_portal_pages_are_left_alone(self):
 		for context in ({"retail_menu_page": True}, {"website_sidebar": "Employee Side Bar"}, {"show_sidebar": 1}):
