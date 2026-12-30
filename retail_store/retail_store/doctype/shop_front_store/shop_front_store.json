@@ -6,6 +6,7 @@
  "engine": "InnoDB",
  "field_order": [
   "outlet",
+  "heading",
   "image",
   "description",
   "directions_link",
@@ -20,6 +21,12 @@
    "options": "Store Outlets",
    "in_list_view": 1,
    "reqd": 1
+  },
+  {
+   "fieldname": "heading",
+   "fieldtype": "Data",
+   "label": "Heading",
+   "description": "Empty uses the name of the store."
   },
   {
    "fieldname": "image",

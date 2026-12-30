@@ -9,12 +9,28 @@
   "announcement_button_label",
   "announcement_button_link",
   "look_section",
-  "fonts",
   "page_color",
   "text_color",
   "look_column",
   "bar_color",
+  "bar_text_color",
   "header_color",
+  "header_text_color",
+  "look_fonts_column",
+  "heading_font",
+  "heading_font_file",
+  "body_font",
+  "body_font_file",
+  "layout_section",
+  "logo",
+  "menu_on_picture",
+  "layout_column",
+  "hero_align",
+  "corners",
+  "layout_columns_column",
+  "category_columns",
+  "large_first_categories",
+  "product_columns",
   "hero_section",
   "hero_heading",
   "hero_text",
@@ -28,11 +44,14 @@
   "arrivals_section",
   "arrivals_heading",
   "arrivals_count",
+  "product_button_label",
   "stores_section",
   "show_stores",
   "stores",
   "sections_section",
-  "sections"
+  "sections",
+  "css_section",
+  "custom_css"
  ],
  "fields": [
   {
@@ -61,25 +80,18 @@
   {
    "fieldname": "look_section",
    "fieldtype": "Section Break",
-   "label": "Look"
-  },
-  {
-   "fieldname": "fonts",
-   "fieldtype": "Select",
-   "label": "Fonts",
-   "options": "Website Theme\nSyne and Didact Gothic",
-   "default": "Website Theme"
+   "label": "Colours and Fonts",
+   "description": "Empty colours and fonts follow the Website Theme."
   },
   {
    "fieldname": "page_color",
    "fieldtype": "Color",
-   "label": "Page Colour",
-   "description": "Empty colours follow the Website Theme."
+   "label": "Page"
   },
   {
    "fieldname": "text_color",
    "fieldtype": "Color",
-   "label": "Text Colour"
+   "label": "Text"
   },
   {
    "fieldname": "look_column",
@@ -88,12 +100,109 @@
   {
    "fieldname": "bar_color",
    "fieldtype": "Color",
-   "label": "Announcement Bar Colour"
+   "label": "Announcement Bar"
+  },
+  {
+   "fieldname": "bar_text_color",
+   "fieldtype": "Color",
+   "label": "Announcement Bar Text",
+   "description": "Empty picks black or white, whichever is easier to read."
   },
   {
    "fieldname": "header_color",
    "fieldtype": "Color",
-   "label": "Menu and Footer Colour"
+   "label": "Menu and Footer"
+  },
+  {
+   "fieldname": "header_text_color",
+   "fieldtype": "Color",
+   "label": "Menu and Footer Text",
+   "description": "Empty picks black or white, whichever is easier to read."
+  },
+  {
+   "fieldname": "look_fonts_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "heading_font",
+   "fieldtype": "Data",
+   "label": "Heading Font",
+   "description": "The name of a font, for example Georgia"
+  },
+  {
+   "fieldname": "heading_font_file",
+   "fieldtype": "Attach",
+   "label": "Heading Font File",
+   "description": "Only for a font that visitors may not have. WOFF2, WOFF, TTF or OTF."
+  },
+  {
+   "fieldname": "body_font",
+   "fieldtype": "Data",
+   "label": "Text Font"
+  },
+  {
+   "fieldname": "body_font_file",
+   "fieldtype": "Attach",
+   "label": "Text Font File"
+  },
+  {
+   "fieldname": "layout_section",
+   "fieldtype": "Section Break",
+   "label": "Layout"
+  },
+  {
+   "fieldname": "logo",
+   "fieldtype": "Attach Image",
+   "label": "Logo for the Shop",
+   "description": "Empty uses the logo in Website Settings."
+  },
+  {
+   "fieldname": "menu_on_picture",
+   "fieldtype": "Check",
+   "label": "Menu Lies on the Top Picture",
+   "default": "1"
+  },
+  {
+   "fieldname": "layout_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "hero_align",
+   "fieldtype": "Select",
+   "label": "Top Text",
+   "options": "Left\nCenter",
+   "default": "Left"
+  },
+  {
+   "fieldname": "corners",
+   "fieldtype": "Select",
+   "label": "Corners",
+   "options": "Square\nRounded",
+   "default": "Square"
+  },
+  {
+   "fieldname": "layout_columns_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "category_columns",
+   "fieldtype": "Select",
+   "label": "Categories in a Row",
+   "options": "2\n3\n4\n5\n6",
+   "default": "4"
+  },
+  {
+   "fieldname": "large_first_categories",
+   "fieldtype": "Check",
+   "label": "First Three Categories Are Larger",
+   "default": "0"
+  },
+  {
+   "fieldname": "product_columns",
+   "fieldtype": "Select",
+   "label": "New Arrivals in a Row",
+   "options": "2\n3\n4\n5\n6",
+   "default": "4"
   },
   {
    "fieldname": "hero_section",
@@ -168,6 +277,13 @@
    "description": "The products published most recently. 0 hides this part."
   },
   {
+   "fieldname": "product_button_label",
+   "fieldtype": "Data",
+   "label": "Product Button Label",
+   "default": "Buy Now",
+   "description": "Shown when the cart is on. Leave empty for no button."
+  },
+  {
    "fieldname": "stores_section",
    "fieldtype": "Section Break",
    "label": "Stores"
@@ -196,6 +312,19 @@
    "fieldtype": "Table",
    "label": "Sections",
    "options": "Shop Front Section"
+  },
+  {
+   "fieldname": "css_section",
+   "fieldtype": "Section Break",
+   "label": "Custom CSS",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "custom_css",
+   "fieldtype": "Code",
+   "label": "Custom CSS",
+   "options": "CSS",
+   "description": "Added to the public pages, after the design. Start rules with body.rs-shop."
   }
  ],
  "index_web_pages_for_search": 0,

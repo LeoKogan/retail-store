@@ -39,7 +39,7 @@
 				<span class="rs-picture">{% if item.website_image %}<img src="{{ item.website_image | e }}" alt="" loading="lazy">{% endif %}</span>
 				<span class="rs-label">{{ item.web_item_name | e }}</span>
 				{% if item.price %}<span class="rs-price">{{ item.price | e }}</span>{% endif %}
-				{% if can_buy %}<span class="rs-buy">{{ _("Buy Now") }}</span>{% endif %}
+				{% if can_buy and front.product_button_label %}<span class="rs-buy">{{ front.product_button_label | e }}</span>{% endif %}
 			</a>
 			{% endfor %}
 		</div>

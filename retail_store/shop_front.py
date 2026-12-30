@@ -2,7 +2,8 @@
 
 What it says comes from the Shop Front settings, the menu and footer from Website
 Settings, stores and hours from Store Outlets, and products from the Webshop app, which
-is optional. Nothing about a particular business belongs in this file.
+is optional. Nothing about a particular business belongs in this app: a store's texts,
+pictures, colours and fonts are settings, so an update of the app never overwrites them.
 """
 
 import frappe
@@ -25,28 +26,68 @@ def update_website_context(context):
 	if not is_enabled():
 		return
 	front = frappe.get_cached_doc("Shop Front")
-	classes = [context.get("body_class"), "rs-shop"]
-	if front.fonts == "Syne and Didact Gothic":
-		classes.append("rs-shop-syne")
-	return {
-		"body_class": " ".join(filter(None, classes)),
-		"banner_html": get_colors(front) + get_announcement(front) + (context.get("banner_html") or ""),
+	values = {
+		"body_class": " ".join([*filter(None, [context.get("body_class")]), *get_classes(front)]),
+		"banner_html": get_style(front) + get_announcement(front) + (context.get("banner_html") or ""),
 	}
+	if front.logo:
+		name = frappe.utils.escape_html(frappe.db.get_single_value("Website Settings", "app_name") or "")
+		values["brand_html"] = f'<img src="{frappe.utils.escape_html(front.logo)}" alt="{name}">'
+	return values
 
 
-def get_colors(front):
-	"""The colours chosen in the settings. Shop Front only saves them as #rrggbb."""
-	rules = "".join(
-		f"--rs-shop-{name}:{front.get(field)};"
-		for name, field in (
-			("page", "page_color"),
-			("ink", "text_color"),
-			("bar", "bar_color"),
-			("dark", "header_color"),
-		)
-		if front.get(field)
-	)
-	return f"<style>body.rs-shop{{{rules}}}</style>" if rules else ""
+def get_classes(front):
+	classes = ["rs-shop"]
+	if cint(front.menu_on_picture):
+		classes.append("rs-shop-menu-on-picture")
+	if front.hero_align == "Center":
+		classes.append("rs-shop-centered")
+	if front.corners == "Rounded":
+		classes.append("rs-shop-rounded")
+	if cint(front.large_first_categories):
+		classes.append("rs-shop-large-first")
+	return classes
+
+
+def get_style(front):
+	"""The colours, fonts and columns of the settings, as the variables of shop_front.css.
+
+	Shop Front checks these values when it is saved, so that they can't end the style.
+	"""
+	rules = {
+		"page": front.page_color,
+		"ink": front.text_color,
+		"bar": front.bar_color,
+		"on-bar": front.bar_text_color or readable_on(front.bar_color),
+		"header": front.header_color,
+		"on-header": front.header_text_color or readable_on(front.header_color),
+		"category-columns": cint(front.category_columns),
+		"product-columns": cint(front.product_columns),
+	}
+	faces = ""
+	for field, name in (("heading_font", "heading-font"), ("body_font", "font")):
+		font = front.get(field)
+		if not font:
+			continue
+		rules[name] = f'"{font}", var(--font-stack)'
+		file = front.get(f"{field}_file")
+		if file:
+			faces += f'@font-face{{font-family:"{font}";src:url("{file}");font-display:swap;}}'
+	css = "".join(f"--rs-shop-{name}:{value};" for name, value in rules.items() if value)
+	return f"<style>{faces}body.rs-shop{{{css}}}{front.custom_css or ''}</style>"
+
+
+def readable_on(color):
+	"""Black or white, whichever has more contrast on the colour."""
+	if not color:
+		return None
+	digits = color.lstrip("#")
+	if len(digits) == 3:
+		digits = "".join(digit * 2 for digit in digits)
+	channels = [int(digits[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+	channels = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+	light = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+	return "#000000" if light > 0.179 else "#ffffff"
 
 
 def get_announcement(front):
@@ -120,7 +161,7 @@ def get_stores(details=()):
 			)
 		stores.append(
 			{
-				"name": doc.outlet_name,
+				"name": (details[name].heading if name in details else None) or doc.outlet_name,
 				"address": address,
 				"details": details.get(name) or {},
 				"hours": group_hours(doc.outlet_hours_and_target_sales or doc.outlet_hours),
@@ -152,6 +193,8 @@ def _hours_text(row):
 		return "Closed"
 	if row.open_time is None or row.close_time is None:
 		return None
+	if row.open_time == row.close_time:
+		return "Closed"
 	return f"{_clock(row.open_time)} to {_clock(row.close_time)}"
 
 

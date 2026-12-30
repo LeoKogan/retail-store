@@ -46,10 +46,24 @@ class ShopFrontTest(unittest.TestCase):
 		self.assertTrue(values["banner_html"].endswith("<i>old</i>"))
 
 	def test_fonts_and_colours_come_from_the_settings(self):
-		self.values.update(fonts="Syne and Didact Gothic", bar_color="#9AAAB8")
+		self.values.update(
+			bar_color="#112233", heading_font="My Font", heading_font_file="/files/my.woff2", corners="Rounded"
+		)
 		values = self.front.update_website_context({})
-		self.assertEqual(values["body_class"], "rs-shop rs-shop-syne")
-		self.assertIn("<style>body.rs-shop{--rs-shop-bar:#9AAAB8;}</style>", values["banner_html"])
+		self.assertEqual(values["body_class"], "rs-shop rs-shop-rounded")
+		style = values["banner_html"]
+		self.assertIn("--rs-shop-bar:#112233;--rs-shop-on-bar:#ffffff;", style)
+		self.assertIn('@font-face{font-family:"My Font";src:url("/files/my.woff2")', style)
+		self.assertIn('--rs-shop-heading-font:"My Font", var(--font-stack);', style)
+
+	def test_without_settings_the_theme_is_used(self):
+		style = self.front.update_website_context({})["banner_html"]
+		self.assertIn("<style>body.rs-shop{}</style>", style)
+
+	def test_text_stays_readable_on_any_colour(self):
+		self.assertEqual(self.front.readable_on("#fff"), "#000000")
+		self.assertEqual(self.front.readable_on("#000080"), "#ffffff")
+		self.assertIsNone(self.front.readable_on(None))
 
 	def test_a_visitor_sees_the_shop_price_without_a_customer_being_made(self):
 		product = types.ModuleType("erpnext.utilities.product")
