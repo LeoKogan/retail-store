@@ -45,11 +45,25 @@ def discount_is_subject_to_role_limit(source="manual"):
 	return True
 
 
+def manager_can_give_larger_discount(user=None):
+	"""Whether a store manager can approve a larger discount than this user can."""
+	user = user or frappe.session.user
+	limit = get_discount_limit(user)
+	if limit is None:
+		return False
+	if set(frappe.get_roles(user)).intersection(MANAGER_ROLES):
+		return False
+	return flt(limit) < flt(_setting("max_discount_manager", DEFAULT_MANAGER_LIMIT))
+
+
 def discount_limit_message(limit, source="manual"):
 	"""Clear refusal text. A promotion over the cashier's limit needs a manager."""
 	text = _("Max discount for your role is {0}%.").format(_fmt(limit))
 	if source == "promotion":
-		text += " " + _("This promotion is over your limit. A manager is needed to apply it.")
+		if manager_can_give_larger_discount():
+			text += " " + _("This promotion is over your limit. A manager is needed to apply it.")
+		else:
+			text += " " + _("This promotion is over your limit.")
 	return text
 
 

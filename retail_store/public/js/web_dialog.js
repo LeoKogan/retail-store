@@ -63,12 +63,72 @@
       if (input) input.focus();
     });
   }
+  var notice = null;
+  var noticeTimer = null;
+  var noticeObserver = null;
+
+  function clearNotice() {
+    clearTimeout(noticeTimer);
+    if (noticeObserver) noticeObserver.disconnect();
+    noticeObserver = null;
+    if (notice) notice.remove();
+    notice = null;
+  }
+
+  function placeNotice() {
+    if (!notice) return;
+    var register = document.getElementById("rs-register");
+    if (!register) return;
+    var dialogs = document.querySelectorAll("#rs-dialog-host .rs-modal, #rs-register .rs-overlay .rs-modal");
+    var target = dialogs.length ? dialogs[dialogs.length - 1] :
+      register.querySelector("[data-register-notice]") ||
+      register.querySelector(".rs-pay-left") ||
+      register.querySelector(".rs-page") || register;
+    if (notice.parentNode !== target) target.insertBefore(notice, target.firstChild);
+  }
+
+  function showRegisterNotice(message, persistent) {
+    message = String(message == null ? "" : message);
+    if (notice && notice.firstChild.textContent === message) {
+      persistent = persistent || notice.dataset.persistent === "1";
+    } else {
+      clearNotice();
+      notice = document.createElement("div");
+      notice.className = "rs-inline-notice";
+      notice.setAttribute("role", "alert");
+      var text = document.createElement("span");
+      text.textContent = message;
+      var dismiss = document.createElement("button");
+      dismiss.type = "button";
+      dismiss.className = "rs-link rs-notice-dismiss";
+      dismiss.textContent = "Dismiss";
+      dismiss.onclick = clearNotice;
+      notice.appendChild(text);
+      notice.appendChild(dismiss);
+    }
+    notice.dataset.persistent = persistent ? "1" : "0";
+    clearTimeout(noticeTimer);
+    placeNotice();
+    if (!noticeObserver && window.MutationObserver) {
+      noticeObserver = new window.MutationObserver(placeNotice);
+      noticeObserver.observe(document.body, { childList: true, subtree: true });
+    }
+    if (!persistent) noticeTimer = setTimeout(clearNotice, 4000);
+  }
+
+  window.rsRegisterError = function (message) {
+    showRegisterNotice(message, true);
+  };
+
   window.rsAlert = function (message) {
+    if (document.getElementById("rs-register")) {
+      showRegisterNotice(message, false);
+      return Promise.resolve(true);
+    }
     var toast = document.createElement("div");
     toast.className = "rs-toast";
     toast.textContent = message;
-    var host = document.querySelector(".rs-pay-right") || document.body;
-    host.appendChild(toast);
+    document.body.appendChild(toast);
     setTimeout(function () { toast.remove(); }, 4000);
     return Promise.resolve(true);
   };

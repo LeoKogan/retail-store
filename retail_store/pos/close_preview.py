@@ -63,6 +63,7 @@ def get_open_close_context(pos_profile: str | None = None) -> dict:
 		"expected_total": flt(sum(flt(row["expected_amount"]) for row in preview), 2),
 		**exchange_clearing_summary(opening),
 		"discounts_by_cashier": discounts_by_cashier(opening),
+		"open_price_sales": open_price_sales_by_cashier(opening),
 		"helcim_reconciliation": helcim_reconciliation(opening),
 		"expected_help": "Expected is the amount the system processed this session for each payment method: submitted POS Invoice payments, minus refunds. Cash also includes the opening float and cash in/out. Compare it with the till and the terminal totals.",
 		"parked_count": count_parked_for_shift(opening.name)["count"],
@@ -229,6 +230,73 @@ def exchange_clearing_summary(opening) -> dict:
 		currency = _company_currency(opening.company) or "CAD"
 		warning = f"Exchange Clearing does not net to 0 for this session ({currency} {net:.2f}). Check the exchange records."
 	return {"exchange_clearing_net": net, "exchange_clearing_warning": warning}
+
+
+def open_price_sales_by_cashier(opening) -> list[dict]:
+	"""Submitted open-price lines in this session, grouped by invoice owner."""
+	from retail_store.pos.invoice_mode import get_sale_doctype, item_doctype
+	from retail_store.pos.register import _item_price
+
+	names = session_invoices(opening)
+	if not names:
+		return []
+	doctype = get_sale_doctype()
+	invoices = frappe.get_all(
+		doctype,
+		filters={"name": ["in", names], "docstatus": 1, "is_return": 0},
+		fields=["name", "owner", "posting_date", "posting_time", "creation"],
+		order_by="posting_date asc, posting_time asc, creation asc",
+		limit_page_length=0,
+	)
+	if not invoices:
+		return []
+	price_list = frappe.db.get_value("POS Profile", opening.pos_profile, "selling_price_list")
+	lines = frappe.get_all(
+		item_doctype(doctype),
+		filters={"parent": ["in", [inv.name for inv in invoices]], "parenttype": doctype},
+		fields=["parent", "idx", "item_code", "item_name", "qty", "rate", "price_list_rate", "amount"],
+		order_by="parent asc, idx asc",
+		limit_page_length=0,
+	)
+	by_invoice = {}
+	open_items = {}
+	for line in lines:
+		code = line.get("item_code")
+		if not code or flt(line.get("qty")) < 0:
+			continue
+		if code not in open_items:
+			open_items[code] = _item_price(code, price_list) <= 0
+		if open_items[code]:
+			by_invoice.setdefault(line.parent, []).append(line)
+
+	groups = {}
+	for inv in invoices:
+		for line in by_invoice.get(inv.name, []):
+			user = inv.owner
+			if user not in groups:
+				groups[user] = {
+					"cashier": user,
+					"cashier_name": frappe.utils.get_fullname(user) or user,
+					"count": 0,
+					"total": 0.0,
+					"lines": [],
+				}
+			typed = flt(line.get("price_list_rate")) or flt(line.get("rate"))
+			amount = flt(line.get("amount"), 2)
+			group = groups[user]
+			group["lines"].append({
+				"invoice": inv.name,
+				"posting_date": str(inv.get("posting_date")) if inv.get("posting_date") else None,
+				"posting_time": str(inv.get("posting_time")) if inv.get("posting_time") is not None else "",
+				"item_code": line.get("item_code"),
+				"item_name": line.get("item_name") or line.get("item_code"),
+				"qty": flt(line.get("qty")),
+				"price": typed,
+				"amount": amount,
+			})
+			group["count"] += 1
+			group["total"] = flt(group["total"] + amount, 2)
+	return list(groups.values())
 
 
 def discounts_by_cashier(opening) -> list[dict]:

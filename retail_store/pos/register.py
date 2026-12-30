@@ -16,7 +16,11 @@ from retail_store.pos.access import allow_add_product, check_profile, parse_json
 from retail_store.pos.invoice_mode import get_sale_doctype, item_doctype, mark_pos_sale
 from retail_store.pos.cash import _profile_modes, list_pos_profiles
 from retail_store.pos.cash_rounding import apply_cash_rounding, rounding_preview
-from retail_store.pos.discounts import get_discount_limit, validate_invoice as validate_discount
+from retail_store.pos.discounts import (
+	get_discount_limit,
+	manager_can_give_larger_discount,
+	validate_invoice as validate_discount,
+)
 from retail_store.pos.gift_cards import get_expired_mode, get_mode_of_payment as gift_card_mode
 from retail_store.pos.helcim import charge_card, is_card_mode
 from retail_store.pos.payments import cap_non_cash, change_due, money, paid_total, remaining
@@ -210,6 +214,40 @@ def _amount_due(doc) -> float:
 	return flt(doc.grand_total)
 
 
+def _display_pricing(doc):
+	"""Pre-tax whole-sale discount and taxes from the same ERPNext calculation.
+
+	ERPNext stores a Grand Total discount including tax, and keeps tax_amount
+	at its value before that discount. The stored invoice is left unchanged.
+	"""
+	discount = doc.discount_amount
+	taxes = [
+		{"description": t.description, "rate": t.rate, "tax_amount": t.tax_amount}
+		for t in (doc.taxes or [])
+	]
+	if (
+		flt(discount)
+		and doc.get("apply_discount_on") == "Grand Total"
+		and not cint(doc.get("is_cash_or_non_trade_discount"))
+		and doc.taxes
+	):
+		distributed = [row.get("distributed_discount_amount") for row in doc.items]
+		adjusted = [t.get("tax_amount_after_discount_amount") for t in doc.taxes]
+		inclusive = any(cint(t.get("included_in_print_rate")) for t in doc.taxes)
+		if all(value is not None for value in adjusted):
+			if not inclusive:
+				discount = flt(
+					sum(flt(row.amount) for row in doc.items) - flt(doc.net_total), 2
+				)
+			elif any(value is not None for value in distributed):
+				discount = flt(sum(flt(value) for value in distributed), 2)
+			else:
+				return discount, taxes
+			for tax, value in zip(taxes, adjusted):
+				tax["tax_amount"] = value
+	return discount, taxes
+
+
 def _invoice_payload(doc) -> dict:
 	items = []
 	for row in doc.items:
@@ -226,10 +264,7 @@ def _invoice_payload(doc) -> dict:
 				"amount": row.amount,
 			}
 		)
-	taxes = [
-		{"description": t.description, "rate": t.rate, "tax_amount": t.tax_amount}
-		for t in (doc.taxes or [])
-	]
+	display_discount, taxes = _display_pricing(doc)
 	payments = [
 		{
 			"mode_of_payment": p.mode_of_payment,
@@ -255,6 +290,7 @@ def _invoice_payload(doc) -> dict:
 		"total_taxes_and_charges": doc.total_taxes_and_charges,
 		"grand_total": doc.grand_total,
 		"discount_amount": doc.discount_amount,
+		"display_discount_amount": display_discount,
 		"additional_discount_percentage": doc.additional_discount_percentage,
 		"coupon_code": doc.get("coupon_code"),
 		"pricing_rule": doc.get("retail_pricing_rule"),
@@ -410,6 +446,7 @@ def get_boot() -> dict:
 		"expired_gift_card_mode": get_expired_mode(),
 		"can_manage_cash": False,
 		"discount_limit": get_discount_limit(),
+		"discount_manager_override": manager_can_give_larger_discount(),
 		"date_format": frappe.db.get_single_value("System Settings", "date_format") or "yyyy-mm-dd",
 		"time_zone": frappe.utils.get_system_timezone(),
 		"helcim_timeout_seconds": get_card_timeout_seconds(pos_profile=pos_profile),

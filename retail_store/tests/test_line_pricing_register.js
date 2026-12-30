@@ -89,6 +89,10 @@ vm.runInContext(
 
  await c.editCartLine(1,"discount","90");
  assert.match(alerts.pop(),/Max discount for your role is 25%/);
+ state.boot.discount_limit=50; state.boot.discount_manager_override=false;
+ await c.editCartLine(1,"discount","90");
+ assert.equal(alerts.pop(),"Max discount for your role is 50%.");
+ state.boot.discount_limit=25; state.boot.discount_manager_override=true;
  assert.equal(state.cart.items[1].discount_percentage,10);
 
  reject=true;

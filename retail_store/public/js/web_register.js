@@ -30,16 +30,7 @@
     return id;
   }
   function showRegisterError(message) {
-    let bar = document.getElementById("rs-global-error");
-    if (!bar) {
-      bar = document.createElement("div");
-      bar.id = "rs-global-error";
-      bar.setAttribute("role", "alert");
-      bar.style.cssText = "position:fixed;left:16px;right:16px;bottom:16px;z-index:9999;background:#fff4f2;color:#8a1c13;border:1px solid #e0a9a2;padding:12px 16px;border-radius:8px;font-weight:600";
-      document.body.appendChild(bar);
-    }
-    bar.textContent = message || "Request failed";
-    bar.hidden = false;
+    window.rsRegisterError(message || "Request failed");
   }
 
   async function call(method, args) {
@@ -59,7 +50,14 @@
       } catch (e) {
         if (data.exception) msg = String(data.exception);
       }
-      const clean = msg.replace(/<[^>]+>/g, "");
+      const clean = String(msg)
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/(?:p|div|li)>/gi, "\n")
+        .replace(/<[^>]+>/g, "")
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .join("\n");
       showRegisterError(clean);
       throw new Error(clean);
     }
@@ -213,7 +211,7 @@
     const p = c.priced || inv;
     const items = p.items || inv.items || [];
     const payments = c.payments || inv.payments || [];
-    const discount = Number(p.discount_amount || inv.discount_amount || 0);
+    const discount = saleDiscount(p.discount_amount ? p : inv);
     const subtotal = items.length ? items.reduce((n, i) => n + Number(i.amount || 0), 0) : Number(p.net_total || 0) + discount;
     const rounding = Number(inv.rounding_adjustment || p.rounding_adjustment || 0);
     const total = rounding ? Number(inv.rounded_total || p.rounded_total || p.grand_total || 0) : Number(inv.grand_total || p.grand_total || 0);
@@ -348,7 +346,7 @@
       return sum + (d ? d.amount : 0);
     }, 0);
     if (lines <= 0) return "";
-    const total = roundMoney(lines + (Number(p.discount_amount) || 0));
+    const total = roundMoney(lines + saleDiscount(p));
     return '<div class="rs-total-row rs-savings"><span>Total savings</span><span>' + money(total) + "</span></div>";
   }
   function displayedCartLine(item, idx) {
@@ -459,7 +457,7 @@
       }
       const limit = state.boot.discount_limit;
       if (field !== "type" && limit != null && estimatedCartDiscount() > Number(limit) + 0.01) {
-        throw new Error("Max discount for your role is " + limit + "%. A manager is needed for a larger discount.");
+        throw new Error(discountLimitMessage(limit));
       }
       await price();
     } catch (e) {
@@ -471,6 +469,12 @@
         rsAlert(e.message);
       }
     }
+  }
+  function discountLimitMessage(limit) {
+    const message = "Max discount for your role is " + limit + "%.";
+    return state.boot && state.boot.discount_manager_override === false
+      ? message
+      : message + " A manager is needed for a larger discount.";
   }
   function zeroPriceLine() {
     return (state.cart.items || []).findIndex((item, idx) => {
@@ -500,13 +504,17 @@
     return false;
   }
 
+  function saleDiscount(p) {
+    if (!p) return 0;
+    return Number((p.display_discount_amount != null ? p.display_discount_amount : p.discount_amount) || 0);
+  }
   function preDiscountSubtotal(p) {
     const items = (p && p.items) || [];
     if (items.length) return items.reduce((n, i) => n + Number(i.amount || 0), 0);
-    return Number((p && p.net_total) || 0) + Number((p && p.discount_amount) || 0);
+    return Number((p && p.net_total) || 0) + saleDiscount(p);
   }
   function discountLine(p) {
-    const amount = Number((p && p.discount_amount) || 0);
+    const amount = saleDiscount(p);
     if (!amount) return "";
     const title = state.cart.pricing_rule_title || (state.cart.coupon_code ? state.cart.coupon_code + " discount" : "Discount");
     return '<div class="rs-total-row"><span>' + esc(title) + '</span><span>−' + money(amount) + '</span></div>';
@@ -587,6 +595,7 @@
               <div class="help">Customers will be able to see this note on their receipt</div>
               <textarea id="sale-note" placeholder="Enter a note about this sale">${esc(state.cart.remarks || "")}</textarea>
             </div>` : ""}
+            <div class="rs-notice-slot" data-register-notice></div>
             ${discountLine(p)}
             ${savingsLine(p)}
             <div class="rs-total-row"><span>Subtotal</span><span>${money(p.discount_amount ? preDiscountSubtotal(p) : (p.net_total || 0))}</span></div>
@@ -774,6 +783,7 @@
       <section class="rs-pay-left">
         <button class="rs-link" id="back-cart">← Sale</button>
         ${(p.items || []).map((i) => `<div class="rs-total-row"><span>${i.qty} &nbsp; ${esc(i.item_name)}${lineDiscountTag(i)}</span><span>${lineAmount(i)}</span></div>`).join("")}
+        <div class="rs-notice-slot" data-register-notice></div>
         ${discountLine(p)}
         ${savingsLine(p)}
         <div class="rs-total-row"><span>Subtotal</span><span>${money(p.discount_amount ? preDiscountSubtotal(p) : p.net_total)}</span></div>
@@ -1241,7 +1251,7 @@
     const couponName = state.cart.pricing_rule_title || state.cart.coupon_code;
     if ((state.cart.coupon_code || state.cart.pricing_rule) && value > 0 && limit != null) {
       const base = preDiscountSubtotal(state.priced || {}) || 0;
-      const couponPct = base ? (Number((state.priced && state.priced.discount_amount) || 0) / base) * 100 : 0;
+      const couponPct = base ? (saleDiscount(state.priced) / base) * 100 : 0;
       const typedPct = state.modal.kind === "%" ? value : (base ? (value / base) * 100 : 0);
       if (couponPct + typedPct > limit + 0.01) {
         const msg = couponPct + 0.01 >= limit
@@ -1255,7 +1265,7 @@
       state.cart.pricing_rule = null; state.cart.pricing_rule_title = null; state.cart.coupon_code = "";
     }
     if (state.modal.kind === "%") {
-      if (limit != null && value > limit) { root.querySelector("#disc-err").textContent = "Max discount for your role is " + limit + "%. A manager is needed for a larger discount."; return; }
+      if (limit != null && value > limit) { root.querySelector("#disc-err").textContent = discountLimitMessage(limit); return; }
       state.cart.additional_discount_percentage = value; state.cart.discount_amount = 0;
     } else {
       state.cart.discount_amount = value; state.cart.additional_discount_percentage = 0;
@@ -1817,6 +1827,7 @@
           ${(ctx.discounts_by_cashier || []).map((d) => `<tr><td>${esc(d.cashier_name || d.cashier)}</td><td>${esc(d.discounted_sales)}</td><td>${money(d.discount_total)}</td></tr>`).join("") || '<tr><td colspan="3">No discounts this session.</td></tr>'}
         </tbody>
       </table>
+      ${openPriceCloseView(ctx)}
       <label>Note</label>
       <textarea id="close-note" placeholder="Type to add a register closure note">${esc(state.close.note)}</textarea>
       <p><button class="rs-btn primary" id="do-close">Close register</button></p>`;
@@ -1842,6 +1853,25 @@
       });
       writeParked([]); state.boot.shift = null; state.page = "open"; await boot();
     };
+  }
+
+  function openPriceCloseView(ctx) {
+    const groups = ctx.open_price_sales || [];
+    const body = groups.map((g) =>
+      '<div class="rs-open-price-group"><h5>' + esc(g.cashier_name || g.cashier) + '</h5>' +
+      '<div class="rs-open-price-scroll"><table class="rs-table">' +
+      '<thead><tr><th>Invoice</th><th>Time</th><th>Item</th><th>Qty</th><th>Price typed</th><th>Line total</th></tr></thead><tbody>' +
+      (g.lines || []).map((l) =>
+        '<tr><td>' + esc(l.invoice) + '</td><td>' + esc(formatInvoiceTime(l)) + '</td><td>' +
+        esc(l.item_name || l.item_code) + '</td><td>' + esc(l.qty) + '</td><td>' + money(l.price) +
+        '</td><td>' + money(l.amount) + '</td></tr>'
+      ).join("") +
+      '</tbody><tfoot><tr><th colspan="5">' + esc(g.count) + ' open-price ' +
+      (Number(g.count) === 1 ? 'line' : 'lines') + '</th><th>' + money(g.total) +
+      '</th></tr></tfoot></table></div></div>'
+    ).join("");
+    return '<section id="close-open-prices"><h4 style="margin-bottom:8px">Misc / open-price sales</h4>' +
+      (body || '<p>No misc / open-price sales this session.</p>') + '</section>';
   }
 
   function denomTable(denoms) {

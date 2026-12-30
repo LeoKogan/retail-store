@@ -222,7 +222,7 @@ html, body { overflow-x: hidden; }
   .rs-modes { grid-template-columns: 1fr 1fr; }
 }
 
-.rs-toast { position: fixed; right: 16px; bottom: 16px; z-index: 80; background: #111827; color: #fff; padding: 10px 14px; border-radius: 8px; max-width: min(420px, 90vw); }
+.rs-toast { position: fixed; top: 16px; right: 16px; z-index: 80; background: var(--card-bg); color: var(--text-color); border: 1px solid var(--border-color); padding: 10px 14px; border-radius: 8px; max-width: min(420px, 90vw); pointer-events: none; white-space: pre-line; }
 
 
 /* Sell fits the viewport under the portal top bar. */
@@ -278,14 +278,6 @@ body:has(.rs-web-pos) .navbar { min-width: 0 !important; max-width: 100% !import
 .rs-pay-right { position: relative; min-width: 0; overflow: auto; }
 .rs-modes { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
 .rs-modes button { min-width: 0; white-space: normal; overflow-wrap: anywhere; padding: 8px 6px; }
-.rs-pay-right .rs-toast, .rs-toast.rs-in-pay {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  left: 12px;
-  max-width: none;
-  z-index: 5;
-}
 .rs-pay-notice { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: #fee2e2; color: #991b1b; }
 .rs-card-wait { margin: 12px 0; padding: 12px; border: 1px solid var(--border-color, #e5e7eb); border-radius: 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .rs-pay-right .customer { margin: 0 0 12px; }
@@ -613,3 +605,35 @@ body[data-path="register-display"] nav.navbar .container {
 #rs-register .rs-line > span:nth-child(3) { padding-right: 2px; }
 #rs-register .rs-line { grid-template-columns: 20px 24px minmax(0, 1fr) auto 24px; gap: 6px; }
 #rs-register label[for="open-price-value"] { display: block; margin-bottom: 4px; }
+
+/* Inline register messages stay in normal document flow. */
+.rs-notice-slot:empty { display: none; }
+:is(#rs-register, #rs-dialog-host) .rs-inline-notice {
+  position: static;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--red-600, var(--text-color));
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--text-color);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-height: 12em;
+  overflow: auto;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.rs-inline-notice > span { flex: 1 1 auto; min-width: 0; }
+:is(#rs-register, #rs-dialog-host) .rs-modal > .rs-inline-notice { margin-top: 28px; }
+.rs-open-price-group { margin: 12px 0; }
+.rs-open-price-group h5 { margin: 0 0 6px; }
+.rs-open-price-scroll { overflow-x: auto; }
+#close-open-prices .rs-table td { overflow-wrap: anywhere; }
+:is(#rs-register, #rs-dialog-host) .rs-notice-dismiss {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
