@@ -10,7 +10,9 @@ readme = "README.md"
 license = {text = "AGPL-3.0-or-later"}
 authors = [{name = "Leonardo Kogan"}]
 requires-python = ">=3.10"
-dependencies = []
+dependencies = [
+    "python-barcode~=0.15",  # the barcode on register receipts
+]
 
 [tool.bench.frappe-dependencies]
 frappe = ">=16.0.0,<17.0.0"

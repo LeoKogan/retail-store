@@ -1,11 +1,10 @@
 """Canadian cash denominations for the web register Open / Close page.
 
-Includes the penny because the owner's Close register table lists $0.01.
+Canada has no penny, so the smallest coin is $0.05.
 The desk POS count still uses retail_store.pos.denominations (no penny).
 """
 
 WEB_DENOMINATIONS = (
-	{"key": "0.01", "label": "$0.01", "value": 0.01, "kind": "coin"},
 	{"key": "0.05", "label": "$0.05", "value": 0.05, "kind": "coin"},
 	{"key": "0.10", "label": "$0.10", "value": 0.10, "kind": "coin"},
 	{"key": "0.25", "label": "$0.25", "value": 0.25, "kind": "coin"},

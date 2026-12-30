@@ -10,6 +10,9 @@
   "pos_discount_section",
   "max_discount_employee",
   "max_discount_manager",
+  "promotions_ignore_discount_limit",
+  "default_manual_discount_limit",
+  "discount_limits_by_role",
   "store_credit_section",
   "store_credit_mode_of_payment",
   "store_credit_offset_account",
@@ -105,6 +108,27 @@
    "label": "Quick-add Tiles",
    "options": "POS Quick Add Tile",
    "description": "Tiles under the register search box, for example Paper Bag and Generic / Misc."
+  },
+  {
+   "fieldname": "discount_limits_by_role",
+   "fieldtype": "Table",
+   "label": "Discount Limits by Role",
+   "options": "Discount Limit Role",
+   "description": "Manual discount limit for a role. Check Unlimited, or leave the percent blank, for no limit. A user with several roles gets the most generous limit."
+  },
+  {
+   "fieldname": "default_manual_discount_limit",
+   "fieldtype": "Percent",
+   "label": "Default manual discount limit (%)",
+   "default": "25",
+   "description": "Used for roles that are not listed above."
+  },
+  {
+   "fieldname": "promotions_ignore_discount_limit",
+   "fieldtype": "Check",
+   "label": "Promotions ignore the discount limit",
+   "default": "1",
+   "description": "Pricing Rules and coupon codes are not checked against the role limit. Only manual discounts are."
   }
  ],
  "index_web_pages_for_search": 1,
@@ -128,7 +152,7 @@
   {
    "role": "Store Manager",
    "read": 1,
-   "write": 0,
+   "write": 1,
    "create": 0,
    "print": 1,
    "email": 1,
