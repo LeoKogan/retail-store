@@ -142,6 +142,61 @@ def clearing_keys(opening) -> tuple[set, set]:
 	return modes, accounts
 
 
+def change_payment_row(rows: list, change_account: str | None):
+	"""Select the payment row as ERPNext POS Closing Entry does."""
+	def is_cash(row) -> bool:
+		payment_type = row.get("type")
+		if not payment_type and row.get("mode_of_payment"):
+			payment_type = frappe.db.get_value("Mode of Payment", row.get("mode_of_payment"), "type")
+		return payment_type == "Cash"
+
+	account_rows = [row for row in rows if row.get("account") == change_account]
+	return (
+		next((row for row in account_rows if is_cash(row)), None)
+		or next(iter(account_rows), None)
+		or next((row for row in rows if is_cash(row)), None)
+	)
+
+
+def payments_net_of_change(doctype: str, invoices: list[str], fields: list[str]) -> list:
+	"""Return payment copies with each invoice's change deducted once."""
+	if not invoices:
+		return []
+	query_fields = list(dict.fromkeys(fields + ["parent", "mode_of_payment", "amount", "account", "type"]))
+	rows = [
+		frappe._dict(row)
+		for row in frappe.get_all(
+			"Sales Invoice Payment",
+			filters={"parent": ["in", invoices], "parenttype": doctype},
+			fields=query_fields,
+			order_by="idx asc",
+			limit_page_length=0,
+		)
+	]
+	by_invoice = {}
+	for row in rows:
+		by_invoice.setdefault(row.get("parent"), []).append(row)
+
+	# Payment amounts are in the invoice currency, so use change_amount, as
+	# ERPNext's POS Closing Entry does. base_change_amount is in company currency.
+	for invoice in frappe.get_all(
+		doctype,
+		filters={"name": ["in", invoices]},
+		fields=["name", "change_amount", "account_for_change_amount"],
+		limit_page_length=0,
+	):
+		change = flt(invoice.get("change_amount"))
+		if not change:
+			continue
+		row = change_payment_row(
+			by_invoice.get(invoice.get("name"), []),
+			invoice.get("account_for_change_amount"),
+		)
+		if row is not None:
+			row.amount = flt(row.amount) - change
+	return rows
+
+
 def _payment_totals(opening) -> tuple[dict[str, float], float]:
 	from retail_store.pos.invoice_mode import get_sale_doctype
 
@@ -152,12 +207,7 @@ def _payment_totals(opening) -> tuple[dict[str, float], float]:
 	clearing = 0.0
 	if not invoices:
 		return totals, clearing
-	for row in frappe.get_all(
-		"Sales Invoice Payment",
-		filters={"parent": ["in", invoices], "parenttype": doctype},
-		fields=["parent", "mode_of_payment", "amount", "account"],
-		limit_page_length=0,
-	):
+	for row in payments_net_of_change(doctype, invoices, []):
 		if row.get("mode_of_payment") in modes or (row.get("account") and row.get("account") in accounts):
 			clearing = flt(clearing + flt(row.amount), 2)
 			continue

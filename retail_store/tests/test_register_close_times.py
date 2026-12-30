@@ -161,6 +161,94 @@ class TestRegisterCloseAndTimes(unittest.TestCase):
 		cash = next(r["expected_amount"] for r in rows if r["mode_of_payment"] == "Cash")
 		self.assertAlmostEqual(cash, 265.20, places=2)
 
+	def test_close_deducts_cash_change_once_per_invoice(self):
+		from retail_store.pos.helcim_reconciliation import helcim_reconciliation
+
+		self.opening.name = "POS-OPE-2026-00001"
+		sales = [
+			("00010", 50.00, 12.20),
+			("00011", 20.00, 1.10),
+			("00013", 25.20, 0),
+			("00016", 18.90, 0),
+			("00017", 0.10, 0),
+			("00026", 20.00, 1.10),
+			("00027", 20.00, 1.10),
+			("00029", 6.30, 0),
+			("00031", 20.00, 1.10),
+			("00033", 6.30, 0),
+		]
+		for suffix, amount, change in sales:
+			self.invoice("ACC-SINV-2026-" + suffix, [("Cash", amount, {"type": "Cash"})],
+						 opening=self.opening.name)
+			self.data["Sales Invoice"][-1].update(
+				change_amount=change, base_change_amount=change,
+				account_for_change_amount="Cash",
+			)
+		self.invoice("ACC-SINV-2026-00014", [("Cash", -6.30, {"type": "Cash"})],
+					 is_return=1, linked=False)
+		self.data["Sales Invoice"][-1].return_against = "ACC-SINV-2026-00013"
+
+		self.invoice("OTHER-SESSION", [("Cash", 100, {"type": "Cash"})], opening="OPEN-OTHER")
+		self.data["Sales Invoice"][-1].update(change_amount=40, account_for_change_amount="Cash")
+
+		self.assertAlmostEqual(self.cp.processed_by_mode(self.opening)["Cash"], 163.90, places=2)
+		rows = self.cp.expected_rows(self.opening)
+		amounts = {r["mode_of_payment"]: r["expected_amount"] for r in rows}
+		self.assertEqual(amounts["Cash"], 263.90)
+		self.assertEqual(round(sum(r["expected_amount"] for r in rows), 2), 263.90)
+
+		with patch("retail_store.pos.helcim_reconciliation.now_datetime",
+				   return_value="2026-12-29 23:00:00"):
+			reconciliation = helcim_reconciliation(self.opening)
+		self.assertEqual(reconciliation["register_total"], 0)
+		self.assertEqual(reconciliation["helcim_total"], 0)
+		self.assertEqual(reconciliation["unmatched_payments"], [])
+
+	def test_split_payment_change_uses_change_account(self):
+		from retail_store.pos.helcim_reconciliation import helcim_reconciliation
+
+		self.invoice(
+			"SPLIT",
+			[
+				("Helcim Card", 30, {"type": "Bank", "helcim_transaction": "H1"}),
+				("Cash", 20, {"type": "Cash"}),
+				("Cash", 5, {"type": "Cash"}),
+			],
+		)
+		self.data["Sales Invoice"][-1].update(
+			change_amount=7.50, base_change_amount=7.50, account_for_change_amount="Cash"
+		)
+		self.data["Helcim Transaction"].append(Row(
+			name="H1", status="Approved", transaction_type="Purchase", amount=30,
+			invoice="SPLIT", invoice_doctype="Sales Invoice", pos_profile="Register",
+			creation="2026-12-29 19:30:00",
+		))
+		self.invoice("NO-CHANGE-ACCOUNT", [("Cash", 20)])
+		self.data["Sales Invoice"][-1].update(change_amount=2.50)
+
+		totals = self.cp.processed_by_mode(self.opening)
+		self.assertEqual(totals["Cash"], 35.00)
+		self.assertEqual(totals["Helcim Card"], 30.00)
+		self.assertEqual(self.data["Sales Invoice Payment"][1].amount, 20)
+		with patch("retail_store.pos.helcim_reconciliation.now_datetime",
+				   return_value="2026-12-29 23:00:00"):
+			reconciliation = helcim_reconciliation(self.opening)
+		self.assertEqual(reconciliation["matched_count"], 1)
+		self.assertEqual(reconciliation["register_total"], 30)
+
+	def test_change_follows_designated_non_cash_account(self):
+		self.invoice(
+			"DESIGNATED",
+			[
+				("Cash", 10, {"type": "Cash"}),
+				("Helcim Card", 20, {"type": "Bank"}),
+			],
+		)
+		self.data["Sales Invoice"][-1].update(
+			change_amount=3, account_for_change_amount="Helcim Card"
+		)
+		self.assertEqual(self.cp.processed_by_mode(self.opening), {"Cash": 10, "Helcim Card": 17})
+
 	def test_return_summary_excludes_sessionless_returns(self):
 		self.invoice("SALE", [("Cash", 20)])
 		self.invoice("RETURN", [("Cash", -5)], is_return=1)

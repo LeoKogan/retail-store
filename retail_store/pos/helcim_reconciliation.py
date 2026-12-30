@@ -102,7 +102,7 @@ def match_transactions(transactions: list, payments: list) -> dict:
 
 
 def helcim_reconciliation(opening) -> dict:
-	from retail_store.pos.close_preview import session_invoices
+	from retail_store.pos.close_preview import payments_net_of_change, session_invoices
 	from retail_store.pos.invoice_mode import get_sale_doctype
 
 	doctype = get_sale_doctype()
@@ -119,12 +119,7 @@ def helcim_reconciliation(opening) -> dict:
 		fields.append("helcim_transaction")
 	payments = []
 	if invoices:
-		for p in frappe.get_all(
-			"Sales Invoice Payment",
-			filters={"parent": ["in", invoices], "parenttype": doctype},
-			fields=fields,
-			limit_page_length=0,
-		):
+		for p in payments_net_of_change(doctype, invoices, fields):
 			if flt(p.get("amount")) and (p.get("mode_of_payment") in modes or p.get("helcim_transaction")):
 				payments.append(p)
 
