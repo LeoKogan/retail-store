@@ -252,6 +252,9 @@ def start_card_payment(cart=None, amount=None) -> dict:
 		return previous
 
 	doc = _build_invoice(data, draft_name=data.get("name"))
+	from retail_store.pos.line_pricing import require_item_prices
+
+	require_item_prices(doc)
 	# Preserve approvals saved on the draft even if the browser cart is stale.
 	existing_approved = []
 	if not doc.is_new():

@@ -246,7 +246,10 @@ doc_events = {
     },
     # Store credit spent and refunded on till invoices. See retail_store/store_credit.py.
     ("POS Invoice", "Sales Invoice"): {
-        "before_validate": "retail_store.pos.cash_rounding.restore_cash_rounding",
+        "before_validate": [
+            "retail_store.pos.line_pricing.restore_line_prices",
+            "retail_store.pos.cash_rounding.restore_cash_rounding",
+        ],
         "validate": [
             "retail_store.backfill.validate_invoice",  # past sales from another system
             "retail_store.store_credit.validate_invoice",

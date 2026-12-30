@@ -28,23 +28,30 @@
   {% if doc.retail_exchange_ref %}<div>Exchange for #{{ doc.retail_exchange_ref }}</div>{% endif %}
   <div>{{ retail_store.pos.receipt.receipt_datetime(doc) }}</div>
   <div style="border-top: 1px dashed #000; margin: 6px 0;"></div>
+  {% set receipt_savings = namespace(line=0) %}
   {% for item in doc.items %}
     <div>{{ item.item_name }} / SKU: {{ item.item_code }}</div>
     {% if gift %}
     <div>&nbsp;&nbsp;{{ item.qty }}</div>
     {% else %}
     <div style="display:flex; justify-content:space-between;">
-      <span>&nbsp;&nbsp;{{ item.qty }} @ {{ "$%.2f"|format(item.rate) }}</span>
+      <span>&nbsp;&nbsp;{{ item.qty }} @ {% if item.qty > 0 and (item.price_list_rate or 0) > (item.rate or 0) %}<s>{{ "$%.2f"|format(item.price_list_rate) }}</s> {% endif %}{{ "$%.2f"|format(item.rate) }}</span>
       <span>{{ "$%.2f"|format(item.amount) }}</span>
     </div>
     {% endif %}
-    {% if not gift and item.discount_percentage %}
+    {% if not gift and item.qty > 0 and (item.price_list_rate or 0) > (item.rate or 0) %}
+      <div>&nbsp;&nbsp;Discount {% if item.discount_percentage %}{{ "%.2f"|format(item.discount_percentage) }}% / {% endif %}-{{ "$%.2f"|format((item.price_list_rate - item.rate) * item.qty) }}</div>
+      {% set receipt_savings.line = receipt_savings.line + (item.price_list_rate - item.rate) * item.qty %}
+    {% elif not gift and item.discount_percentage %}
       <div>&nbsp;&nbsp;Discount {{ "%.0f"|format(item.discount_percentage) }}%</div>
     {% endif %}
   {% endfor %}
   {% if not gift %}
     {% if doc.discount_amount %}
       <div style="display:flex; justify-content:space-between;"><span>Discount</span><span>-{{ "$%.2f"|format(doc.discount_amount) }}</span></div>
+    {% endif %}
+    {% if receipt_savings.line > 0 %}
+    <div style="display:flex; justify-content:space-between;"><span>Total savings</span><span>{{ "$%.2f"|format(receipt_savings.line + (doc.discount_amount or 0)) }}</span></div>
     {% endif %}
     <div style="display:flex; justify-content:space-between;"><span>Subtotal</span><span>{{ "$%.2f"|format(doc.net_total + (doc.discount_amount or 0)) }}</span></div>
     {% for tax in doc.taxes %}

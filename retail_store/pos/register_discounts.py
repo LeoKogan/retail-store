@@ -206,6 +206,10 @@ def apply_rule_to_cart(data: dict, rule_name: str) -> dict:
 			if _line_matches_rule(rule, row.get("item_code")):
 				if percent:
 					row["discount_percentage"] = percent
+					if row.get("line_discount_type") == "$":
+						row["line_discount_type"] = "%"
+						row["discount_amount"] = 0
+					row["line_discount_applied_by"] = frappe.session.user
 	data["discount_log"] = _append_log(
 		data.get("discount_log"),
 		source="coupon" if coupon else "pricing_rule",

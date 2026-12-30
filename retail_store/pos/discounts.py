@@ -119,9 +119,48 @@ def line_discount_percent(item, doc, fallback_share=0.0):
 	return (price - final_rate) / price * 100.0
 
 
-def validate_invoice(doc, method=None):
+def sale_discount_percent(doc):
+	"""Total line and invoice discounts as a percentage of the pre-discount subtotal."""
+	items = doc.get("items") or []
+	has_distributed = any(flt(item.get("distributed_discount_amount")) for item in items)
+	fallback_share = 0.0 if has_distributed else invoice_discount_share(doc)
+	base_total = 0.0
+	final_total = 0.0
+	for item in items:
+		qty = flt(item.get("qty"))
+		if qty <= 0:
+			continue
+		rate = flt(item.get("rate"))
+		price = flt(item.get("price_list_rate")) or rate
+		percent = line_discount_percent(item, doc, fallback_share)
+		if not flt(item.get("price_list_rate")):
+			percent = (1 - rate / price * (1 - fallback_share)) * 100 if price else 0
+		base_total += price * qty
+		final_total += price * qty * (1 - flt(percent) / 100.0)
+	return (base_total - final_total) / base_total * 100.0 if base_total else 0.0
+
+
+def _validate_total(doc, limit, source):
+	percent = sale_discount_percent(doc)
+	if percent > limit + TOLERANCE:
+		frappe.throw(
+			discount_limit_message(limit, source)
+			+ "<br>"
+			+ _("The total discount on this sale is {0}%.").format(_fmt(percent)),
+			title=_("Discount too high"),
+		)
+
+
+def has_manual_line_discount(doc):
+	return any(
+		flt(item.get("discount_percentage")) or flt(item.get("discount_amount"))
+		for item in (doc.get("items") or [])
+	)
+
+
+def validate_invoice(doc, method=None, force=False):
 	"""doc_events validate on POS Invoice and Sales Invoice."""
-	if not is_pos_document(doc):
+	if not force and not is_pos_document(doc):
 		return
 	if cint(doc.get("is_return")):
 		return
@@ -148,6 +187,8 @@ def validate_invoice(doc, method=None):
 			over.append((item, percent))
 
 	if not over:
+		if force or (getattr(doc, "flags", None) and doc.flags.get("retail_line_pricing")) or has_manual_line_discount(doc):
+			_validate_total(doc, limit, source)
 		return
 
 	lines = "<br>".join(

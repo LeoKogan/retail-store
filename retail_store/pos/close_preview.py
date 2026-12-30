@@ -239,10 +239,17 @@ def discounts_by_cashier(opening) -> list[dict]:
 	if not names:
 		return []
 	doctype = get_sale_doctype()
+	fields = ["name", "owner", "discount_amount"]
+	get_meta = getattr(frappe, "get_meta", None)
+	if get_meta:
+		meta = get_meta(doctype)
+		for field in ("retail_discount_log", "retail_discount_applied_by"):
+			if meta.has_field(field) is True:
+				fields.append(field)
 	invoices = frappe.get_all(
 		doctype,
 		filters={"name": ["in", names], "docstatus": 1, "is_return": 0},
-		fields=["name", "owner", "discount_amount"],
+		fields=fields,
 		limit_page_length=0,
 	)
 	if not invoices:
@@ -262,9 +269,10 @@ def discounts_by_cashier(opening) -> list[dict]:
 		line_totals[item.parent] = line_totals.get(item.parent, 0.0) + flt(per_unit * flt(item.qty), 2)
 
 	by_user = {}
-	for inv in invoices:
-		user = inv.owner
-		bucket = by_user.setdefault(user, {
+	from retail_store.pos.register_discounts import parse_log
+
+	def bucket_for(user):
+		return by_user.setdefault(user, {
 			"cashier": user,
 			"cashier_name": frappe.utils.get_fullname(user) or user,
 			"discounted_sales": 0,
@@ -272,14 +280,43 @@ def discounts_by_cashier(opening) -> list[dict]:
 			"item_discounts": 0.0,
 			"discount_total": 0.0,
 		})
+
+	for inv in invoices:
 		invoice_discount = flt(inv.discount_amount, 2)
 		item_discount = flt(line_totals.get(inv.name, 0), 2)
-		total = flt(invoice_discount + item_discount, 2)
-		if total:
-			bucket["discounted_sales"] += 1
-			bucket["invoice_discounts"] = flt(bucket["invoice_discounts"] + invoice_discount, 2)
-			bucket["item_discounts"] = flt(bucket["item_discounts"] + item_discount, 2)
-			bucket["discount_total"] = flt(bucket["discount_total"] + total, 2)
+		log = parse_log(inv.get("retail_discount_log"))
+		line_log = [entry for entry in log if entry.get("source") == "manual_line"]
+		shares = {}
+
+		def share(user):
+			return shares.setdefault(user, [0.0, 0.0])
+
+		if line_log:
+			others = [entry for entry in log if entry.get("source") != "manual_line" and entry.get("user")]
+			invoice_user = others[-1]["user"] if others else (inv.get("retail_discount_applied_by") or inv.owner)
+			if invoice_discount:
+				share(invoice_user)[0] += invoice_discount
+			remaining_items = item_discount
+			for entry in line_log:
+				amount = min(remaining_items, flt(entry.get("discount_amount"), 2))
+				if amount > 0:
+					share(entry.get("user") or inv.owner)[1] += amount
+					remaining_items = flt(remaining_items - amount, 2)
+			if remaining_items:
+				share(inv.owner)[1] += remaining_items
+		else:
+			share(inv.owner)[:] = [invoice_discount, item_discount]
+
+		for user, (user_invoice, user_items) in shares.items():
+			bucket = bucket_for(user)
+			user_invoice = flt(user_invoice, 2)
+			user_items = flt(user_items, 2)
+			total = flt(user_invoice + user_items, 2)
+			if total:
+				bucket["discounted_sales"] += 1
+				bucket["invoice_discounts"] = flt(bucket["invoice_discounts"] + user_invoice, 2)
+				bucket["item_discounts"] = flt(bucket["item_discounts"] + user_items, 2)
+				bucket["discount_total"] = flt(bucket["discount_total"] + total, 2)
 	return [by_user[user] for user in sorted(by_user, key=lambda u: by_user[u]["cashier_name"] or "")]
 
 

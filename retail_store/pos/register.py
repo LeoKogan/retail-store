@@ -181,6 +181,7 @@ def _serialize_item(item_code: str, profile) -> dict:
 		"stock_uom": item.stock_uom,
 		"image": item.image,
 		"rate": _item_price(item.item_code, profile.selling_price_list),
+		"open_price": _item_price(item.item_code, profile.selling_price_list) <= 0,
 		"available_qty": _available_qty(item.item_code, profile.warehouse),
 		"disabled": item.disabled,
 	}
@@ -220,6 +221,8 @@ def _invoice_payload(doc) -> dict:
 				"rate": row.rate,
 				"price_list_rate": row.price_list_rate,
 				"discount_percentage": row.discount_percentage,
+				"discount_amount": row.get("discount_amount"),
+				"is_free_item": row.get("is_free_item") or 0,
 				"amount": row.amount,
 			}
 		)
@@ -341,7 +344,13 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	elif profile.taxes_and_charges:
 		doc.taxes_and_charges = profile.taxes_and_charges
 
+	from retail_store.pos.line_pricing import apply_lines, prepare_lines
+
+	line_prices = prepare_lines(doc, data, profile)
+	for item, values in line_prices:
+		item.price_list_rate = values["price_list_rate"]
 	doc.set_missing_values()
+	apply_lines(line_prices)
 	if doc.taxes_and_charges and not doc.taxes:
 		from erpnext.controllers.accounts_controller import get_taxes_and_charges
 
@@ -353,9 +362,17 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	if not doc.ignore_pricing_rule:
 		from erpnext.accounts.doctype.pricing_rule.utils import apply_pricing_rule_on_transaction
 		apply_pricing_rule_on_transaction(doc)
+		apply_lines(line_prices)
 		doc.calculate_taxes_and_totals()
 	from retail_store.pos.register_discounts import validate_selected_discount
 
+	flags = getattr(doc, "flags", None)
+	if flags is not None:
+		flags.retail_line_pricing = True
+		flags.retail_line_prices = line_prices
+	from retail_store.pos.line_pricing import write_line_discount_log
+
+	write_line_discount_log(doc, data, line_prices)
 	validate_selected_discount(doc)
 	validate_discount(doc)
 
@@ -820,6 +837,9 @@ def take_payment(cart=None, tender=None) -> dict:
 	require_open_register(data.get("pos_profile"), data)
 
 	priced = _build_invoice({**data, "payments": data.get("payments") or []})
+	from retail_store.pos.line_pricing import require_item_prices
+
+	require_item_prices(priced)
 	left = remaining(priced.grand_total, data.get("payments") or [])
 	profile = _profile_doc(data["pos_profile"])
 	mode_type = frappe.db.get_value("Mode of Payment", mode, "type")
@@ -873,6 +893,9 @@ def submit_sale(cart=None, on_account: int | str = 0) -> dict:
 		return _submit_on_account(data)
 
 	doc = _build_invoice(data, draft_name=data.get("name"))
+	from retail_store.pos.line_pricing import require_item_prices
+
+	require_item_prices(doc)
 	payload = _invoice_payload(doc)
 	if payload["remaining"] > 0.009:
 		frappe.throw(_("The sale still has {0} unpaid.").format(payload["remaining"]))
@@ -932,10 +955,26 @@ def _submit_on_account(data: dict) -> dict:
 		invoice.taxes_and_charges = data.get("taxes_and_charges") or None
 	elif profile.taxes_and_charges:
 		invoice.taxes_and_charges = profile.taxes_and_charges
+	from retail_store.pos.line_pricing import apply_lines, prepare_lines, require_item_prices
+
+	line_prices = prepare_lines(invoice, data, profile)
+	for item, values in line_prices:
+		item.price_list_rate = values["price_list_rate"]
 	invoice.set_missing_values()
+	apply_lines(line_prices)
 	if not invoice.taxes_and_charges:
 		invoice.taxes = []
 	invoice.calculate_taxes_and_totals()
+	require_item_prices(invoice, profile)
+	validate_discount(invoice, force=True)
+	from retail_store.pos.line_pricing import write_line_discount_log
+	from retail_store.pos.register_discounts import ensure_manual_discount_logged, write_discount_log
+
+	if line_prices:
+		ensure_manual_discount_logged(data)
+		write_discount_log(invoice, data)
+		write_line_discount_log(invoice, data, line_prices)
+	invoice.flags.retail_line_prices = line_prices
 	for pay in data.get("payments") or []:
 		if flt(pay.get("amount")):
 			invoice.append("payments", {"mode_of_payment": pay["mode_of_payment"], "amount": flt(pay["amount"])})
@@ -1088,7 +1127,7 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 		row["items"] = frappe.get_all(
 			"POS Invoice Item" if row.doctype == "POS Invoice" else "Sales Invoice Item",
 			filters={"parent": row.name},
-			fields=["item_code", "item_name", "qty", "rate", "amount"],
+			fields=["item_code", "item_name", "qty", "rate", "amount", "price_list_rate", "discount_percentage", "discount_amount"],
 		)
 		row["payments"] = frappe.get_all(
 			"Sales Invoice Payment",

@@ -220,8 +220,9 @@
     const when = "";
     return '<div class="rs-pay-screen rs-done-screen">' +
       '<section class="rs-pay-left">' +
-        items.map((i) => '<div class="rs-total-row"><span>' + esc(i.qty) + ' &nbsp; ' + esc(i.item_name) + '</span><span>' + money(i.amount) + '</span></div>').join("") +
+        items.map((i) => '<div class="rs-total-row"><span>' + esc(i.qty) + ' &nbsp; ' + esc(i.item_name) + lineDiscountTag(i) + '</span><span>' + lineAmount(i) + '</span></div>').join("") +
         (discount ? '<div class="rs-total-row"><span>' + esc(c.title || "Discount") + '</span><span>−' + money(discount) + '</span></div>' : '') +
+        savingsLine({ items: items, discount_amount: discount }) +
         '<div class="rs-total-row"><span>Subtotal</span><span>' + money(subtotal) + '</span></div>' +
         ((p.taxes || inv.taxes || []).map((t) => '<div class="rs-total-row"><span>Tax ' + esc(t.description || "") + '</span><span>' + money(t.tax_amount) + '</span></div>').join("")) +
         '<div class="rs-total-row"><strong>SALE TOTAL</strong><strong>' + money(inv.grand_total || p.grand_total) + '</strong></div>' +
@@ -300,6 +301,205 @@
   }
 
 
+  const roundMoney = (v) => Math.round((Number(v) || 0) * 100) / 100;
+  const percentText = (v) => String(Math.round((Number(v) || 0) * 100) / 100);
+  function cartLineValues(item) {
+    const list = !item.open_price && Number(item.price_list_rate) ? Number(item.price_list_rate) : Number(item.rate || 0);
+    const base = list;
+    const perUnit = item.line_discount_type === "$" ? Number(item.discount_amount || 0) :
+      roundMoney(base * (Number(item.discount_percentage) || 0) / 100);
+    const rate = roundMoney(base - perUnit);
+    return {
+      item_code: item.item_code, qty: Number(item.qty) || 0, price_list_rate: base,
+      rate: rate, discount_amount: perUnit,
+      discount_percentage: item.line_discount_type === "$" ? 0 : (Number(item.discount_percentage) || 0),
+      amount: roundMoney(rate * (Number(item.qty) || 0))
+    };
+  }
+  function lineDiscountInfo(i) {
+    const qty = Number(i.qty) || 0;
+    const rate = Number(i.rate) || 0;
+    const base = Number(i.price_list_rate) || rate + (Number(i.discount_amount) || 0);
+    const perUnit = base > rate ? roundMoney(base - rate) : 0;
+    if (qty <= 0 || perUnit <= 0) return null;
+    return {
+      original: roundMoney(base * qty), amount: roundMoney(perUnit * qty), perUnit: perUnit,
+      percent: Number(i.discount_percentage) || (base ? perUnit / base * 100 : 0),
+      fixed: !Number(i.discount_percentage)
+    };
+  }
+  function lineDiscountTag(i) {
+    const d = lineDiscountInfo(i);
+    if (!d) return "";
+    const each = Number(i.qty) !== 1 ? " each" : "";
+    const tag = d.fixed ? "−" + money(d.perUnit) + each :
+      "−" + percentText(d.percent) + "% / −" + money(d.perUnit) + each;
+    return '<span class="rs-line-discount">' + esc(tag) + "</span>";
+  }
+  function lineAmount(i) {
+    const d = lineDiscountInfo(i);
+    const amount = money(i.amount != null ? i.amount : Number(i.rate) * Number(i.qty));
+    if (!d) return amount;
+    return '<span class="rs-line-amount"><s class="rs-original-price">' + money(d.original) + "</s><span>" + amount + "</span></span>";
+  }
+  function savingsLine(p) {
+    const lines = ((p && p.items) || []).reduce((sum, i) => {
+      const d = lineDiscountInfo(i);
+      return sum + (d ? d.amount : 0);
+    }, 0);
+    if (lines <= 0) return "";
+    const total = roundMoney(lines + (Number(p.discount_amount) || 0));
+    return '<div class="rs-total-row rs-savings"><span>Total savings</span><span>' + money(total) + "</span></div>";
+  }
+  function displayedCartLine(item, idx) {
+    const priced = state.priced && state.priced.items && state.priced.items[idx];
+    if (priced && priced.item_code === item.item_code && Number(priced.qty) === Number(item.qty)) return priced;
+    return cartLineValues(item);
+  }
+  function isOpenPrice(item) {
+    return item.open_price === true || (item.open_price == null && !item.price_list_rate && Number(item.rate || 0) === 0);
+  }
+  function lineDetail(item, idx) {
+    const current = cartLineValues(item);
+    const open = isOpenPrice(item);
+    const kind = item.line_discount_type === "$" ? "$" : "%";
+    const priceValue = open ? Number(item.rate || 0) : current.rate;
+    const discount = kind === "$" ? Number(item.discount_amount || 0) : Number(item.discount_percentage || 0);
+    const shown = displayedCartLine(item, idx);
+    return '<div class="rs-line-edit">' +
+      '<label class="rs-line-field"><span>' + (open ? "Price ($)" : "Unit price ($)") + "</span>" +
+      '<input type="number" min="0.01" step="0.01" inputmode="decimal" data-line-price="' + idx + '" value="' +
+      esc(priceValue > 0 ? priceValue.toFixed(2) : "") + '" placeholder="Enter price"></label>' +
+      '<div class="rs-line-field"><label for="line-discount-' + idx + '">Discount' +
+      (kind === "$" ? " (per unit)" : "") + "</label>" +
+      '<div class="rs-line-discount-control"><div class="rs-seg">' +
+      '<button type="button" data-line-type="%" data-line-index="' + idx + '" class="' + (kind === "%" ? "active" : "") + '" aria-pressed="' + (kind === "%") + '">%</button>' +
+      '<button type="button" data-line-type="$" data-line-index="' + idx + '" class="' + (kind === "$" ? "active" : "") + '" aria-pressed="' + (kind === "$") + '">$</button>' +
+      '</div><input id="line-discount-' + idx + '" type="number" min="0" step="0.01" inputmode="decimal" data-line-discount="' + idx + '" value="' +
+      esc(percentText(discount)) + '"></div></div></div>' +
+      '<p class="rs-line-help">' +
+      (!open && Number(item.price_list_rate) ? "List price " + money(item.price_list_rate) + " · " : "") +
+      "Unit price after discount " + money(shown.rate) +
+      ". Max discount for your role: " + (state.boot.discount_limit == null ? "no limit" : esc(state.boot.discount_limit) + "%") + ".</p>";
+  }
+
+  function estimatedCartDiscount() {
+    let base = 0, final = 0;
+    for (const item of state.cart.items || []) {
+      const qty = Number(item.qty) || 0;
+      if (qty <= 0) continue;
+      const v = cartLineValues(item);
+      base += v.price_list_rate * qty;
+      final += v.rate * qty;
+    }
+    const pct = Number(state.cart.additional_discount_percentage) || 0;
+    if (pct) final *= 1 - pct / 100;
+    else final -= Number(state.cart.discount_amount) || 0;
+    return base ? (base - final) / base * 100 : 0;
+  }
+
+  async function editCartLine(idx, field, raw, newType) {
+    const cart = state.cart;
+    const item = cart.items[idx];
+    if (!item) return;
+    const original = JSON.parse(JSON.stringify(item));
+    const previousPrice = state.priced;
+    try {
+      const value = raw === "" ? 0 : Number(raw);
+      if (!Number.isFinite(value) || value < 0) throw new Error("Enter a valid amount of 0 or more.");
+      const open = isOpenPrice(item);
+      if (!open && !Number(item.price_list_rate)) item.price_list_rate = Number(item.rate) || 0;
+      const list = open ? Number(item.rate || 0) : Number(item.price_list_rate || item.rate || 0);
+      if (field === "price") {
+        if (value <= 0) throw new Error("Price must be greater than 0 for " + (item.item_name || item.item_code) + ".");
+        if (open) {
+          item.rate = roundMoney(value);
+          item.price_list_rate = item.rate;
+        } else {
+          if (value > list + 0.001) throw new Error("Price cannot be higher than the list price of " + money(list) + ".");
+          const reduction = roundMoney(list - value);
+          item.rate = list;
+          if (item.line_discount_type === "$") {
+            item.discount_amount = reduction;
+            item.discount_percentage = 0;
+          } else {
+            item.line_discount_type = "%";
+            item.discount_percentage = list ? reduction / list * 100 : 0;
+            item.discount_amount = 0;
+          }
+        }
+      } else if (field === "discount" || field === "type") {
+        const oldType = item.line_discount_type === "$" ? "$" : "%";
+        let pct = oldType === "%" ? value : (list ? value / list * 100 : 0);
+        let amount = oldType === "$" ? value : list * value / 100;
+        if (oldType === "$" && !list && value > 0) throw new Error("Enter the item price before applying a dollar discount.");
+        if (pct > 100 || (list && amount > list + 0.001)) throw new Error("Discount cannot exceed the item price.");
+        const type = field === "type" ? newType : oldType;
+        item.line_discount_type = type;
+        if (type === "$") {
+          item.discount_amount = roundMoney(amount);
+          item.discount_percentage = 0;
+        } else {
+          item.discount_percentage = Math.round(pct * 10000) / 10000;
+          item.discount_amount = 0;
+        }
+      }
+      if (item.line_discount_type === "$" && Number(item.discount_amount) > (Number(item.rate) || 0)) {
+        throw new Error("Discount cannot exceed the item price.");
+      }
+      item.line_edited = 1;
+      const before = cartLineValues(original);
+      const after = cartLineValues(item);
+      if (after.discount_amount > 0) {
+        if (after.discount_amount !== before.discount_amount || after.price_list_rate !== before.price_list_rate || !item.line_discount_applied_by) {
+          item.line_discount_applied_by = state.boot.user || null;
+        }
+      } else {
+        delete item.line_discount_applied_by;
+      }
+      const limit = state.boot.discount_limit;
+      if (field !== "type" && limit != null && estimatedCartDiscount() > Number(limit) + 0.01) {
+        throw new Error("Max discount for your role is " + limit + "%. A manager is needed for a larger discount.");
+      }
+      await price();
+    } catch (e) {
+      if (state.cart === cart) {
+        const index = cart.items.indexOf(item);
+        if (index >= 0) cart.items[index] = original;
+        state.priced = previousPrice;
+        render();
+        rsAlert(e.message);
+      }
+    }
+  }
+  function zeroPriceLine() {
+    return (state.cart.items || []).findIndex((item, idx) => {
+      if (Number(item.qty) < 0) return false;
+      if (isOpenPrice(item) && Number(item.rate || 0) <= 0) return true;
+      return Number(displayedCartLine(item, idx).rate || 0) <= 0;
+    });
+  }
+  function extraZeroPrice() {
+    return ((state.priced && state.priced.items) || []).find(
+      (i) => !Number(i.is_free_item) && Number(i.qty) >= 0 && Number(i.rate || 0) <= 0
+    );
+  }
+  function hasZeroPrice() {
+    return zeroPriceLine() >= 0 || !!extraZeroPrice();
+  }
+  function checkOpenPrices() {
+    const idx = zeroPriceLine();
+    const missing = idx >= 0 ? state.cart.items[idx] : extraZeroPrice();
+    if (!missing) return true;
+    state.page = "sell";
+    if (idx >= 0) state.cart.expanded = idx;
+    render();
+    const input = idx >= 0 ? root.querySelector('[data-line-price="' + idx + '"]') : null;
+    if (input) input.focus();
+    rsAlert("Enter a price greater than 0 for " + (missing.item_name || missing.item_code) + " before taking payment.");
+    return false;
+  }
+
   function preDiscountSubtotal(p) {
     const items = (p && p.items) || [];
     if (items.length) return items.reduce((n, i) => n + Number(i.amount || 0), 0);
@@ -357,7 +557,7 @@
           <div class="rs-lines">
             ${state.cart.items.map((i, idx) => `<div class="rs-line">
               <button class="rs-link" data-expand-line="${idx}">${state.cart.expanded === idx ? "▾" : "▸"}</button>
-              <span>${i.qty}</span><span>${esc(i.item_name || i.item_code)}</span><span>${money(i.rate * i.qty)}</span>
+              <span>${i.qty}</span><span>${esc(i.item_name || i.item_code)}${lineDiscountTag(displayedCartLine(i, idx))}</span><span>${lineAmount(displayedCartLine(i, idx))}</span>
               <button class="rs-link" data-del="${idx}">🗑</button>
               ${state.cart.expanded === idx ? `<div class="rs-line-detail">
                 <div class="rs-tabs"><button class="active">Details</button></div>
@@ -366,7 +566,7 @@
                   <input data-qty-input="${idx}" type="number" min="1" value="${i.qty}" style="width:56px">
                   <button class="rs-btn" data-qty="${idx}" data-step="1">+</button>
                 </div>
-                <p>Price ${money(i.rate)} · Discount ${i.discount_percentage || 0}%</p>
+                ${lineDetail(i, idx)}
                 <label>Note</label>
                 <input data-line-note="${idx}" placeholder="Enter a note" value="${esc(i.note || "")}">
               </div>` : ""}
@@ -388,10 +588,11 @@
               <textarea id="sale-note" placeholder="Enter a note about this sale">${esc(state.cart.remarks || "")}</textarea>
             </div>` : ""}
             ${discountLine(p)}
+            ${savingsLine(p)}
             <div class="rs-total-row"><span>Subtotal</span><span>${money(p.discount_amount ? preDiscountSubtotal(p) : (p.net_total || 0))}</span></div>
             ${(p.taxes || []).map((t) => `<div class="rs-total-row"><button class="link" id="tax-pick">Tax ${esc(t.description || "")}</button><span>${money(t.tax_amount)}</span></div>`).join("") || `<div class="rs-total-row"><button class="link" id="tax-pick">Tax</button><span>${money(0)}</span></div>`}
             ${cashRoundingLine(p)}
-            <button class="rs-pay" id="pay" ${cartEmpty() || !registerIsOpen() ? "disabled" : ""}><span>Pay ${itemCount()} item${itemCount() === 1 ? "" : "s"}</span><span>${money(p.grand_total || 0)}</span></button>
+            <button class="rs-pay" id="pay" ${cartEmpty() || !registerIsOpen() || hasZeroPrice() ? "disabled" : ""}><span>Pay ${itemCount()} item${itemCount() === 1 ? "" : "s"}</span><span>${money(p.grand_total || 0)}</span></button>
           </div>
         </aside>
       </div>`;
@@ -538,7 +739,7 @@
           ${h.expanded === r.doctype + ":" + r.name ? `<tr><td colspan="8">
             <div class="rs-tabs"><button class="active">Sale details</button></div>
             <p>${esc(formatInvoiceTime(r))} · ${esc(r.customer_name || "No customer")} · Sold by ${esc(r.owner)} · ${money(r.grand_total)} · ${esc(r.status_label || "")}</p>
-            ${(r.items || []).map((i) => `<div>${esc(i.qty)} &nbsp; ${esc(i.item_name)} @ ${money(i.rate)} <span style="float:right">${money(i.amount)}</span></div>`).join("")}
+            ${(r.items || []).map((i) => `<div>${esc(i.qty)} &nbsp; ${esc(i.item_name)} @ ${money(i.rate)}${lineDiscountTag(i)} <span style="float:right">${lineAmount(i)}</span></div>`).join("")}
             <p><strong>Note</strong><br>${esc(r.remarks || "")}</p>
             <div class="rs-total-row"><span>Subtotal</span><span>${money(r.net_total || r.grand_total)}</span></div>
             <div class="rs-total-row"><span>SALE TOTAL</span><span>${money(r.grand_total)}</span></div>
@@ -572,8 +773,9 @@
     return `<div class="rs-pay-screen">
       <section class="rs-pay-left">
         <button class="rs-link" id="back-cart">← Sale</button>
-        ${(p.items || []).map((i) => `<div class="rs-total-row"><span>${i.qty} &nbsp; ${esc(i.item_name)}</span><span>${money(i.amount)}</span></div>`).join("")}
+        ${(p.items || []).map((i) => `<div class="rs-total-row"><span>${i.qty} &nbsp; ${esc(i.item_name)}${lineDiscountTag(i)}</span><span>${lineAmount(i)}</span></div>`).join("")}
         ${discountLine(p)}
+        ${savingsLine(p)}
         <div class="rs-total-row"><span>Subtotal</span><span>${money(p.discount_amount ? preDiscountSubtotal(p) : p.net_total)}</span></div>
         ${p.discount_amount ? `<div class="rs-total-row"><span>Net</span><span>${money(p.net_total)}</span></div>` : ""}
         ${cashRoundingLine(p)}
@@ -625,6 +827,14 @@
 
   function modalView() {
     const m = state.modal;
+    if (m.type === "open-price") return overlay('<div role="dialog" aria-modal="true" aria-labelledby="open-price-title">' +
+      '<h2 id="open-price-title">Enter price</h2>' +
+      '<p>' + esc(m.item.item_name || m.item.item_code) + '</p>' +
+      '<label for="open-price-value">Price ($)</label>' +
+      '<input id="open-price-value" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Enter price">' +
+      '<div class="rs-error" id="open-price-err" role="alert"></div>' +
+      '<div class="row"><button type="button" class="rs-btn" id="modal-close">Cancel</button>' +
+      '<button type="button" class="rs-btn primary" id="open-price-add">Add to sale</button></div></div>');
     if (m.type === "park") return overlay(`<h2>Park this sale with a note</h2>
       <p>Add a note so the next person who continues this sale can identify it.</p>
       <input id="park-note" placeholder="Enter a note">
@@ -730,6 +940,27 @@
       const i = Number(b.dataset.qty); state.cart.items[i].qty = Math.max(1, Number(state.cart.items[i].qty) + Number(b.dataset.step)); price();
     });
     root.querySelectorAll("[data-qty-input]").forEach((inp) => inp.onchange = () => { state.cart.items[Number(inp.dataset.qtyInput)].qty = Math.max(1, Number(inp.value || 1)); price(); });
+    root.querySelectorAll("[data-line-price], [data-line-discount]").forEach((inp) => {
+      inp.onchange = () => {
+        if (inp.dataset.linePrice != null) editCartLine(Number(inp.dataset.linePrice), "price", inp.value);
+        else editCartLine(Number(inp.dataset.lineDiscount), "discount", inp.value);
+      };
+      inp.onkeydown = (e) => {
+        if (e.key === "Enter") { e.preventDefault(); inp.blur(); }
+      };
+    });
+    root.querySelectorAll("[data-line-type]").forEach((btn) => {
+      // Commit the current input value through the toggle without triggering change first.
+      btn.onmousedown = (e) => e.preventDefault();
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.lineIndex);
+        const item = state.cart.items[idx];
+        const type = btn.dataset.lineType;
+        if (!item || (item.line_discount_type === "$" ? "$" : "%") === type) return;
+        const input = root.querySelector('[data-line-discount="' + idx + '"]');
+        editCartLine(idx, "type", input ? input.value : "0", type);
+      };
+    });
     root.querySelectorAll("[data-line-note]").forEach((inp) => inp.onchange = () => { state.cart.items[Number(inp.dataset.lineNote)].note = inp.value; });
     const park = root.querySelector("#park"); if (park) park.onclick = () => { state.modal = { type: "park" }; render(); };
     const retrieve = root.querySelector("#retrieve"); if (retrieve) retrieve.onclick = () => { state.modal = { type: "retrieve" }; render(); };
@@ -746,8 +977,11 @@
     const taxPick = root.querySelector("#tax-pick"); if (taxPick) taxPick.onclick = () => { state.modal = { type: "tax" }; render(); };
     const goOpen = root.querySelector("#go-open"); if (goOpen) goOpen.onclick = () => { state.page = "open"; render(); loadOpenClose(); };
     const pay = root.querySelector("#pay"); if (pay) pay.onclick = async () => {
+      if (!checkOpenPrices()) return;
       if (!registerIsOpen()) { state.page = "open"; render(); loadOpenClose(); return; }
-      await price(); state.page = "pay"; state.payAmount = ""; render();
+      await price();
+      if (!checkOpenPrices()) return;
+      state.page = "pay"; state.payAmount = ""; render();
     };
     const back = root.querySelector("#back-cart"); if (back) back.onclick = () => { state.page = "sell"; render(); };
     const payAmount = root.querySelector("#pay-amount"); if (payAmount) payAmount.onchange = () => { state.payAmount = payAmount.value; };
@@ -778,7 +1012,14 @@
       }
     };
     root.querySelectorAll("[data-special]").forEach((b) => b.onclick = () => takeSpecial(b.dataset.special));
-    const close = root.querySelector("#modal-close"); if (close) close.onclick = () => { state.modal = null; render(); };
+    root.querySelectorAll("#modal-close").forEach((close) => close.onclick = () => { state.modal = null; render(); });
+    const openPriceAdd = root.querySelector("#open-price-add");
+    if (openPriceAdd) openPriceAdd.onclick = confirmOpenPrice;
+    const openPriceInput = root.querySelector("#open-price-value");
+    if (openPriceInput) openPriceInput.onkeydown = (e) => {
+      if (e.key === "Enter") { e.preventDefault(); confirmOpenPrice(); }
+      else if (e.key === "Escape") { e.preventDefault(); state.modal = null; render(); }
+    };
     const parkConfirm = root.querySelector("#park-confirm"); if (parkConfirm) parkConfirm.onclick = doPark;
     root.querySelectorAll("[data-retrieve]").forEach((b) => b.onclick = () => doRetrieve(b.dataset.retrieve));
     root.querySelectorAll("[data-dtype]").forEach((b) => b.onclick = () => { state.modal.kind = b.dataset.dtype; render(); });
@@ -886,10 +1127,49 @@
       loadOpenClose();
       return;
     }
-    const existing = state.cart.items.find((i) => i.item_code === item.item_code);
+    if (state.modal && state.modal.type === "open-price") {
+      const input = root.querySelector("#open-price-value");
+      if (input) input.focus();
+      return;
+    }
+    const open = item.open_price === true || (item.open_price == null && Number(item.rate || 0) <= 0);
+    if (open) {
+      if (state.page !== "sell") state.page = "sell";
+      state.modal = { type: "open-price", item: item, cart: state.cart };
+      render();
+      const input = root.querySelector("#open-price-value");
+      if (input) input.focus();
+      return;
+    }
+    const existing = state.cart.items.find((i) => i.item_code === item.item_code && !i.open_price);
     if (existing) existing.qty += 1;
-    else state.cart.items.push({ item_code: item.item_code, item_name: item.item_name, qty: 1, rate: item.rate });
+    else state.cart.items.push({
+      item_code: item.item_code, item_name: item.item_name, qty: 1, rate: item.rate,
+      price_list_rate: item.rate || 0, open_price: false
+    });
     await price();
+  }
+
+  async function confirmOpenPrice() {
+    const modal = state.modal;
+    if (!modal || modal.type !== "open-price") return;
+    const input = root.querySelector("#open-price-value");
+    const value = roundMoney(input ? input.value : 0);
+    const raw = input && input.value !== "" ? Number(input.value) : 0;
+    if (!Number.isFinite(raw) || raw <= 0 || value <= 0) {
+      root.querySelector("#open-price-err").textContent = "Enter a price greater than 0.";
+      if (input) input.focus();
+      return;
+    }
+    state.modal = null;
+    if (state.cart !== modal.cart) { render(); return; }
+    const item = modal.item;
+    state.cart.items.push({
+      item_code: item.item_code, item_name: item.item_name, qty: 1, rate: value,
+      price_list_rate: value, open_price: true, line_edited: 1
+    });
+    render();
+    try { await price(); } catch (e) { rsAlert(e.message); }
   }
 
   async function doPark() {
