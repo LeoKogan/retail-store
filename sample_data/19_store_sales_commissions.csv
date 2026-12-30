@@ -1,0 +1,2 @@
+ID,Payroll Period,Total Commissionable Amount,Employee (Hours/Commission),Employee Name (Hours/Commission),Total Worked Hours (Hours/Commission),Total Personal Sales (Hours/Commission),Personal Commission Rate (Hours/Commission),Store Commission Rate (Hours/Commission),Total Store Sales (Hours/Commission),Outlet Name (Hours/Commission),Notes (Hours/Commission)
+Comissions_TEST-SEED-PAY-PREVIOUS,TEST-SEED-PAY-PREVIOUS,50,TEST-EMP-001,Test Employee,10,1245,0.1,1,1710,CFM West,Sample commissions

@@ -1,0 +1,215 @@
+/**
+ * Open/close register (bill and coin count) and quick customer dialogs.
+ * Scoped to the dialogs' own classes, so they look the same whether or not
+ * the Retail POS restyle is switched on. Buttons are large enough to tap on
+ * a tablet.
+ */
+
+.retail-register-dialog {
+	/* Status colours from the theme palette (they flip in dark mode). */
+	--rcc-green: var(--green-600);
+	--rcc-red: var(--red-600);
+	--rcc-orange: var(--orange-600);
+	--rcc-border: var(--border-color);
+	--rcc-muted: var(--text-muted);
+}
+
+.retail-register-dialog .rcc-intro {
+	color: var(--rcc-muted);
+	margin-bottom: 8px;
+	line-height: 1.5;
+}
+
+.retail-register-dialog .rcc-counter {
+	border: 1px solid var(--rcc-border);
+	border-radius: 10px;
+	padding: 12px 16px;
+	margin-bottom: 12px;
+}
+
+.retail-register-dialog .rcc-title {
+	font-weight: 700;
+	font-size: 15px;
+	margin-bottom: 8px;
+}
+
+.retail-register-dialog .rcc-columns {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px 24px;
+}
+
+@media (max-width: 640px) {
+	.retail-register-dialog .rcc-columns {
+		grid-template-columns: 1fr;
+	}
+}
+
+.retail-register-dialog .rcc-col-head {
+	font-size: 12px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.03em;
+	color: var(--rcc-muted);
+	margin: 4px 0 6px;
+}
+
+.retail-register-dialog .rcc-row {
+	display: grid;
+	grid-template-columns: 56px 40px 72px 40px 1fr;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 0;
+}
+
+.retail-register-dialog .rcc-label {
+	font-weight: 700;
+	font-size: 15px;
+}
+
+.retail-register-dialog .rcc-step {
+	height: 40px;
+	width: 40px;
+	padding: 0;
+	font-size: 20px;
+	line-height: 1;
+	border-radius: 8px;
+	background: var(--btn-default-bg);
+	border: 1px solid var(--rcc-border);
+	font-weight: 700;
+}
+
+.retail-register-dialog .rcc-step:active {
+	background: var(--btn-default-hover-bg);
+}
+
+.retail-register-dialog .rcc-count {
+	height: 40px;
+	text-align: center;
+	font-size: 16px;
+	font-weight: 600;
+}
+
+.retail-register-dialog .rcc-amount {
+	text-align: right;
+	color: var(--rcc-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.retail-register-dialog .rcc-total {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	border-top: 1px solid var(--rcc-border);
+	margin-top: 10px;
+	padding-top: 10px;
+	font-weight: 600;
+}
+
+.retail-register-dialog .rcc-total-value {
+	font-size: 22px;
+	font-weight: 800;
+	color: var(--rcc-green);
+	font-variant-numeric: tabular-nums;
+}
+
+.retail-register-dialog .rcc-other {
+	border: 1px solid var(--rcc-border);
+	border-radius: 10px;
+	padding: 12px 16px;
+	margin-bottom: 12px;
+}
+
+.retail-register-dialog .rcc-help {
+	color: var(--rcc-muted);
+	font-size: 13px;
+	margin-bottom: 8px;
+}
+
+.retail-register-dialog .rcc-amount-box {
+	display: grid;
+	grid-template-columns: 1fr 160px;
+	align-items: center;
+	gap: 12px;
+	margin: 6px 0;
+	font-weight: 600;
+}
+
+.retail-register-dialog .rcc-amount-box input {
+	height: 40px;
+	font-size: 16px;
+	text-align: right;
+}
+
+.retail-register-dialog .rcc-empty {
+	color: var(--rcc-muted);
+	padding: 12px 0;
+}
+
+.retail-register-dialog .rcc-ok {
+	color: var(--rcc-green);
+	font-weight: 700;
+}
+
+.retail-register-dialog .rcc-short {
+	color: var(--rcc-red);
+	font-weight: 700;
+}
+
+.retail-register-dialog .rcc-over {
+	color: var(--rcc-orange);
+	font-weight: 700;
+}
+
+.retail-register-dialog .modal-footer .btn-primary {
+	min-height: 44px;
+	font-weight: 700;
+	background: var(--rcc-green);
+	border-color: var(--rcc-green);
+}
+
+/* "+ New customer" sits beside the customer search box in the cart. */
+.customer-section .retail-has-new-btn {
+	flex: 1 1 auto;
+}
+
+/* As specific as ERPNext's own rule, which stacks this section: below the
+   search box the button would be hidden by the open customer list. */
+.point-of-sale-app > .customer-cart-container > .customer-section:has(.retail-new-customer-btn) {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 8px;
+}
+
+.customer-section .retail-new-customer-btn {
+	flex: 0 0 auto;
+	white-space: nowrap;
+	height: 40px;
+	border-radius: 8px;
+	font-weight: 600;
+	background: var(--btn-default-bg);
+	border: 1px solid var(--border-color);
+}
+
+.retail-quick-customer .modal-footer .btn-primary {
+	min-height: 44px;
+	font-weight: 700;
+}
+
+/* Store credit balance under its payment method (pos_store_credit.js). */
+.retail-store-credit-balance {
+	margin-top: 2px;
+	font-size: var(--text-sm);
+	font-weight: 400;
+	color: var(--text-muted);
+	pointer-events: none;
+}
+
+/* Readable in dark mode: titles, bill/coin labels and totals use the theme text colour. */
+.retail-register-dialog .rcc-title,
+.retail-register-dialog .rcc-label,
+.retail-register-dialog .rcc-col-head,
+.retail-register-dialog .rcc-total {
+	color: var(--text-color);
+}

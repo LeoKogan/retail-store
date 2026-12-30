@@ -1,0 +1,46 @@
+[
+ {
+  "name": "Employee Side Bar",
+  "modified": "2026-12-29 14:58:42.580678",
+  "title": "Employee Side Bar",
+  "doctype": "Website Sidebar",
+  "sidebar_items": [
+   {
+    "idx": 1,
+    "title": "Staff Home",
+    "route": "/staff",
+    "doctype": "Website Sidebar Item"
+   },
+   {
+    "idx": 2,
+    "title": "My Shifts",
+    "route": "/manage-shifts",
+    "doctype": "Website Sidebar Item"
+   },
+   {
+    "idx": 3,
+    "title": "My Tasks",
+    "route": "/my-tasks",
+    "doctype": "Website Sidebar Item"
+   },
+   {
+    "idx": 4,
+    "title": "My Time Off Requests",
+    "route": "/clock#time-off",
+    "doctype": "Website Sidebar Item"
+   },
+   {
+    "idx": 5,
+    "title": "Clock In/Out",
+    "route": "/clock",
+    "doctype": "Website Sidebar Item"
+   },
+   {
+    "idx": 6,
+    "title": "Sales Goals",
+    "route": "/sales-goals",
+    "doctype": "Website Sidebar Item"
+   }
+  ]
+ }
+]

@@ -1,0 +1,22 @@
+{# Customer receipt for a sale of the web register. The sale note (remarks) is printed for the customer. #}
+<div style="font-family: sans-serif; max-width: 320px;">
+  <h2>{{ doc.company }}</h2>
+  <p>{{ doc.name }}<br>{{ doc.posting_date }} {{ doc.posting_time }}</p>
+  <p>{{ doc.customer_name }}</p>
+  <table style="width:100%; border-collapse: collapse;">
+    {% for item in doc.items %}
+    <tr>
+      <td>{{ item.qty }} × {{ item.item_name }}</td>
+      <td style="text-align:right">{{ frappe.utils.fmt_money(item.amount, currency=doc.currency) }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p>Subtotal: {{ frappe.utils.fmt_money(doc.net_total, currency=doc.currency) }}</p>
+  {% for tax in doc.taxes %}
+  <p>{{ tax.description }}: {{ frappe.utils.fmt_money(tax.tax_amount, currency=doc.currency) }}</p>
+  {% endfor %}
+  <p><strong>Total: {{ frappe.utils.fmt_money(doc.grand_total, currency=doc.currency) }}</strong></p>
+  {% if doc.remarks %}
+  <p><strong>Note</strong><br>{{ doc.remarks }}</p>
+  {% endif %}
+</div>

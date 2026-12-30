@@ -1,0 +1,10 @@
+[
+ {
+  "doctype": "Leave Type",
+  "name": "Blocked Time Off",
+  "leave_type_name": "Blocked Time Off",
+  "allow_negative": 1,
+  "include_holiday": 1,
+  "modified": "2026-12-27 12:51:00.000000"
+ }
+]

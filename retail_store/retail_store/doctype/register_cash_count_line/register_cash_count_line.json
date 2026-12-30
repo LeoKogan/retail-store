@@ -1,0 +1,50 @@
+{
+ "module": "Retail Store",
+ "custom": 0,
+ "engine": "InnoDB",
+ "modified": "2026-12-27 12:51:00.000000",
+ "doctype": "DocType",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "name": "Register Cash Count Line",
+ "istable": 1,
+ "editable_grid": 0,
+ "field_order": [
+  "denomination",
+  "face_value",
+  "count",
+  "amount"
+ ],
+ "fields": [
+  {
+   "fieldname": "denomination",
+   "fieldtype": "Data",
+   "label": "Denomination",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "face_value",
+   "fieldtype": "Currency",
+   "label": "Face Value",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "count",
+   "fieldtype": "Int",
+   "label": "Count",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount",
+   "in_list_view": 1,
+   "read_only": 1
+  }
+ ],
+ "permissions": []
+}

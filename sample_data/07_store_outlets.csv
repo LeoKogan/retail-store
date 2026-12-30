@@ -1,0 +1,22 @@
+ID,Outlet Name,Color,Outlet Color,Address,Branch,Warehouse,Status,Show in Shift Schedule,External POS ID,Sales Target Increase,address,Day (Outlet Hours),Open or Close (Outlet Hours),Open Time (Outlet Hours),Close Time (Outlet Hours),Day (Store Hours),Open or Close (Store Hours),Open Time (Store Hours),Close Time (Store Hours),Day of the week (Outlet Duties),Employee Duties (Outlet Duties),Category (Outlet Duties)
+CFM West,CFM West,#cfe0c4,#cfe0c4,Test CFM West-Shop,CFMW,CFM West - CGS,Open,1,TEST-CFMW,25,"100 Test Street, Calgary, Alberta",Monday,Closed,,,Monday,Closed,,,Everyday,"Clock in, turn on lights, count cash and open the register, and restock displays.",Opening
+,,,,,,,,,,,,Tuesday,Closed,,,Tuesday,Closed,,,Everyday,"Restock sold products, straighten the floor and refold apparel.",Mid-shift
+,,,,,,,,,,,,Wednesday,Open,10:00:00,19:00:00,Wednesday,Open,10:00:00,19:00:00,Everyday,"Count cash, close the register, clean the counter, take out garbage and clock out.",Closing
+,,,,,,,,,,,,Thursday,Open,10:00:00,19:00:00,Thursday,Open,10:00:00,19:00:00,,,
+,,,,,,,,,,,,Friday,Open,10:00:00,19:00:00,Friday,Open,10:00:00,19:00:00,,,
+,,,,,,,,,,,,Saturday,Open,10:00:00,19:00:00,Saturday,Open,10:00:00,19:00:00,,,
+,,,,,,,,,,,,Sunday,Open,10:00:00,17:00:00,Sunday,Open,10:00:00,17:00:00,,,
+CFM South,CFM South,#c5d6ea,#c5d6ea,Test CFM South-Shop,CFMS,CFM South - CGS,Open,1,TEST-CFMS,25,"100 Test Street, Calgary, Alberta",Monday,Closed,,,Monday,Closed,,,Everyday,"Clock in, turn on lights, count cash and open the register, and restock displays.",Opening
+,,,,,,,,,,,,Tuesday,Closed,,,Tuesday,Closed,,,Everyday,"Restock sold products, straighten the floor and refold apparel.",Mid-shift
+,,,,,,,,,,,,Wednesday,Open,10:00:00,19:00:00,Wednesday,Open,10:00:00,19:00:00,Everyday,"Count cash, close the register, clean the counter, take out garbage and clock out.",Closing
+,,,,,,,,,,,,Thursday,Open,10:00:00,19:00:00,Thursday,Open,10:00:00,19:00:00,,,
+,,,,,,,,,,,,Friday,Open,10:00:00,19:00:00,Friday,Open,10:00:00,19:00:00,,,
+,,,,,,,,,,,,Saturday,Open,10:00:00,19:00:00,Saturday,Open,10:00:00,19:00:00,,,
+,,,,,,,,,,,,Sunday,Open,10:00:00,17:00:00,Sunday,Open,10:00:00,17:00:00,,,
+Lake Bonavista,Lake Bonavista,#ecd9c3,#ecd9c3,Test Lake Bonavista-Shop,WHLB,Lake Bonavista - CGS,Open,1,TEST-WHLB,25,"100 Test Street, Calgary, Alberta",Monday,Closed,,,Monday,Closed,,,Everyday,"Clock in, turn on lights, count cash and open the register, and restock displays.",Opening
+,,,,,,,,,,,,Tuesday,Closed,,,Tuesday,Closed,,,Everyday,"Restock sold products, straighten the floor and refold apparel.",Mid-shift
+,,,,,,,,,,,,Wednesday,Open,10:00:00,19:00:00,Wednesday,Open,10:00:00,19:00:00,Everyday,"Count cash, close the register, clean the counter, take out garbage and clock out.",Closing
+,,,,,,,,,,,,Thursday,Open,10:00:00,19:00:00,Thursday,Open,10:00:00,19:00:00,,,
+,,,,,,,,,,,,Friday,Open,10:00:00,19:00:00,Friday,Open,10:00:00,19:00:00,,,
+,,,,,,,,,,,,Saturday,Open,10:00:00,19:00:00,Saturday,Open,10:00:00,19:00:00,,,
+,,,,,,,,,,,,Sunday,Open,10:00:00,17:00:00,Sunday,Open,10:00:00,17:00:00,,,

@@ -1,8 +1,0 @@
-{% set role = portal_role or "associate" %}
-<div class="cx-nav">
-  <a href="/staff">Staff home</a>
-  <a href="/me">My Account</a>
-  {% if frappe.db.exists("Web Page", {"route": "labels", "published": 1}) %}<a href="/labels">Labels</a>{% elif frappe.db.exists("Web Page", {"route": "label-creator", "published": 1}) %}<a href="/label-creator">Labels</a>{% endif %}
-  <a href="/app">Desk</a>
-  <span class="cx-muted" style="margin-left:auto;align-self:center">Role: {{ role }}</span>
-</div>

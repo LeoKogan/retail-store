@@ -1,0 +1,22 @@
+[
+ {
+  "name": "Sort Hours by Employee",
+  "dt": "Store Sales Commissions",
+  "view": "Form",
+  "enabled": 1,
+  "script": "// Parent: Store Sales Commissions\nconst EHC_FIELD = 'employee_hours_commissions';\n\nfunction retail_avg_sales_per_hour(row) {\n  const total_personal_sales = row.total_personal_sales || 0;\n  const hours = row.total_hours || 0;\n  return hours > 0 ? total_personal_sales / hours : 0;\n}\n\nfunction retail_sort_employee_hours(frm) {\n  const rows = frm.doc[EHC_FIELD] || [];\n  const byEmployee = (a, b) => {\n    const av = (a.employee || '').toString().toLowerCase();\n    const bv = (b.employee || '').toString().toLowerCase();\n    if (av < bv) return -1;\n    if (av > bv) return 1;\n    return 0;\n  };\n\n  const before = rows.map((r) => r.name).join('|');\n  rows.sort(byEmployee);\n  const after = rows.map((r) => r.name).join('|');\n  if (before === after) {\n    return false;\n  }\n\n  rows.forEach((r, i) => {\n    r.idx = i + 1;\n  });\n  frm.refresh_field(EHC_FIELD);\n  return true;\n}\n\nfunction retail_set_row_average(row) {\n  const avg = retail_avg_sales_per_hour(row);\n  if (row.average_sales_per_hour === avg) {\n    return;\n  }\n  // Avoid set_value on refresh of unsaved/new rows without name\n  if (row.name) {\n    frappe.model.set_value(row.doctype, row.name, 'average_sales_per_hour', avg);\n  } else {\n    row.average_sales_per_hour = avg;\n  }\n}\n\nfunction retail_set_all_averages(frm) {\n  (frm.doc[EHC_FIELD] || []).forEach((row) => retail_set_row_average(row));\n}\n\nfrappe.ui.form.on('Store Sales Commissions', {\n  refresh(frm) {\n    try {\n      // Sort display order only when needed (does not mark form dirty by itself)\n      retail_sort_employee_hours(frm);\n      // Fill missing averages for display; set_value only when value actually changes\n      retail_set_all_averages(frm);\n    } catch (e) {\n      console.error('Sort Hours by Employee (refresh)', e);\n      frappe.msgprint({\n        title: __('Sort Hours by Employee'),\n        indicator: 'red',\n        message: __('Client script error: {0}', [e.message || e]),\n      });\n    }\n  },\n});\n\nfrappe.ui.form.on('Store Employee Commissions Details', {\n  total_hours(frm, cdt, cdn) {\n    try {\n      retail_set_row_average(locals[cdt][cdn]);\n    } catch (e) {\n      console.error('Sort Hours by Employee (total_hours)', e);\n      frappe.msgprint({\n        title: __('Sort Hours by Employee'),\n        indicator: 'red',\n        message: __('Client script error: {0}', [e.message || e]),\n      });\n    }\n  },\n  total_personal_sales(frm, cdt, cdn) {\n    try {\n      retail_set_row_average(locals[cdt][cdn]);\n    } catch (e) {\n      console.error('Sort Hours by Employee (total_personal_sales)', e);\n      frappe.msgprint({\n        title: __('Sort Hours by Employee'),\n        indicator: 'red',\n        message: __('Client script error: {0}', [e.message || e]),\n      });\n    }\n  },\n});\n",
+  "module": "Retail Store",
+  "doctype": "Client Script",
+  "modified": "2026-12-28 13:00:00.000000"
+ },
+ {
+  "name": "Sort Time In Timesheet Detail Table",
+  "dt": "Store Timesheets",
+  "view": "Form",
+  "enabled": 1,
+  "script": "frappe.ui.form.on('Store Timesheets', {\n\trefresh(frm) {\n\t\t// Show the rows by start time. This only changes the order on screen.\n\t\tconst rows = frm.doc.time_logs || [];\n\t\tconst before = rows.map((r) => r.name).join('|');\n\t\trows.sort((a, b) => String(a.from_time || '').localeCompare(String(b.from_time || '')));\n\t\tif (before === rows.map((r) => r.name).join('|')) return;\n\t\trows.forEach((row, index) => {\n\t\t\trow.idx = index + 1;\n\t\t});\n\t\tfrm.refresh_field('time_logs');\n\t},\n});\n",
+  "module": "Retail Store",
+  "doctype": "Client Script",
+  "modified": "2026-12-27 12:51:00.000000"
+ }
+]

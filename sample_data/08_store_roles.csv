@@ -1,0 +1,5 @@
+ID,Role,Description
+Sales Associate,Sales Associate,Default store shift role; hours in this role count toward team commissions.
+Store Manager,Store Manager,Test store role: Store Manager
+Event Worker,Event Worker,Test store role: Event Worker
+Operations,Operations,Test store role: Operations

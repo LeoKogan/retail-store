@@ -1,0 +1,32 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+<style>
+  .rs-staff-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 24px 0 20px; }
+  .rs-staff-head h2 { margin: 0 0 4px; font-size: 20px; font-weight: 600; color: var(--heading-color); }
+  .rs-staff-head p { margin: 0; color: var(--text-muted); }
+  .rs-staff-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .rs-staff-section { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--heading-color); }
+  .rs-staff-grid a { display: block; padding: 16px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; color: var(--heading-color); text-decoration: none; }
+  .rs-staff-grid a:hover, .rs-staff-grid a:focus-visible { background: var(--fg-hover-color); border-color: var(--dark-border-color); }
+  .rs-staff-grid strong { display: block; font-weight: 600; }
+  .rs-staff-grid span { color: var(--text-muted); font-size: 13px; }
+  @media (max-width: 575px) {
+    .rs-staff-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rs-staff-head { margin-top: 12px; }
+  }
+</style>
+<div class="rs-staff-head">
+  <div>
+    <h2>{{ _("Hello, {0}").format(first_name | e) }}</h2>
+    <p>{{ portal_role }}</p>
+  </div>
+</div>
+{% for section in staff_sections if section.cards %}
+<h3 class="rs-staff-section">{{ _(section.title) | e }}</h3>
+<div class="rs-staff-grid">
+  {% for card in section.cards %}
+  <a href="{{ card.route | e }}"><strong>{{ _(card.title) | e }}</strong><span>{{ _(card.hint) | e }}</span></a>
+  {% endfor %}
+</div>
+{% endfor %}
+{% endblock %}
