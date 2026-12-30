@@ -27,6 +27,7 @@ class TestWebCardTimeout(unittest.TestCase):
 			creation=now_datetime(), amount=20, transaction_id="100",
 		)
 		self.txn.save = Mock()
+		self.txn.add_comment = Mock()
 		self.inv = frappe._dict(
 			flags=frappe._dict(),
 			name="S1", doctype="Sales Invoice", docstatus=0, pos_profile="Register", payments=[]
@@ -203,7 +204,9 @@ class TestWebCardTimeout(unittest.TestCase):
 		with patch("retail_store.pos.helcim_manual_cancel._lookup", side_effect=lambda t: self.status()):
 			self.h.assert_discard_card_attempts("S1")
 		self.txn.status = "Cancelled"
-		self.h.assert_discard_card_attempts("S1")
+		with patch("retail_store.pos.helcim_manual_cancel._lookup", side_effect=lambda t: self.status()) as lookup:
+			self.h.assert_discard_card_attempts("S1")
+		lookup.assert_called_once_with("T1")
 
 	def test_discard_refused_when_approved_pending_or_unreachable(self):
 		for status in ("Approved", "Pending"):

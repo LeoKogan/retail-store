@@ -416,7 +416,9 @@ def _get_draft(name: str):
 	doc = frappe.get_doc(SALE, name)
 	check_profile(doc.pos_profile)
 	if cint(doc.docstatus) != 0 or not cint(doc.get("retail_web_register")):
-		frappe.throw(_("Sale {0} is no longer a draft of the web register.").format(name))
+		from retail_store.pos.helcim import is_legacy_card_draft
+		if not is_legacy_card_draft(doc):
+			frappe.throw(_("Sale {0} is no longer a draft of the web register.").format(name))
 	return doc
 
 
@@ -695,6 +697,13 @@ def list_parked(pos_profile: str, device_id: str | None = None) -> list[dict]:
 		order_by="modified desc",
 		limit=50,
 	)
+	from retail_store.pos.helcim import recoverable_card_drafts
+	by_name = {row.name: row for row in rows}
+	for card_draft in recoverable_card_drafts(pos_profile, device_id):
+		if card_draft.name in by_name:
+			by_name[card_draft.name].update(card_draft=1, card_status=card_draft.card_status)
+		else:
+			rows.append(card_draft)
 	for row in rows:
 		items = frappe.get_all(
 			"Sales Invoice Item",
@@ -712,12 +721,31 @@ def list_parked(pos_profile: str, device_id: str | None = None) -> list[dict]:
 def retrieve_sale(name: str, device_id: str | None = None) -> dict:
 	require_till()
 	doc = _get_draft(name)
+	from retail_store.pos.helcim import _purchases, _saved_cart, is_legacy_card_draft
+	legacy = is_legacy_card_draft(doc)
+	card_attempts = _purchases(name)
 	if device_id and doc.retail_device_id != device_id:
-		frappe.throw(_("This parked sale belongs to another register browser."))
+		if not (card_attempts and (legacy or not doc.get("retail_device_id"))):
+			frappe.throw(_("This parked sale belongs to another register browser."))
+	if device_id and card_attempts and (legacy or not doc.get("retail_device_id")):
+		# Explicit retrieval assigns an unassigned card draft to this browser.
+		frappe.db.set_value(SALE, name, "retail_device_id", device_id, update_modified=False)
+		doc.retail_device_id = device_id
 	payload = _invoice_payload(doc)
 	payload["park_note"] = doc.get("retail_park_note")
 	payload["device_id"] = doc.get("retail_device_id")
 	payload["cart"] = parse_json(doc.get("retail_cart"), None)  # as the cashier entered it
+	if card_attempts:
+		if not payload["cart"] or not payload["cart"].get("items"):
+			payload["cart"] = _saved_cart(doc)
+		opened = next((a for a in card_attempts if a.status in ("Pending", "Timed Out")), None)
+		if opened:
+			payload["card_attempt"] = {
+				"transaction": opened.name,
+				"status": opened.status,
+				"amount": opened.amount,
+				"timeout_seconds": timeout_seconds(),
+			}
 	_publish_display(doc.pos_profile, payload)
 	return payload
 
@@ -745,9 +773,18 @@ def delete_parked_for_shift(pos_opening_entry: str) -> int:
 	"""Delete the web register's parked drafts of a closed shift. Drafts have no stock or GL."""
 	names = frappe.get_all(SALE, filters=_parked_in(pos_opening_entry), pluck="name")
 	names = [name for name in names if not has_live_card_attempt(name)]  # kept for a manager to settle
+	deleted = 0
+	from retail_store.pos.helcim import _linked_transactions, detach_discarded_card_attempts
 	for name in names:
+		# Keep drafts with timed-out card attempts so the cashier can retrieve and recheck them.
+		linked = _linked_transactions(name)
+		if any(row.status not in ("Cancelled", "Declined") for row in linked):
+			continue
+		if linked:
+			detach_discarded_card_attempts(name)
 		frappe.delete_doc(SALE, name, ignore_permissions=True, force=1)
-	return len(names)
+		deleted += 1
+	return deleted
 
 
 def on_closing_submit(doc, method=None) -> None:
@@ -761,10 +798,12 @@ def discard_sale(name: str | None = None, device_id: str | None = None) -> dict:
 	require_till()
 	if name and frappe.db.exists(SALE, name):
 		doc = _get_draft(name)
-		if device_id and doc.retail_device_id and doc.retail_device_id != device_id:
+		from retail_store.pos.helcim import assert_discard_card_attempts, detach_discarded_card_attempts, is_legacy_card_draft
+		legacy = is_legacy_card_draft(doc)
+		if device_id and doc.retail_device_id and doc.retail_device_id != device_id and not legacy:
 			frappe.throw(_("This parked sale belongs to another register browser."))
-		from retail_store.pos.helcim import assert_discard_card_attempts
-		assert_discard_card_attempts(name)
+		assert_discard_card_attempts(name, legacy=legacy)
+		detach_discarded_card_attempts(name, legacy=legacy)
 		# Till roles can't delete invoices. This is only ever a draft of the web register.
 		frappe.delete_doc(SALE, name, ignore_permissions=True)
 	return {"ok": True}
