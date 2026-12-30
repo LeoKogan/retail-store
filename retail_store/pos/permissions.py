@@ -124,7 +124,8 @@ def hide_desk_pos_tiles():
 	for doctype in ("Workspace Shortcut", "Workspace Link"):
 		if frappe.db.table_exists(doctype):
 			frappe.db.delete(doctype, {"link_to": "point-of-sale"})
-			frappe.db.delete(doctype, {"url": ("in", ["/app/point-of-sale", "/desk/point-of-sale"])})
+			if frappe.db.has_column(doctype, "url"):  # Workspace Link has none
+				frappe.db.delete(doctype, {"url": ("in", ["/app/point-of-sale", "/desk/point-of-sale"])})
 
 
 def hide_desk_pos(roles):
