@@ -311,7 +311,7 @@ def discounts_by_cashier(opening) -> list[dict]:
 	get_meta = getattr(frappe, "get_meta", None)
 	if get_meta:
 		meta = get_meta(doctype)
-		for field in ("retail_discount_log", "retail_discount_applied_by"):
+		for field in ("retail_discount_log", "retail_discount_applied_by", "coupon_code", "retail_pricing_rule"):
 			if meta.has_field(field) is True:
 				fields.append(field)
 	invoices = frappe.get_all(
@@ -347,6 +347,8 @@ def discounts_by_cashier(opening) -> list[dict]:
 			"invoice_discounts": 0.0,
 			"item_discounts": 0.0,
 			"discount_total": 0.0,
+			"manual_total": 0.0,
+			"promo_total": 0.0,
 		})
 
 	for inv in invoices:
@@ -385,6 +387,15 @@ def discounts_by_cashier(opening) -> list[dict]:
 				bucket["invoice_discounts"] = flt(bucket["invoice_discounts"] + user_invoice, 2)
 				bucket["item_discounts"] = flt(bucket["item_discounts"] + user_items, 2)
 				bucket["discount_total"] = flt(bucket["discount_total"] + total, 2)
+				manual_lines = flt(sum(flt(e.get("discount_amount")) for e in line_log), 2)
+				invoice_is_manual = any(e.get("source") == "manual" for e in log) or not (
+					inv.get("coupon_code") or inv.get("retail_pricing_rule")
+				)
+				manual = flt(manual_lines + (user_invoice if invoice_is_manual else 0), 2)
+				if manual > total:
+					manual = total
+				bucket["manual_total"] = flt(bucket["manual_total"] + manual, 2)
+				bucket["promo_total"] = flt(bucket["promo_total"] + total - manual, 2)
 	return [by_user[user] for user in sorted(by_user, key=lambda u: by_user[u]["cashier_name"] or "")]
 
 

@@ -405,6 +405,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	flags = getattr(doc, "flags", None)
 	if flags is not None:
 		flags.retail_line_pricing = True
+		flags.retail_cart = data
 		flags.retail_line_prices = line_prices
 	from retail_store.pos.line_pricing import write_line_discount_log
 
@@ -1003,6 +1004,7 @@ def _submit_on_account(data: dict) -> dict:
 		invoice.taxes = []
 	invoice.calculate_taxes_and_totals()
 	require_item_prices(invoice, profile)
+	invoice.flags.retail_cart = data
 	validate_discount(invoice, force=True)
 	from retail_store.pos.line_pricing import write_line_discount_log
 	from retail_store.pos.register_discounts import ensure_manual_discount_logged, write_discount_log

@@ -48,6 +48,10 @@ def after_install():
 
     setup_web_pos()
 
+    from retail_store.patches.v0_7.seed_discount_limits_by_role import execute as seed_discount_limits
+
+    seed_discount_limits()
+
     company = frappe.db.get_single_value("Global Defaults", "default_company")
     if not company:
         companies = frappe.get_all("Company", pluck="name", limit=2)
@@ -157,3 +161,7 @@ def after_migrate():
     from retail_store.patches.v0_7.setup_web_pos import execute as setup_web_pos
 
     setup_web_pos()
+
+    from retail_store.patches.v0_7.seed_discount_limits_by_role import execute as seed_discount_limits
+
+    seed_discount_limits()

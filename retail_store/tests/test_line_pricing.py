@@ -173,7 +173,7 @@ class TestLinePricing(unittest.TestCase):
 			"line_edited": 1, "discount_percentage": 20}], additional_discount_percentage=10))
 		self.assertEqual(doc.items[0].rate, 32)
 
-	def test_promotion_counts_toward_limit(self):
+	def test_promotion_does_not_count_toward_limit(self):
 		def promotion(doc):
 			item = doc.items[0]
 			item.pricing_rules = '["PROMO"]'
@@ -181,9 +181,12 @@ class TestLinePricing(unittest.TestCase):
 			item.discount_amount = 12
 			item.rate = 28
 		self.pricing.apply_pricing_rule_on_transaction = promotion
+		doc = self.build(self.cart([{"item_code": "TOTE", "qty": 1, "rate": 40,
+			"line_edited": 1, "discount_percentage": 10}]))
+		self.assertEqual(doc.items[0].discount_percentage, 30)
 		with self.assertRaises(Exception):
 			self.build(self.cart([{"item_code": "TOTE", "qty": 1, "rate": 40,
-				"line_edited": 1, "discount_percentage": 10}]))
+				"line_edited": 1, "discount_percentage": 30}]))
 
 	def test_invalid_discounts_and_prices_are_rejected(self):
 		for values in [

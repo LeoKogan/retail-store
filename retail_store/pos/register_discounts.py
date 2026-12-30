@@ -245,7 +245,7 @@ def _append_log(existing, **entry) -> list:
 
 def ensure_manual_discount_logged(data: dict) -> dict:
 	"""Record a hand-typed % / $ discount once, with the cashier who applied it."""
-	if data.get("pricing_rule") or data.get("coupon_code"):
+	if (data.get("pricing_rule") or data.get("coupon_code")) and not data.get("manual_whole_sale"):
 		return data
 	percent = flt(data.get("additional_discount_percentage"))
 	amount = flt(data.get("discount_amount"))

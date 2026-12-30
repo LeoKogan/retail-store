@@ -89,12 +89,12 @@ class DiscountLimitTest(unittest.TestCase):
 		self.assertBlocked(
 			self.invoice(line(idx=2, item_code="ITEM-X", rate=74)),
 			"Max discount for your role is 25%.",
-			"Line 2 (ITEM-X) is discounted 26%.",
+			"manual discount on this sale is 26%",
 		)
 
 	def test_employee_rate_typed_in_by_hand(self):
 		# A typed rate leaves discount_percentage at 0, but the rate itself is lower.
-		self.assertBlocked(self.invoice(line(rate=70)), "discounted 30%")
+		self.assertBlocked(self.invoice(line(rate=70)), "manual discount on this sale is 30%")
 
 	def test_user_without_store_role_gets_employee_limit(self):
 		self.as_user("someone@example.com", "Sales User")
@@ -103,17 +103,17 @@ class DiscountLimitTest(unittest.TestCase):
 		self.assertBlocked(self.invoice(line(rate=60)), "Max discount for your role is 25%")
 
 	def test_pos_invoice_is_checked_too(self):
-		self.assertBlocked(self.invoice(line(rate=50), doctype="POS Invoice", is_pos=0), "discounted 50%")
+		self.assertBlocked(self.invoice(line(rate=50), doctype="POS Invoice", is_pos=0), "manual discount on this sale is 50%")
 
 	# Store managers: 50%
-	def test_manager_at_50_percent_passes(self):
-		for role in ("Store Manager", "Sales Store Manager"):
-			self.as_user("manager@example.com", "Sales Associate", role)
-			self.check(self.invoice(line(rate=50)))
+	def test_store_manager_has_no_limit(self):
+		self.as_user("manager@example.com", "Sales Associate", "Store Manager")
+		self.check(self.invoice(line(rate=1)))
 
-	def test_manager_at_51_percent_is_blocked(self):
-		self.as_user("manager@example.com", "Store Manager")
-		self.assertBlocked(self.invoice(line(rate=49)), "Max discount for your role is 50%", "discounted 51%")
+	def test_sales_store_manager_uses_the_default_limit(self):
+		self.as_user("manager@example.com", "Sales Store Manager")
+		self.check(self.invoice(line(rate=75)))
+		self.assertBlocked(self.invoice(line(rate=74)), "Max discount for your role is 25%")
 
 	# Exempt
 	def test_system_manager_is_exempt(self):
@@ -128,7 +128,7 @@ class DiscountLimitTest(unittest.TestCase):
 	def test_line_and_invoice_discount_stacked_are_blocked(self):
 		# 10% on the line (rate 90), then 20% on the invoice: 18 of 90 spread on the line.
 		item = line(rate=90, distributed=18, net_amount=72)
-		self.assertBlocked(self.invoice(item, additional_discount_percentage=20, discount_amount=18), "discounted 28%")
+		self.assertBlocked(self.invoice(item, additional_discount_percentage=20, discount_amount=18), "manual discount on this sale is 28%")
 
 	def test_stacked_within_limit_passes(self):
 		# 10% on the line, then 10% on the invoice: 19%.
@@ -139,7 +139,7 @@ class DiscountLimitTest(unittest.TestCase):
 		# Fallback: the invoice discount is worked out from the totals.
 		item = line(rate=90, distributed=0, net_amount=90)
 		doc = self.invoice(item, discount_amount=18.9, grand_total=75.6, apply_discount_on="Grand Total")  # $90 + 5% GST, 20% off
-		self.assertBlocked(doc, "discounted 28%")
+		self.assertBlocked(doc, "manual discount on this sale is 28%")
 
 	def test_markup_is_not_a_discount(self):
 		self.check(self.invoice(line(rate=120)))
@@ -170,8 +170,7 @@ class DiscountLimitTest(unittest.TestCase):
 		self.check(self.invoice(line(rate=75)))
 		self.assertBlocked(self.invoice(line(rate=74)), "Max discount for your role is 25%")
 		self.as_user("manager@example.com", "Store Manager")
-		self.check(self.invoice(line(rate=50)))
-		self.assertBlocked(self.invoice(line(rate=49)), "Max discount for your role is 50%")
+		self.check(self.invoice(line(rate=1)))
 
 	def test_empty_setting_uses_default_but_zero_is_kept(self):
 		for empty in (None, ""):

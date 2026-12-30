@@ -143,8 +143,8 @@ def write_line_discount_log(doc, data, prepared):
 			percent = flt(values["discount_percentage"])
 			per_unit = flt(values["discount_amount"])
 		elif not edited:
-			percent = flt(row.get("discount_percentage"))
-			per_unit = flt(item.get("price_list_rate")) * percent / 100.0
+			# An unedited line discount came from a Pricing Rule, not the cashier.
+			continue
 		else:
 			percent = per_unit = 0.0
 		if per_unit <= 0:

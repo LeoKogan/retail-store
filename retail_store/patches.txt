@@ -19,3 +19,5 @@ retail_store.patches.v0_6.fill_in_discount_limits
 retail_store.patches.v0_7.move_employee_settings
 retail_store.patches.v0_7.set_default_goals_and_hours
 retail_store.patches.v0_7.setup_web_pos
+
+retail_store.patches.v0_7.seed_discount_limits_by_role

@@ -383,6 +383,26 @@
       ". Max discount for your role: " + (state.boot.discount_limit == null ? "no limit" : esc(state.boot.discount_limit) + "%") + ".</p>";
   }
 
+
+  function estimatedManualDiscount() {
+    let base = 0, final = 0;
+    for (const item of state.cart.items || []) {
+      const qty = Number(item.qty) || 0;
+      if (qty <= 0) continue;
+      const v = cartLineValues(item);
+      base += v.price_list_rate * qty;
+      if (item.line_edited) final += v.rate * qty;
+      else final += v.price_list_rate * qty;
+    }
+    const promoOnly = (state.cart.pricing_rule && !state.cart.coupon_code && !state.cart.manual_whole_sale);
+    if (!promoOnly) {
+      const pct = Number(state.cart.additional_discount_percentage) || 0;
+      if (pct) final *= 1 - pct / 100;
+      else final -= Number(state.cart.discount_amount) || 0;
+    }
+    return base ? (base - final) / base * 100 : 0;
+  }
+
   function estimatedCartDiscount() {
     let base = 0, final = 0;
     for (const item of state.cart.items || []) {
@@ -458,7 +478,7 @@
         delete item.line_discount_applied_by;
       }
       const limit = state.boot.discount_limit;
-      if (field !== "type" && limit != null && estimatedCartDiscount() > Number(limit) + 0.01) {
+      if (field !== "type" && limit != null && estimatedManualDiscount() > Number(limit) + 0.01) {
         throw new Error(discountLimitMessage(limit));
       }
       await price();
@@ -1251,27 +1271,14 @@
     const value = Number(root.querySelector("#disc-val").value || 0);
     const limit = state.boot.discount_limit;
     const couponName = state.cart.pricing_rule_title || state.cart.coupon_code;
-    if ((state.cart.coupon_code || state.cart.pricing_rule) && value > 0 && limit != null) {
-      const base = preDiscountSubtotal(state.priced || {}) || 0;
-      const couponPct = base ? (saleDiscount(state.priced) / base) * 100 : 0;
-      const typedPct = state.modal.kind === "%" ? value : (base ? (value / base) * 100 : 0);
-      if (couponPct + typedPct > limit + 0.01) {
-        const msg = couponPct + 0.01 >= limit
-          ? "Typed discount removed: the " + couponName + " is already at your " + limit + "% limit"
-          : "Typed discount removed: the " + couponName + " plus this discount is over your " + limit + "% limit";
-        const err = root.querySelector("#disc-err");
-        if (err) err.textContent = msg; else rsAlert(msg);
-        return;
-      }
-    } else {
-      state.cart.pricing_rule = null; state.cart.pricing_rule_title = null; state.cart.coupon_code = "";
-    }
+    // Promotions stay on the sale. Only the typed discount is checked against the role limit.
     if (state.modal.kind === "%") {
       if (limit != null && value > limit) { root.querySelector("#disc-err").textContent = discountLimitMessage(limit); return; }
       state.cart.additional_discount_percentage = value; state.cart.discount_amount = 0;
     } else {
       state.cart.discount_amount = value; state.cart.additional_discount_percentage = 0;
     }
+    state.cart.manual_whole_sale = value > 0 ? 1 : 0;
     state.modal = null;
     try { await price(); } catch (e) { rsAlert(e.message); }
   }
@@ -1824,9 +1831,9 @@
       <h3>Closing summary</h3>
       <h4 style="margin-bottom:8px">Discounts by cashier</h4>
       <table class="rs-table" id="close-discounts">
-        <thead><tr><th>Cashier</th><th>Discounted sales</th><th>Total discounts</th></tr></thead>
+        <thead><tr><th>Cashier</th><th>Discounted sales</th><th>Manual</th><th>Promotions</th><th>Total discounts</th></tr></thead>
         <tbody>
-          ${(ctx.discounts_by_cashier || []).map((d) => `<tr><td>${esc(d.cashier_name || d.cashier)}</td><td>${esc(d.discounted_sales)}</td><td>${money(d.discount_total)}</td></tr>`).join("") || '<tr><td colspan="3">No discounts this session.</td></tr>'}
+          ${(ctx.discounts_by_cashier || []).map((d) => `<tr><td>${esc(d.cashier_name || d.cashier)}</td><td>${esc(d.discounted_sales)}</td><td>${money(d.manual_total || 0)}</td><td>${money(d.promo_total || 0)}</td><td>${money(d.discount_total)}</td></tr>`).join("") || '<tr><td colspan="5">No discounts this session.</td></tr>'}
         </tbody>
       </table>
       ${openPriceCloseView(ctx)}

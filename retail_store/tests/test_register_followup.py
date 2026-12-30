@@ -103,16 +103,17 @@ class TestRegisterFollowup(unittest.TestCase):
 			roles[:] = ["Sales Associate"]
 			self.assertTrue(discounts.manager_can_give_larger_discount())
 			self.assertIn("A manager is needed", discounts.discount_limit_message(25, "promotion"))
-			for role in ("Store Manager", "Sales Store Manager"):
-				roles[:] = [role]
-				self.assertFalse(discounts.manager_can_give_larger_discount())
-				self.assertEqual(discounts.discount_limit_message(50), "Max discount for your role is 50%.")
-				self.assertNotIn("manager is needed", discounts.discount_limit_message(50, "promotion"))
+			roles[:] = ["Store Manager"]
+			self.assertIsNone(discounts.get_discount_limit())
+			self.assertFalse(discounts.manager_can_give_larger_discount())
+			roles[:] = ["Sales Store Manager"]
+			self.assertEqual(discounts.get_discount_limit(), 25)
+			self.assertTrue(discounts.manager_can_give_larger_discount())
 			roles[:] = ["System Manager"]
 			self.assertFalse(discounts.manager_can_give_larger_discount())
 			roles[:] = ["Sales Associate"]
 			settings["max_discount_employee"] = 50
-			self.assertFalse(discounts.manager_can_give_larger_discount())
+			self.assertTrue(discounts.manager_can_give_larger_discount())
 
 	def test_close_lists_only_open_price_session_sales(self):
 		from retail_store.pos import close_preview, invoice_mode, register

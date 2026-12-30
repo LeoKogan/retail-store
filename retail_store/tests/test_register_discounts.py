@@ -50,10 +50,10 @@ class CustomerMatchTest(unittest.TestCase):
 		self.assertTrue(self.mod.customer_matches_rule(rule, "Jane"))
 		self.assertFalse(self.mod.customer_matches_rule(rule, "Other"))
 
-	def test_promotions_still_use_role_limit(self):
+	def test_promotions_ignore_role_limit(self):
 		from retail_store.pos.discounts import discount_is_subject_to_role_limit, discount_limit_message
 
-		self.assertTrue(discount_is_subject_to_role_limit("promotion"))
+		self.assertFalse(discount_is_subject_to_role_limit("promotion"))
 		self.assertTrue(discount_is_subject_to_role_limit("manual"))
 		self.frappe.get_roles = mock.Mock(return_value=["Sales Associate"])
 		self.frappe.get_meta = mock.Mock(return_value=types.SimpleNamespace(has_field=lambda f: True))
