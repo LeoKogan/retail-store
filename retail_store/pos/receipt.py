@@ -103,3 +103,36 @@ def payment_datetime(doc) -> str:
 
 def is_gift_receipt() -> bool:
 	return str(frappe.form_dict.get("gift") or "") in ("1", "true", "yes")
+
+
+def receipt_tax_label(tax) -> str:
+	"""Show the tax name and its rate once, for example 'GST 5%'."""
+	import re
+	from decimal import Decimal
+
+	description = str(getattr(tax, "description", None) or "").strip()
+	if getattr(tax, "charge_type", None) == "Actual":
+		return description
+	rate = getattr(tax, "rate", None)
+	if rate is None or rate == "":
+		return description or "Tax"
+	value = Decimal(str(rate))
+	formatted = format(value, "f")
+	if "." in formatted:
+		formatted = formatted.rstrip("0").rstrip(".")
+
+	# Strip a repeated rate already included in the stored description.
+	name = description
+	pattern = r"(?:\s*@\s*|\s*\(\s*|\s*,\s*|\s+-\s+|\s+)(\d+(?:[.,]\d+)?)\s*%?\s*\)?\s*$"
+	suffix = re.search(pattern, name)
+	while suffix:
+		embedded = Decimal(suffix.group(1).replace(",", "."))
+		if embedded != value:
+			break
+		before = name[:suffix.start()].strip()
+		if before.startswith("Tax (") and not before.endswith(")"):
+			before = before[5:].strip()
+		name = before
+		suffix = re.search(pattern, name)
+	name = re.sub(r"\s*@\s*$", "", name).strip()
+	return f"{name or 'Tax'} {formatted}%"

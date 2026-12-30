@@ -65,6 +65,28 @@
   }
   const money = (v) => (Number(v) || 0).toLocaleString("en-CA", { style: "currency", currency: (state.boot && state.boot.currency) || "CAD" });
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function taxLabel(t) {
+    const description = String(t.description || "").trim();
+    if (t.charge_type === "Actual") return description;
+    const suffix = /(?:\s*@\s*|\s*\(\s*|\s*,\s*|\s+-\s+|\s+)(\d+(?:\.\d+)?)\s*%?\s*\)?\s*$/;
+    let rate = t.rate;
+    let name = description;
+    if (rate === undefined || rate === null || rate === "") {
+      const found = description.match(suffix);
+      if (!found) return description ? "Tax " + description : "Tax";
+      rate = found[1];
+    }
+    rate = Number(rate);
+    if (!Number.isFinite(rate)) return description || "Tax";
+    let match = name.match(suffix);
+    while (match && Number(match[1]) === rate) {
+      name = name.slice(0, match.index).trim();
+      if (name.startsWith("Tax (") && !name.endsWith(")")) name = name.slice(5).trim();
+      match = name.match(suffix);
+    }
+    return (name.replace(/\s*@\s*$/, "") || "Tax") + " " + rate + "%";
+  }
+
   const returnLines = () => (state.cart.exchange && state.cart.exchange.return_items) || [];
   const hasReturn = () => returnLines().length > 0;
   const cartEmpty = () => !state.cart.items.length && !hasReturn();
@@ -272,7 +294,7 @@
         (discount ? '<div class="rs-total-row"><span>' + esc(c.title || "Discount") + '</span><span>−' + money(discount) + '</span></div>' : '') +
         savingsLine({ items: items, discount_amount: discount }) +
         '<div class="rs-total-row"><span>Subtotal</span><span>' + money(subtotal) + '</span></div>' +
-        ((p.taxes || inv.taxes || []).map((t) => '<div class="rs-total-row"><span>Tax ' + esc(t.description || "") + '</span><span>' + money(t.tax_amount) + '</span></div>').join("")) +
+        ((p.taxes || inv.taxes || []).map((t) => '<div class="rs-total-row"><span>' + esc(taxLabel(t)) + '</span><span>' + money(t.tax_amount) + '</span></div>').join("")) +
         '<div class="rs-total-row"><strong>SALE TOTAL</strong><strong>' + money(inv.grand_total || p.grand_total) + '</strong></div>' +
         payments.map((pay) => '<div class="rs-total-row"><span>' + esc(pay.mode_of_payment) + '</span><span>' + money(pay.amount) + '</span></div>').join("") +
         (rounding ? '<div class="rs-total-row"><span>Cash rounding</span><span>' + (rounding > 0 ? "+" : "−") + money(Math.abs(rounding)) + '</span></div>' : '') +
@@ -820,7 +842,7 @@
             ${discountLine(p)}
             ${savingsLine(p)}
             <div class="rs-total-row"><span>Subtotal</span><span>${money(p.discount_amount ? preDiscountSubtotal(p) : (p.net_total || 0))}</span></div>
-            ${(p.taxes || []).map((t) => `<div class="rs-total-row"><button class="link" id="tax-pick">Tax ${esc(t.description || "")}</button><span>${money(t.tax_amount)}</span></div>`).join("") || `<div class="rs-total-row"><button class="link" id="tax-pick">Tax</button><span>${money(0)}</span></div>`}
+            ${(p.taxes || []).map((t) => `<div class="rs-total-row"><button class="link" id="tax-pick">${esc(taxLabel(t))}</button><span>${money(t.tax_amount)}</span></div>`).join("") || `<div class="rs-total-row"><button class="link" id="tax-pick">Tax</button><span>${money(0)}</span></div>`}
             ${cashRoundingLine(p)}
             ${exchangeLines(p)}
             <button class="rs-pay" id="pay" ${cartEmpty() || !registerIsOpen() || hasZeroPrice() ? "disabled" : ""}><span>${esc(payButton(p).label)}</span><span>${money(payButton(p).amount || 0)}</span></button>
@@ -1016,7 +1038,7 @@ ${p.card_draft ? '<button class="rs-btn" data-discard-card="' + esc(p.name) + '"
         <div class="rs-total-row"><span>Subtotal</span><span>${money(p.discount_amount ? preDiscountSubtotal(p) : p.net_total)}</span></div>
         ${p.discount_amount ? `<div class="rs-total-row"><span>Net</span><span>${money(p.net_total)}</span></div>` : ""}
         ${cashRoundingLine(p)}
-        ${(p.taxes || []).map((t) => `<div class="rs-total-row"><span>Tax ${esc(t.description || "")}</span><span>${money(t.tax_amount)}</span></div>`).join("")}
+        ${(p.taxes || []).map((t) => `<div class="rs-total-row"><span>${esc(taxLabel(t))}</span><span>${money(t.tax_amount)}</span></div>`).join("")}
         <div class="rs-total-row"><strong>SALE TOTAL ${p.item_count || itemCount()} item</strong><strong>${money(p.grand_total)}</strong></div>
         ${(state.cart.payments || []).map((pay) => `<div class="rs-total-row"><span>${esc(pay.mode_of_payment)}</span><span>${money(pay.amount)}</span></div>`).join("")}
         ${returnLines().map((i) => `<div class="rs-total-row"><span>−${esc(i.qty)} &nbsp; ${esc(i.item_name)} (return)</span><span>${returnAmount(i)}</span></div>`).join("")}
@@ -2214,6 +2236,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       '<div><dt>Open shift</dt><dd>' + esc(ctx.pos_opening_entry) + (ctx.opening_time ? '<small>Opened ' + esc(formatRegisterTime(ctx.opening_time)) + '</small>' : '') + '</dd></div>',
       '<div><dt>Cashier</dt><dd>' + esc(ctx.cashier_name || ctx.cashier) + (ctx.opened_by && ctx.opened_by !== ctx.cashier ? '<small>Shift opened by ' + esc(ctx.opened_by_name || ctx.opened_by) + '</small>' : '') + '</dd></div>',
       '</dl></section>',
+      '<section class="rs-cash-card rs-cash-mapping-warning" id="cash-mapping-warning" role="alert" hidden></section>',
       '<div class="rs-cash-layout">',
       '<section class="rs-cash-card rs-cash-entry"><h2>Record cash movement</h2>',
       '<form id="cash-form" novalidate>',
@@ -2274,6 +2297,16 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     }
 
     function drawDetails() {
+      const warning = find("#cash-mapping-warning");
+      const missingReasons = (ctx.reasons || []).filter((item) => !item.default_contra_account);
+      warning.hidden = !(ctx.can_choose_contra_account && missingReasons.length);
+      warning.innerHTML = "";
+      if (!warning.hidden) {
+        warning.innerHTML = '<strong>Cash accounts need attention</strong><p>No default account is set for ' +
+          esc(ctx.company || "this company") + ': ' +
+          esc(missingReasons.map((item) => item.reason_name || item.name).join(", ")) +
+          '. Choose an account for each movement using these reasons, or set the default accounts on <a href="/desk/till-cash-reason">Till Cash Reason</a>.</p>';
+      }
       const s = ctx.summary || {};
       const line = (label, value, cls) => '<div class="rs-cash-summary-row ' + (cls || "") + '"><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>';
       find("#cash-summary").innerHTML = '<div class="rs-cash-summary-head"><h2>Cash drawer</h2><a href="/register?view=open">Close register</a></div><dl>' +
@@ -2326,15 +2359,20 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       }
       setError(contra, "");
       if (missing) {
+        const other = selected.name === "Other (In)" || selected.name === "Other (Out)";
         find("#cash-account-message").textContent =
           "No account is set up for '" + selected.name + "'. " +
-          (ctx.can_choose_contra_account
-            ? "Choose an account below for this movement, or set a default under Retail Store Settings → Default till cash contra account. "
-            : "Ask a Store Manager to set Retail Store Settings → Default till cash contra account, or set the default account on Till Cash Reason '" + selected.name + "'.");
+          (other
+            ? (ctx.can_choose_contra_account
+              ? "Choose an account below for this movement, or set a default under Retail Store Settings → Default till cash contra account. "
+              : "Ask a Store Manager to set Retail Store Settings → Default till cash contra account, or set the default account on Till Cash Reason '" + selected.name + "'. ")
+            : (ctx.can_choose_contra_account
+              ? "Choose an account below for this movement, or set the default account on Till Cash Reason. "
+              : "Ask a Store Manager to record this movement or set the default account on Till Cash Reason '" + selected.name + "'. "));
         if (ctx.can_choose_contra_account) {
           const link = document.createElement("a");
-          link.href = "/desk/retail-store-settings";
-          link.textContent = "Open Retail Store Settings";
+          link.href = other ? "/desk/retail-store-settings" : "/desk/till-cash-reason/" + encodeURIComponent(selected.name);
+          link.textContent = other ? "Open Retail Store Settings" : "Open Till Cash Reason";
           find("#cash-account-message").appendChild(link);
           contra.innerHTML = '<option value="">Choose an account</option>' +
             (ctx.contra_accounts || []).map((name) => '<option value="' + esc(name) + '">' + esc(name) + '</option>').join("");

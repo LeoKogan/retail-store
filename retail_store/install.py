@@ -27,7 +27,7 @@ def ensure_till_cash_reasons():
     """Seed default Till Cash Reasons without overwriting site-configured contra accounts."""
     if not frappe.db.exists("DocType", "Till Cash Reason"):
         return
-    for reason in _read("fixtures", "till_cash_reason.json"):
+    for reason in _read("seed_data", "till_cash_reason.json"):
         if not frappe.db.exists("Till Cash Reason", reason["name"]):
             frappe.get_doc(dict(reason)).insert(ignore_permissions=True)
 
@@ -162,6 +162,10 @@ def after_sync():
 
 def after_migrate():
     after_sync()
+    # Frappe imports fixtures before after_migrate. Restore only blank account mappings.
+    from retail_store.till_cash_setup import setup_all_till_cash
+
+    setup_all_till_cash()
     # New POS Profiles start with discount and rate editing allowed. Only adds the
     # default if nobody set one; profiles someone switched off stay off.
     from retail_store.patches.v0_6.allow_till_discounts_by_role import (
