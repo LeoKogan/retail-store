@@ -26,7 +26,7 @@
   <div style="text-align:center; margin-top: 8px;">* * Gift receipt * *</div>
   {% endif %}
   <div style="border-top: 1px dashed #000; margin: 6px 0;"></div>
-  <div>Receipt / Tax Invoice #{{ doc.name }}</div>
+  <div style="font-size: 10.5px; white-space: nowrap; overflow-wrap: normal; word-break: normal;">Receipt / Tax Invoice #<span style="white-space: nowrap;">{{ doc.name }}</span></div>
   {% if doc.retail_exchange_ref %}<div>Exchange with #{{ doc.retail_exchange_ref }}</div>{% endif %}
   <div>{{ receipt_datetime(doc) }}</div>
   <div style="border-top: 1px dashed #000; margin: 6px 0;"></div>
@@ -58,7 +58,7 @@
     {% endif %}
     <div style="display:flex; justify-content:space-between;"><span>Subtotal</span><span>{{ "$%.2f"|format(doc.net_total) }}</span></div>
     {% for tax in doc.taxes %}
-      <div style="display:flex; justify-content:space-between;"><span>{% if tax.charge_type == "Actual" %}{{ tax.description }}{% else %}Tax ({{ tax.description }}, {{ tax.rate }}%){% endif %}</span><span>{{ "$%.2f"|format(tax.tax_amount_after_discount_amount if tax.tax_amount_after_discount_amount is not none else tax.tax_amount) }}</span></div>
+      <div style="display:flex; justify-content:space-between;"><span>{{ receipt_tax_label(tax) }}</span><span>{{ "$%.2f"|format(tax.tax_amount_after_discount_amount if tax.tax_amount_after_discount_amount is not none else tax.tax_amount) }}</span></div>
     {% endfor %}
     <div style="border-top: 1px solid #000; margin: 6px 0;"></div>
     <div style="display:flex; justify-content:space-between; font-size: 16px; font-weight: 700;">

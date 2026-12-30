@@ -63,7 +63,7 @@
    "label": "Default Contra Accounts"
   },
   {
-   "description": "Editable default contra account per company. If blank, the Default till cash contra account for that company in Retail Store Settings is used.",
+   "description": "Editable default contra account per company. If blank, Other (In) and Other (Out) use the fallback in Retail Store Settings; other reasons require a manager to choose an account.",
    "fieldname": "default_accounts",
    "fieldtype": "Table",
    "label": "Default Contra Accounts",
@@ -72,7 +72,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-30 12:00:00.000000",
+ "modified": "2026-12-30 12:20:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Store",
  "name": "Till Cash Reason",

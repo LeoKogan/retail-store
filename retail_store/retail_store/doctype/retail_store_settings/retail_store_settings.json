@@ -142,13 +142,13 @@
    "fieldtype": "Table",
    "label": "Default till cash contra account",
    "options": "Till Cash Fallback Account",
-   "description": "One fallback ledger account per company. Used when the selected Till Cash Reason has no default account. Set Up Stores fills a blank row with Cash Suspense."
+   "description": "One fallback ledger account per company. Used automatically only for Other (In) and Other (Out) when those reasons have no default account. A manager can also choose an account for another movement."
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-30 12:00:00.000000",
+ "modified": "2026-12-30 12:20:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Store",
  "name": "Retail Store Settings",
