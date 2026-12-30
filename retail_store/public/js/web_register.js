@@ -165,6 +165,8 @@
 
   async function restoreCardDraft() {
     if (!state.boot || !state.boot.pos_profile) return;
+    const params = new URLSearchParams(location.search);
+    if (["history", "open", "cash"].includes(params.get("view")) || params.get("return_against")) return;
     let draft = null;
     try {
       draft = await call("retail_store.pos.helcim.open_card_attempt", { pos_profile: state.boot.pos_profile, device_id: deviceId() });
@@ -353,23 +355,62 @@
       host.id = "rs-card-modal";
       document.body.appendChild(host);
     }
-    const timedOut = !!state.cardWait.timedOut;
+    const waiting = state.cardWait;
+    const resending = !!waiting.resending;
+    const cancelling = !!waiting.cancelling;
+    const busy = resending || cancelling;
+    const timedOut = !!waiting.timedOut && !resending;
+    const title = timedOut ? "Card timed out" : "Waiting for card";
     const dots = '<div class="rs-card-dots" aria-hidden="true"><span></span><span></span><span></span></div>';
-    host.innerHTML = '<div class="rs-card-backdrop" role="dialog" aria-modal="true" aria-label="' + (timedOut ? "Card timed out" : "Waiting for card") + '">' +
+    const invoice = state.cart.name || "";
+    const amount = waiting.amount != null ? waiting.amount : (state.priced && (state.priced.remaining || state.priced.grand_total));
+    const sale = invoice ? '<p class="rs-card-sale"><strong>' + esc(invoice) + '</strong>' + (amount != null ? ' · ' + esc(money(amount)) : '') + '</p>' : '';
+    const disabled = busy ? " disabled" : "";
+    const html = '<div class="rs-card-backdrop" role="dialog" aria-modal="true" aria-label="' + title + '" aria-busy="' + (busy ? "true" : "false") + '">' +
       '<div class="rs-card-popup">' +
-      '<h2>' + (timedOut ? "Card timed out" : "Waiting for card") + '</h2>' +
+      '<h2>' + title + '</h2>' + sale +
+      (resending ? '<p>Checking the previous attempt and sending the payment again…</p>' : '') +
+      (cancelling ? '<p>Checking Helcim and cancelling…</p>' : '') +
       (timedOut ? '<p>The card was not approved. You can send the same payment again, or cancel and choose another tender.</p>' : dots) +
+      (waiting.error ? '<p class="rs-error" role="alert">' + esc(waiting.error) + '</p>' : '') +
+      '<p class="rs-card-reader-note">Cancelling closes this payment on the register. The reader may still show the amount until it times out.</p>' +
       '<div class="rs-card-actions">' +
-      (timedOut ? '<button type="button" class="rs-btn primary" id="card-send-again">Send again</button>' : '') +
-      '<button type="button" class="rs-btn" id="card-cancel">' + (timedOut ? "Cancel" : "Cancel") + '</button>' +
+      (timedOut ? '<button type="button" class="rs-btn primary" id="card-send-again"' + disabled + '>Send again</button>' : '') +
+      '<button type="button" class="rs-btn" id="card-cancel"' + disabled + '>Cancel</button>' +
+      (timedOut ? '<button type="button" class="rs-btn" id="card-history"' + disabled + '>Keep sale and open Sales history</button>' : '') +
       '</div></div></div>';
+    if (host._cardHtml !== html) {
+      host.innerHTML = html;
+      host._cardHtml = html;
+    }
     setPageInert(true);
     const cancel = host.querySelector("#card-cancel");
     if (cancel) cancel.onclick = () => cancelCardFromModal();
     const again = host.querySelector("#card-send-again");
     if (again) again.onclick = () => sendCardAgain();
+    const history = host.querySelector("#card-history");
+    if (history) history.onclick = () => leaveCardForHistory();
     const focus = again || cancel;
-    if (focus) focus.focus();
+    if (!busy && focus && !host.contains(document.activeElement)) focus.focus();
+  }
+
+  async function leaveCardForHistory() {
+    const waiting = state.cardWait;
+    if (!waiting || !waiting.timedOut || waiting.checking) return;
+    stopCardPoll();
+    state.cardWait = null;
+    state.cart = emptyCart();
+    if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
+    state.priced = null;
+    state.modal = null;
+    state.payAmount = "";
+    state.page = "history";
+    render();
+    try {
+      await refreshParked();
+      await loadHistory();
+    } catch (e) { rsAlert(e.message); }
+    render();
   }
 
   function render() {
@@ -948,7 +989,9 @@
     return state.parked.map((p) => `<div class="rs-banner">
       <strong>${esc(p.park_note || p.name)}</strong> · ${esc(formatParkedTime(p))} · ${money(p.grand_total)}
       <div>${(p.items || []).map((i) => `${esc(i.qty)} × ${esc(i.item_name)}`).join(", ")}</div>
+${p.card_draft ? '<div>' + esc(p.name) + ' · ' + (p.card_status === 'Timed Out' ? 'Card timed out' : 'Card payment: ' + esc(p.card_status)) + '</div>' : ''}
       <button class="rs-btn primary" data-retrieve="${esc(p.name)}">Continue sale</button>
+${p.card_draft ? '<button class="rs-btn" data-discard-card="' + esc(p.name) + '">Discard sale</button>' : ''}
     </div>`).join("");
   }
 
@@ -989,6 +1032,7 @@
         <p>To refund a card, ask a manager to do the return in the Desk.</p>` : nothingDue ? `<p>The returned items pay for the new ones.</p>
         <button class="rs-btn primary" id="finish-exchange">Finish exchange</button>` : `
         <input id="pay-amount" type="number" step="0.01" value="${esc(Number(state.payAmount || p.remaining || p.grand_total || 0).toFixed(2))}" style="text-align:right;font-size:22px;font-weight:700">
+${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <= 0 ? '<button class="rs-btn primary" id="finish-saved-sale">Finish saved sale</button>' : ''}
         <p>Edit to make a partial payment</p>
         <div class="rs-modes" style="margin-top:16px">
           ${modes.map((m) => `<button ${m.accepted ? "" : "disabled title='Not available on the web register yet'"} data-mode="${esc(m.mode_of_payment)}" data-cash="${m.is_cash ? 1 : 0}" data-card="${m.is_card ? 1 : 0}" data-gift="${m.is_gift_card || m.is_expired_gift_card ? 1 : 0}">${m.n} - ${esc(m.mode_of_payment).toUpperCase()}</button>`).join("")}
@@ -1142,7 +1186,11 @@
     });
     root.querySelectorAll("[data-line-note]").forEach((inp) => inp.onchange = () => { state.cart.items[Number(inp.dataset.lineNote)].note = inp.value; });
     const park = root.querySelector("#park"); if (park) park.onclick = () => { state.modal = { type: "park" }; render(); };
-    const retrieve = root.querySelector("#retrieve"); if (retrieve) retrieve.onclick = () => { state.modal = { type: "retrieve" }; render(); };
+    const retrieve = root.querySelector("#retrieve"); if (retrieve) retrieve.onclick = async () => {
+      state.modal = { type: "retrieve" }; render();
+      await refreshParked();
+      if (state.modal && state.modal.type === "retrieve") render();
+    };
     const more = root.querySelector("#more"); if (more) more.onclick = () => { state.modal = { type: "more" }; render(); };
     const discount = root.querySelector("#discount"); if (discount) discount.onclick = async () => {
       const rules = await call("retail_store.pos.register_discounts.list_selectable_discounts", { pos_profile: state.boot.pos_profile, customer: state.cart.customer || state.boot.customer });
@@ -1179,6 +1227,11 @@
     root.querySelectorAll("[data-refund-mode]").forEach((b) => b.onclick = () => refundBy(b.dataset.refundMode));
     const finishExchange = root.querySelector("#finish-exchange");
     if (finishExchange) finishExchange.onclick = () => exclusive(async () => { await finishSale(); render(); });
+    const finishSaved = root.querySelector("#finish-saved-sale");
+    if (finishSaved) finishSaved.onclick = () => exclusive(async () => {
+      if (state.cardWait || state.cardStarting) { showPayNotice("Finish the card payment first."); return; }
+      await finishSale(); render();
+    });
     root.querySelectorAll("[data-special]").forEach((b) => b.onclick = () => takeSpecial(b.dataset.special));
     root.querySelectorAll("#modal-close").forEach((close) => close.onclick = () => { state.modal = null; render(); });
     const openPriceAdd = root.querySelector("#open-price-add");
@@ -1190,6 +1243,19 @@
     };
     const parkConfirm = root.querySelector("#park-confirm"); if (parkConfirm) parkConfirm.onclick = doPark;
     root.querySelectorAll("[data-retrieve]").forEach((b) => b.onclick = () => doRetrieve(b.dataset.retrieve));
+    root.querySelectorAll("[data-discard-card]").forEach((b) => b.onclick = async () => {
+      const name = b.dataset.discardCard;
+      if (!(await rsConfirm("Discard sale " + name + "?"))) return;
+      b.disabled = true;
+      try {
+        await call("retail_store.pos.register.discard_sale", { name, device_id: deviceId() });
+        await refreshParked();
+        render();
+      } catch (e) {
+        b.disabled = false;
+        rsAlert(e.message);
+      }
+    });
     root.querySelectorAll("[data-dtype]").forEach((b) => b.onclick = () => { state.modal.kind = b.dataset.dtype; render(); });
     const discAdd = root.querySelector("#disc-add"); if (discAdd) discAdd.onclick = applyDiscount;
     const discClear = root.querySelector("#disc-clear"); if (discClear) discClear.onclick = () => {
@@ -1408,6 +1474,23 @@
     state.cart = Object.assign(emptyCart(), sale.cart, { name: sale.name, payments: sale.payments || [], customer_name: sale.customer_name });
     state.returnSource = null;
     state.modal = null; state.page = "sell";
+    if (sale.card_attempt) {
+      const attempt = sale.card_attempt;
+      const timeout = cardTimeoutSeconds(attempt.timeout_seconds);
+      state.page = "pay";
+      state.priced = sale;
+      state.cardWait = {
+        transaction: attempt.transaction, amount: attempt.amount,
+        timedOut: attempt.status === "Timed Out", unknown: attempt.status === "Timed Out",
+        finishing: attempt.status === "Timed Out",
+        deadline: Date.now() + timeout * 1000, timeoutSeconds: timeout
+      };
+      render();
+      if (attempt.status === "Pending") scheduleCardPoll();
+      await refreshParked();
+      render();
+      return;
+    }
     await refreshParked();
     await price();
     const returned = (state.priced && state.priced.exchange && state.priced.exchange.items) || [];
@@ -1594,7 +1677,7 @@
       return true;
     }
     if (result.status === "Cancelled") {
-      endCardWait("Card payment cancelled. No charge.");
+      endCardWait(result.manual_cancel && result.message ? result.message : "Card payment cancelled. No charge.");
       return true;
     }
     if (result.status === "Declined") {
@@ -1614,11 +1697,11 @@
         result = await call("retail_store.pos.helcim.end_card_wait", { transaction: waiting.transaction, reason });
       } catch (e) { result = null; }
       if (state.cardWait !== waiting) return;
-      if (await handleFinalCardResult(result, waiting)) return;
-      if (reason === "cancel") {
+      if (reason === "cancel" && (!result || result.status !== "Approved")) {
         await markCardCancelled();
         return;
       }
+      if (await handleFinalCardResult(result, waiting)) return;
       unknownCardStatus(waiting);
     } catch (e) {
       unknownCardStatus(waiting);
@@ -1660,17 +1743,22 @@
   }
   async function cancelCardFromModal() {
     const waiting = state.cardWait;
-    if (!waiting) return;
+    if (!waiting || waiting.checking || waiting.cancelling) return;
     if (waiting.timedOut) {
       await markCardCancelled();
       return;
     }
+    waiting.cancelling = true;
+    paintCardModal();
     await finishCardWait(waiting, "cancel");
   }
   async function sendCardAgain() {
     const waiting = state.cardWait;
     if (!waiting || !waiting.timedOut || waiting.checking) return;
     waiting.checking = true;
+    waiting.resending = true;
+    waiting.error = "";
+    paintCardModal();
     try {
       const result = await call("retail_store.pos.helcim.resend_card_payment", {
         transaction: waiting.transaction, cart: cartPayload(), amount: waiting.amount
@@ -1681,7 +1769,7 @@
         return;
       }
       if (!result || !result.transaction || result.retry_blocked) {
-        showPayNotice((result && result.message) || "The card was not sent again.");
+        waiting.error = (result && result.message) || "The card was not sent again.";
         return;
       }
       const timeout = cardTimeoutSeconds(result.timeout_seconds);
@@ -1692,15 +1780,20 @@
       render();
       scheduleCardPoll();
     } catch (e) {
-      showPayNotice(e.message);
+      waiting.error = e.message;
     } finally {
-      if (state.cardWait) state.cardWait.checking = false;
+      waiting.checking = false;
+      waiting.resending = false;
+      if (state.cardWait === waiting) paintCardModal();
     }
   }
   async function markCardCancelled() {
     const waiting = state.cardWait;
     if (!waiting || waiting.checking) return;
     waiting.checking = true;
+    waiting.cancelling = true;
+    waiting.error = "";
+    paintCardModal();
     try {
       const result = await call("retail_store.pos.helcim_manual_cancel.mark_card_payment_cancelled", {
         transaction: waiting.transaction
@@ -1709,11 +1802,16 @@
     } catch (e) {
       if (state.cardWait === waiting) {
         waiting.manualCancelAllowed = false;
+        waiting.cancelling = false;
+        waiting.timedOut = true;
+        waiting.unknown = true;
+        waiting.error = "The card payment was not cancelled. " + e.message;
         render();
-        showPayNotice(UNKNOWN_CARD_MESSAGE + ". " + e.message);
       } else showPayNotice(e.message);
     } finally {
       waiting.checking = false;
+      waiting.cancelling = false;
+      if (state.cardWait === waiting) paintCardModal();
     }
   }
   function cancelCardWait() {

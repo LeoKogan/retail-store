@@ -267,3 +267,14 @@ Bug reports and pull requests are welcome on
 
 Retail is licensed under the **GNU Affero General Public License v3.0 or later**
 (AGPL-3.0-or-later). See [LICENSE](LICENSE) for the full text.
+
+
+## Web register card payments with Helcim
+
+Cancelling a card payment on the web register rechecks every open card attempt on that sale with Helcim. If a payment was approved, the register records it. Otherwise, the cashier can cancel all open attempts without a manager. The audit log records the cashier and the result of the Helcim recheck. Sending the payment again closes earlier timed-out attempts as superseded only after confirming they were not approved.
+
+Helcim Integration has no API to cancel a request on the card reader or clear a device request. Helcim's Payment Hardware API sends a purchase to the device and reports cancellation on the device through a webhook. The cashier must cancel on the physical reader or wait for its timeout; **the reader may still show the amount until it times out**. The Refund and Reverse APIs apply to completed charges and are not used to cancel waiting payments.
+
+Discarding a draft rechecks all of its card attempts with Helcim and refuses if any is approved or pending. The Helcim Transaction records are retained with their invoice link cleared, and an audit comment stores the discarded invoice number. A late approval on such a record is flagged for reconciliation.
+
+On reload, only a draft matching both the current browser and cashier is restored automatically. Other recoverable card drafts, including older drafts without a device ID or web-register marker, are listed under **Retrieve sale** on the same POS Profile.

@@ -101,12 +101,13 @@ class TestManualCardCancellation(unittest.TestCase):
 		self.assertEqual(result["status"], "Cancelled")
 		self.assertEqual(self.txn.status, "Cancelled")
 
-	def test_reader_confirmation_is_saved_in_audit(self):
-		self.manager()
-		self.cancel()
-		expected = "I pressed Cancel on the card reader and it is back to idle."
+	def test_cancel_audit_records_actual_helcim_recheck(self):
+		self.cancel(reader_cancelled=True)
+		expected = "Helcim recheck: Timed Out, no approval."
 		self.assertIn(expected, self.txn.error_message)
 		self.assertIn(expected, self.comments[0].content)
+		self.assertIn(self.m.READER_NOTICE, self.txn.error_message)
+		self.assertNotIn("I pressed Cancel", self.txn.error_message)
 		row = self.m.manual_cancellations([self.txn])[0]
 		self.assertIn(expected, row["note"])
 		self.assertEqual(row["time"], self.txn.error_message.rsplit("; at ", 1)[1])
@@ -206,7 +207,7 @@ class TestManualCardCancellation(unittest.TestCase):
 		self.assertEqual(len(rows), 1)
 		self.assertEqual(rows[0]["transaction"], "T1")
 		self.assertEqual(rows[0]["user"], "manager@example.com")
-		self.assertEqual(rows[0]["note"], "Cancelled after checking reader. I pressed Cancel on the card reader and it is back to idle.")
+		self.assertEqual(rows[0]["note"], "Cancelled by cashier. Helcim recheck: Timed Out, no approval. The reader was not cleared by the register. The reader may still show the amount until it times out.")
 		self.assertTrue(rows[0]["time"])
 		self.assertEqual(self.m.manual_cancellations([]), [])
 

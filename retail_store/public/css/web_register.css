@@ -670,3 +670,9 @@ body[data-path="register-display"] nav.navbar .container {
   50% { transform: scale(1.25); opacity: 1; }
 }
 body.rs-card-locked { overflow: hidden; }
+
+.rs-card-popup { overflow-wrap: anywhere; }
+.rs-card-actions { flex-wrap: wrap; }
+.rs-card-sale { font-size: 1rem; }
+.rs-card-reader-note { color: var(--text-muted, var(--text-color)); font-size: 0.85rem; margin-bottom: 0; }
+.rs-card-actions button:disabled { opacity: 0.55; cursor: default; }
