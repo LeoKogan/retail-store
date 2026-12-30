@@ -157,3 +157,6 @@ def after_migrate():
     from retail_store.patches.v0_7.setup_web_pos import execute as setup_web_pos
 
     setup_web_pos()
+    from retail_store.pos.permissions import hide_desk_pos_tiles
+
+    hide_desk_pos_tiles()
