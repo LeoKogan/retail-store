@@ -145,7 +145,7 @@ class FreshSiteTest(unittest.TestCase):
 		staff.get_context(context)
 		routes = [c["route"] for section in context.staff_sections for c in section["cards"]]
 		self.assertIn("/clock", routes)
-		self.assertIn("/desk/point-of-sale", routes)
+		self.assertNotIn("/desk/point-of-sale", routes)
 
 	def test_staff_portal_denies_non_staff(self):
 		staff = importlib.import_module("retail_store.www.staff")

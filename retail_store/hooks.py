@@ -422,12 +422,6 @@ standard_portal_menu_items = [
         "route": "/sales-goals",
         "reference_doctype": "Store Sales Targets",
         "role": "Employee"
-    },
-    {
-        "title": "Point of Sale",
-        "route": "/app/point-of-sale",
-        "reference_doctype": "POS Invoice",
-        "role": "Employee"
     }
 ]
 

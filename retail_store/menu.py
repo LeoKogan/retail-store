@@ -104,7 +104,6 @@ def get_menu_items():
 	]
 
 	if _can_open_till():
-		items.append(item("Store", "Point of Sale", "/desk/point-of-sale", "Open the till"))
 		items.append(item("Store", "Web Register", "/register", "Sell in the browser, no cards yet"))
 		items.append(item("Store", "Catalog", "/catalog", "Products, promotions and gift cards"))
 	labels = _get_labels_route()

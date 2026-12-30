@@ -70,7 +70,7 @@ def grant_till_rights(doctypes=None, roles=None):
 						update_permission_property(doctype, role, 0, right, 0, validate=False)
 			for right in rights:
 				update_permission_property(doctype, role, 0, right, 1, validate=False)
-	grant_till_page(roles)
+	hide_desk_pos(roles)
 
 
 def grant_store_associate(app_name=None):
@@ -119,8 +119,8 @@ def get_account_currency(pos_profile: str, account: str) -> str | None:
 	)
 
 
-def grant_till_page(roles):
-	"""Let the store roles open the POS page, beside the roles ERPNext allows."""
+def hide_desk_pos(roles):
+	"""Store staff sell on the web register, so take them off the Desk Point of Sale page."""
 	page = "point-of-sale"
 	name = frappe.db.get_value("Custom Role", {"page": page})
 	if name:
@@ -129,8 +129,5 @@ def grant_till_page(roles):
 		doc = frappe.new_doc("Custom Role", page=page)
 		for row in frappe.get_doc("Page", page).roles:
 			doc.append("roles", {"role": row.role})
-	have = {row.role for row in doc.roles}
-	for role in roles:
-		if role not in have:
-			doc.append("roles", {"role": role})
+	doc.set("roles", [row for row in doc.roles if row.role not in roles])
 	doc.save(ignore_permissions=True)

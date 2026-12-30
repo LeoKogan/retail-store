@@ -40,12 +40,6 @@
     "title": "Sales Goals",
     "route": "/sales-goals",
     "doctype": "Website Sidebar Item"
-   },
-   {
-    "idx": 7,
-    "title": "Point of Sale",
-    "route": "/app/point-of-sale",
-    "doctype": "Website Sidebar Item"
    }
   ]
  }
