@@ -267,7 +267,7 @@
         <input id="pay-amount" type="number" step="0.01" value="${esc(state.payAmount || p.remaining || p.grand_total || "")}" style="text-align:right;font-size:22px;font-weight:700">
         <p>Edit to make a partial payment</p>
         <div class="rs-modes" style="margin-top:16px">
-          ${modes.map((m) => `<button ${m.accepted ? "" : "disabled title='Not available on the web register yet'"} data-mode="${esc(m.mode_of_payment)}" data-cash="${m.is_cash ? 1 : 0}" data-gift="${m.is_gift_card || m.is_expired_gift_card ? 1 : 0}">${m.n} - ${esc(m.mode_of_payment).toUpperCase()}</button>`).join("")}
+          ${modes.map((m) => `<button ${m.accepted ? "" : "disabled title='Not available on the web register yet'"} data-mode="${esc(m.mode_of_payment)}" data-cash="${m.is_cash ? 1 : 0}" data-card="${m.is_card ? 1 : 0}" data-gift="${m.is_gift_card || m.is_expired_gift_card ? 1 : 0}">${m.n} - ${esc(m.mode_of_payment).toUpperCase()}</button>`).join("")}
         </div>
         ${modes.some((m) => !m.accepted) ? "<p>Cards can't be charged here yet. For a card payment, use Point of Sale.</p>" : ""}
         <p style="margin-top:16px">Add a customer to pay with the following options:</p>
@@ -288,6 +288,18 @@
       <input id="park-note" placeholder="Enter a note">
       <div class="row"><button class="rs-btn primary" id="park-confirm">Park sale</button></div>`);
     if (m.type === "retrieve") return overlay(`<h2>Retrieve sale</h2>${parkedList()}`);
+    if (m.type === "card") {
+      const body = m.phase === "waiting"
+        ? (m.timedOut ? "Press Cancel on the card reader, then wait until it is back to idle." : "Waiting for card on terminal…")
+        : m.phase === "ended" ? m.message
+        : "Status unknown – check the reader before retrying.";
+      const actions = m.phase === "waiting" ? "" : m.phase === "ended"
+        ? `<div class="row"><button class="rs-btn primary" id="card-retry">Try card again</button><button class="rs-btn" id="modal-close">Back to sale</button></div>`
+        : `<div class="row"><button class="rs-btn" id="card-check">Check card status</button></div>
+           <label><input type="checkbox" id="card-idle"> I pressed Cancel on the card reader and it is back to idle.</label>
+           <div class="row"><button class="rs-btn primary" id="card-cancel">Cancel this card attempt</button><button class="rs-btn" id="modal-close">Back to sale</button></div>`;
+      return overlay(`<h2>Card payment ${money(m.amount)}</h2><p>${esc(body)}</p>${actions}`);
+    }
     if (m.type === "discount") return overlay(`<h2>Add discount</h2>
       <div class="rs-disc-list">
         ${(m.rules || []).map((r) => `<button class="rs-btn" data-rule="${esc(r.name)}">${esc(r.title)}${r.discount_percentage ? " · " + r.discount_percentage + "%" : ""}${r.coupon_code ? " · " + esc(r.coupon_code) : ""}</button>`).join("") || "<p>No predefined discounts for this customer.</p>"}
@@ -406,6 +418,13 @@
     const back = root.querySelector("#back-cart"); if (back) back.onclick = () => { state.page = "sell"; render(); };
     const payAmount = root.querySelector("#pay-amount"); if (payAmount) payAmount.onchange = () => { state.payAmount = payAmount.value; };
     root.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => takeMode(b));
+    const cardRetry = root.querySelector("#card-retry"); if (cardRetry) cardRetry.onclick = () => exclusive(() => startCard(state.modal.amount));
+    const cardCheck = root.querySelector("#card-check"); if (cardCheck) cardCheck.onclick = () => exclusive(() => { state.modal.phase = "waiting"; state.modal.timedOut = true; render(); return waitForCard(); });
+    const cardCancel = root.querySelector("#card-cancel"); if (cardCancel) cardCancel.onclick = () => exclusive(async () => {
+      const result = await call("retail_store.pos.helcim.mark_card_payment_cancelled", { transaction: state.modal.transaction, reader_cancelled: root.querySelector("#card-idle").checked ? 1 : 0 });
+      if (result.card_status === "Approved") return applyApproved(result);
+      state.modal.phase = "ended"; state.modal.message = "The card attempt was cancelled. No charge was made."; render();
+    });
     root.querySelectorAll("[data-special]").forEach((b) => b.onclick = () => takeSpecial(b.dataset.special));
     const close = root.querySelector("#modal-close"); if (close) close.onclick = () => { state.modal = null; render(); };
     const parkConfirm = root.querySelector("#park-confirm"); if (parkConfirm) parkConfirm.onclick = doPark;
@@ -579,6 +598,7 @@
   async function takeMode(btn) {
     const mode = btn.dataset.mode;
     const amount = Number(state.payAmount || (state.priced && (state.priced.remaining || state.priced.grand_total)) || 0);
+    if (btn.dataset.card === "1") return exclusive(() => startCard(amount));
     if (btn.dataset.cash === "1") {
       const due = await call("retail_store.pos.register.get_cash_due", { grand_total: amount, pos_profile: state.boot.pos_profile });
       state.modal = { type: "cash", mode, due }; render(); return;
@@ -617,16 +637,49 @@
       state.cart.name = result.name;
       state.priced = result;
       state.modal = null;
-      if (result.settled) {
-        const submitted = await call("retail_store.pos.register.submit_sale", { cart: cartPayload() });
-        alert("Sale " + submitted.name + " completed." + (submitted.change ? " Change: " + money(submitted.change) : ""));
-        state.cart = emptyCart();
-        if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
-        state.page = "sell"; state.priced = null;
-        await refreshParked();
-      }
+      if (result.settled) await finishSale();
       render();
     } catch (e) { alert(e.message); }
+  }
+  async function finishSale() {
+    const submitted = await call("retail_store.pos.register.submit_sale", { cart: cartPayload() });
+    alert("Sale " + submitted.name + " completed." + (submitted.change ? " Change: " + money(submitted.change) : ""));
+    state.cart = emptyCart();
+    if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
+    state.page = "sell"; state.priced = null;
+    await refreshParked();
+  }
+  async function applyApproved(result) {
+    state.cart.payments = result.payments;
+    state.cart.name = result.name;
+    state.priced = result;
+    state.modal = null;
+    if (result.settled) await finishSale();
+    render();
+  }
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  async function startCard(amount) {
+    const started = await call("retail_store.pos.helcim.start_card_payment", { cart: cartPayload(), amount });
+    state.cart.name = started.name;
+    state.modal = { type: "card", transaction: started.transaction, amount, timeout: started.timeout_seconds, started: Date.now(), timedOut: false, phase: "waiting", message: "" };
+    render();
+    await waitForCard();
+  }
+  async function waitForCard() {
+    const m = state.modal;
+    while (state.modal === m && m.phase === "waiting") {
+      if (!m.timedOut && (Date.now() - m.started) / 1000 >= m.timeout) { m.timedOut = true; render(); }
+      const result = await call("retail_store.pos.helcim.poll_card_payment", { transaction: m.transaction, cart: cartPayload(), final: m.timedOut ? 1 : 0 });
+      if (result.card_status === "Approved") return applyApproved(result);
+      if (result.card_status === "Declined" || result.card_status === "Cancelled") {
+        m.phase = "ended";
+        m.message = result.card_status === "Declined" ? "The card was declined. No charge was made." : "The card attempt was cancelled. No charge was made.";
+        render();
+        return;
+      }
+      if (m.timedOut) { m.phase = "unknown"; render(); return; }
+      await sleep(2000);
+    }
   }
   async function takeSpecial(kind) {
     return exclusive(() => takeSpecialNow(kind));

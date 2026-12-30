@@ -18,6 +18,7 @@ from retail_store.pos.cash import _profile_modes, list_pos_profiles
 from retail_store.pos.cash_rounding import apply_cash_rounding, rounding_preview
 from retail_store.pos.discounts import get_discount_limit, validate_invoice as validate_discount
 from retail_store.pos.gift_cards import get_expired_mode, get_mode_of_payment as gift_card_mode
+from retail_store.pos.helcim import assert_no_open_card_attempts, is_card_mode
 from retail_store.pos.payments import cap_non_cash, change_due, money, remaining
 from retail_store.pos.tenders import check_payments, is_accepted, is_drawer_cash, receive_cash
 from retail_store.store_credit import get_mode_of_payment as store_credit_mode
@@ -123,6 +124,8 @@ def _invoice_payload(doc) -> dict:
 			"mode_of_payment": p.mode_of_payment,
 			"amount": p.amount,
 			"gift_card": p.get("gift_card"),
+			"helcim_transaction": p.get("helcim_transaction"),
+			"reference_no": p.get("reference_no"),
 		}
 		for p in (doc.payments or [])
 		if flt(p.amount)
@@ -245,7 +248,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 
 
 def _set_payments(doc, payments) -> None:
-	check_payments(payments)
+	check_payments(payments, invoice=doc.get("name"))
 	rows = {row.mode_of_payment: row for row in doc.payments}  # the methods of the POS Profile
 	for row in doc.payments:
 		row.amount = 0
@@ -261,6 +264,8 @@ def _set_payments(doc, payments) -> None:
 			row = doc.append("payments", {"mode_of_payment": mode, "account": row.account, "type": row.type})
 		row.amount = money(flt(row.amount) + amount)
 		row.gift_card = pay.get("gift_card")
+		row.helcim_transaction = pay.get("helcim_transaction")
+		row.reference_no = pay.get("reference_no")
 	apply_cash_rounding(doc)
 	doc.calculate_taxes_and_totals()
 
@@ -354,6 +359,7 @@ def _payment_modes(profile) -> list[dict]:
 	for i, mode in enumerate(modes, start=1):
 		mode["n"] = i
 		mode["accepted"] = is_accepted(mode["mode_of_payment"])
+		mode["is_card"] = is_card_mode(mode["mode_of_payment"])
 		mode["is_gift_card"] = mode["mode_of_payment"] == gift
 		mode["is_expired_gift_card"] = mode["mode_of_payment"] == expired
 		mode["is_store_credit"] = mode["mode_of_payment"] == credit
@@ -640,9 +646,11 @@ def take_payment(cart=None, tender=None) -> dict:
 	amount = money(tender.get("amount"))
 	if not mode or amount <= 0:
 		frappe.throw(_("Choose a payment method and an amount."))
+	if is_card_mode(mode):
+		frappe.throw(_("Charge the card with Helcim Card, not as a tender."))
 	shift = _need_shift(data.get("pos_profile"))
 	payments = list(data.get("payments") or [])
-	check_payments([*payments, {"mode_of_payment": mode, "amount": amount}])
+	check_payments([*payments, {"mode_of_payment": mode, "amount": amount}], invoice=data.get("name"))
 
 	if not is_drawer_cash(mode):
 		priced = _build_invoice({**data, "payments": []})
@@ -677,6 +685,7 @@ def submit_sale(cart=None, on_account: int | str = 0) -> dict:
 	payload = _invoice_payload(doc)
 	if payload["remaining"] > 0.009:
 		frappe.throw(_("The sale still has {0} unpaid.").format(payload["remaining"]))
+	assert_no_open_card_attempts(doc.name)
 	doc.retail_parked = 0
 	doc.retail_opening_entry = shift.name
 	doc.save()

@@ -19,20 +19,30 @@ def is_drawer_cash(mode_of_payment) -> bool:
 
 def is_accepted(mode_of_payment) -> bool:
 	from retail_store.pos.gift_cards import get_expired_mode, get_mode_of_payment
+	from retail_store.pos.helcim import card_mode
 	from retail_store.store_credit import get_mode_of_payment as get_store_credit_mode
 
-	own = {get_mode_of_payment(), get_expired_mode(), get_store_credit_mode()} - {None, ""}
+	own = {get_mode_of_payment(), get_expired_mode(), get_store_credit_mode(), card_mode()} - {None, ""}
 	return mode_of_payment in own or is_drawer_cash(mode_of_payment)
 
 
-def check_payments(payments, cash_only=False) -> None:
+def check_payments(payments, cash_only=False, invoice=None) -> None:
 	"""Runs on the server for every sale, so a changed page can't get around it."""
+	from retail_store.pos.helcim import is_card_mode, verify_card_row
+
 	for row in payments or []:
 		mode, amount = row.get("mode_of_payment"), flt(row.get("amount"))
 		if not mode or not amount:
 			continue
 		if amount < 0:
 			frappe.throw(_("A payment can't be negative."))
+		if is_card_mode(mode):
+			if cash_only:
+				frappe.throw(
+					_("Only cash can be taken for a layaway or a sale on account."), title=_("Payment not taken")
+				)
+			verify_card_row(row, invoice)
+			continue
 		if not is_accepted(mode):
 			frappe.throw(
 				_(
