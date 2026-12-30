@@ -21,17 +21,38 @@ class TestTillCashAccounts(unittest.TestCase):
 		self.f = self.base.f
 		self.tc = self.base.tc
 
-	def test_reason_default_precedes_company_fallback(self):
+	def test_only_other_reasons_automatically_use_company_fallback(self):
 		tc = self.tc
 		with mock.patch.object(tc, "get_fallback_contra_account", side_effect=lambda company: {
 			"CRAFTED": "Safe Cash - CGS", "Other Co": "Other Co Account - OTH"
 		}.get(company)):
 			self.assertEqual(tc.resolve_contra_account("Owner withdrawal", "CRAFTED"), "Owner Drawings - CGS")
-			self.assertEqual(tc.resolve_contra_account("Change from bank", "CRAFTED"), "Safe Cash - CGS")
+			self.assertIsNone(tc.resolve_contra_account("Change from bank", "CRAFTED"))
 			doc = self.base._movement(direction="In", reason="Change from bank")
 			tc.validate_movement(doc)
-			self.assertEqual(doc.contra_account, "Safe Cash - CGS")
-			self.assertEqual(tc.resolve_contra_account("Change from bank", "Other Co"), "Other Co Account - OTH")
+			self.assertIsNone(doc.contra_account)
+			with self.assertRaisesRegex(self.f.ValidationError, "Till Cash Reason"):
+				tc.validate_movement_for_submit(doc)
+			for reason in ("Other (In)", "Other (Out)"):
+				self.assertEqual(tc.resolve_contra_account(reason, "CRAFTED"), "Safe Cash - CGS")
+			self.assertEqual(tc.resolve_contra_account("Other (In)", "Other Co"), "Other Co Account - OTH")
+
+	def test_unmapped_reason_requires_explicit_choice_despite_suspense_fallback(self):
+		docs = self.record_setup("Store Manager")
+		self.h_accounts = self.base.accounts
+		self.h_accounts["Cash Suspense - CGS"] = D(company="CRAFTED", is_group=0)
+		with mock.patch.object(self.tc, "get_fallback_contra_account", return_value="Cash Suspense - CGS"):
+			with self.assertRaisesRegex(self.f.ValidationError, "Nothing was recorded"):
+				self.record()
+			self.assertEqual(docs, [])
+			other = self.record(direction="Out", reason="Other (Out)", note="Miscellaneous")
+			self.assertEqual(other["contra_account"], "Cash Suspense - CGS")
+			chosen = self.record(contra_account="Safe Cash - CGS")
+			self.assertEqual(chosen["contra_account"], "Safe Cash - CGS")
+
+			self.f.get_roles.return_value = ["Sales Associate"]
+			with self.assertRaisesRegex(self.f.ValidationError, "Nothing was recorded"):
+				self.record(contra_account="Cash Suspense - CGS")
 
 	def test_fallback_reads_only_the_requested_company(self):
 		self.f.db.exists = mock.Mock(return_value=True)
@@ -118,7 +139,7 @@ class TestTillCashAccounts(unittest.TestCase):
 		docs = self.record_setup()
 		with self.assertRaises(self.f.ValidationError) as ctx:
 			self.record()
-		self.assertIn("Retail Store Settings", str(ctx.exception))
+		self.assertIn("choose an account", str(ctx.exception))
 		self.assertIn("Till Cash Reason", str(ctx.exception))
 		self.assertEqual(docs, [])
 
@@ -131,7 +152,7 @@ class TestTillCashAccounts(unittest.TestCase):
 		self.assertEqual(self.record(contra_account="Safe Cash - CGS")["contra_account"], "Safe Cash - CGS")
 
 		self.f.get_roles.return_value = ["Sales Associate"]
-		with self.assertRaisesRegex(self.f.ValidationError, "Retail Store Settings"):
+		with self.assertRaisesRegex(self.f.ValidationError, "Till Cash Reason"):
 			self.record(contra_account="Safe Cash - CGS")
 		result = self.record(reason="Float top-up", contra_account="Owner Drawings - CGS")
 		self.assertEqual(result["contra_account"], "Safe Cash - CGS")

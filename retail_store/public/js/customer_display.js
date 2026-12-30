@@ -8,6 +8,13 @@
       headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": csrf },
       body: JSON.stringify(args || {}),
     });
+    // Signed out (or the login cookie was replaced by another site on the same address):
+    // stop polling so this screen never keeps hitting the server, and send it to the login page.
+    if (res.status === 401 || res.status === 403) {
+      const err = new Error("Signed out");
+      err.signedOut = true;
+      throw err;
+    }
     const data = await res.json();
     if (!res.ok || data.exc) throw new Error("Request failed");
     return data.message;
@@ -16,9 +23,13 @@
   function money(v) {
     return (Number(v) || 0).toLocaleString("en-CA", { style: "currency", currency: "CAD" });
   }
+  let boot = null;
+  let timer = null;
   async function tick() {
+    if (document.hidden) return; // nothing to show while the tab is in the background
     try {
-      const boot = await call("retail_store.pos.register.get_boot");
+      // The register details don't change while the display is open, so fetch them once.
+      if (!boot || !boot.pos_profile) boot = await call("retail_store.pos.register.get_boot");
       const cart = boot.pos_profile
         ? await call("retail_store.pos.register.get_customer_display", { pos_profile: boot.pos_profile })
         : { items: [] };
@@ -34,9 +45,14 @@
         </table>
         <h2>Total ${money(cart.grand_total)}</h2>`;
     } catch (e) {
+      if (e.signedOut) {
+        clearInterval(timer);
+        location.href = "/login?redirect-to=" + encodeURIComponent(location.pathname + location.search);
+        return;
+      }
       root.innerHTML = "<p>Waiting for the register…</p>";
     }
   }
   tick();
-  setInterval(tick, 1500);
+  timer = setInterval(tick, 1500);
 })();

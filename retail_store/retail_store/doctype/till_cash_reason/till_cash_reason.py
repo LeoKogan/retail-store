@@ -6,6 +6,16 @@ from frappe.model.document import Document
 class TillCashReason(Document):
 	"""Setup record for till cash in/out reasons and their default contra accounts per company."""
 
+	def before_import(self):
+		"""Preserve site-configured account mappings and choices when a reason is imported again."""
+		if self.name and frappe.db.exists("Till Cash Reason", self.name):
+			old = frappe.get_doc("Till Cash Reason", self.name)
+			self.set("default_accounts", [])
+			for row in old.get("default_accounts") or []:
+				self.append("default_accounts", {"company": row.company, "contra_account": row.contra_account})
+			for field in ("enabled", "requires_note", "requires_note_or_receipt"):
+				self.set(field, old.get(field))
+
 	def validate(self):
 		if self.direction not in ("In", "Out"):
 			frappe.throw(_("Direction must be In or Out."))

@@ -269,7 +269,7 @@ class TillCashTest(unittest.TestCase):
 		self.assertIsNone(doc.contra_account)
 		with self.assertRaises(self.f.ValidationError) as ctx:
 			self.tc.validate_movement_for_submit(doc)
-		self.assertIn("contra account", str(ctx.exception).lower())
+		self.assertIn("till cash reason", str(ctx.exception).lower())
 
 	def test_contra_account_override_and_validation(self):
 		doc = self._movement(
@@ -416,7 +416,7 @@ class TillCashTest(unittest.TestCase):
 	# --- Fixture & schema guards ---
 
 	def test_fixtures_and_schema_have_no_account_numbers_and_all_reasons(self):
-		with open(os.path.join(APP, "fixtures", "till_cash_reason.json"), encoding="utf-8") as fh:
+		with open(os.path.join(APP, "seed_data", "till_cash_reason.json"), encoding="utf-8") as fh:
 			reasons = json.load(fh)
 		by_name = {r["reason_name"]: r for r in reasons}
 		expected = {
@@ -433,7 +433,7 @@ class TillCashTest(unittest.TestCase):
 		for name, (direction, req_note) in expected.items():
 			self.assertEqual(by_name[name]["direction"], direction)
 			self.assertEqual(by_name[name]["requires_note"], req_note)
-			self.assertEqual(by_name[name]["default_accounts"], [])
+			self.assertNotIn("default_accounts", by_name[name])
 
 		with open(
 			os.path.join(APP, "retail_store", "doctype", "till_cash_movement", "till_cash_movement.json"),
@@ -454,7 +454,7 @@ class TillCashTest(unittest.TestCase):
 		new_files = [
 			"pos/till_cash.py",
 			"public/js/pos_till_cash.js",
-			"fixtures/till_cash_reason.json",
+			"seed_data/till_cash_reason.json",
 			"retail_store/doctype/till_cash_movement/till_cash_movement.py",
 			"retail_store/doctype/till_cash_movement/till_cash_movement.json",
 			"retail_store/doctype/till_cash_reason/till_cash_reason.py",

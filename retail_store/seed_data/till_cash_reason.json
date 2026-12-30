@@ -5,8 +5,7 @@
   "reason_name": "Float top-up",
   "direction": "In",
   "requires_note": 0,
-  "enabled": 1,
-  "default_accounts": []
+  "enabled": 1
  },
  {
   "doctype": "Till Cash Reason",
@@ -14,8 +13,7 @@
   "reason_name": "Bank deposit",
   "direction": "Out",
   "requires_note": 0,
-  "enabled": 1,
-  "default_accounts": []
+  "enabled": 1
  },
  {
   "doctype": "Till Cash Reason",
@@ -23,8 +21,7 @@
   "reason_name": "Remove to safe",
   "direction": "Out",
   "requires_note": 0,
-  "enabled": 1,
-  "default_accounts": []
+  "enabled": 1
  },
  {
   "doctype": "Till Cash Reason",
@@ -32,8 +29,7 @@
   "reason_name": "Owner withdrawal",
   "direction": "Out",
   "requires_note": 0,
-  "enabled": 1,
-  "default_accounts": []
+  "enabled": 1
  },
  {
   "doctype": "Till Cash Reason",
@@ -42,7 +38,6 @@
   "direction": "Out",
   "requires_note": 0,
   "enabled": 1,
-  "default_accounts": [],
   "requires_note_or_receipt": 1
  },
  {
@@ -51,8 +46,7 @@
   "reason_name": "Change from bank",
   "direction": "In",
   "requires_note": 0,
-  "enabled": 1,
-  "default_accounts": []
+  "enabled": 1
  },
  {
   "doctype": "Till Cash Reason",
@@ -60,8 +54,7 @@
   "reason_name": "Other (In)",
   "direction": "In",
   "requires_note": 1,
-  "enabled": 1,
-  "default_accounts": []
+  "enabled": 1
  },
  {
   "doctype": "Till Cash Reason",
@@ -69,7 +62,6 @@
   "reason_name": "Other (Out)",
   "direction": "Out",
   "requires_note": 1,
-  "enabled": 1,
-  "default_accounts": []
+  "enabled": 1
  }
 ]

@@ -116,14 +116,26 @@ def get_fallback_contra_account(company: str | None) -> str | None:
 
 
 def resolve_contra_account(reason: str | None, company: str | None) -> str | None:
-	return get_default_contra_account(reason, company) or get_fallback_contra_account(company)
+	account = get_default_contra_account(reason, company)
+	if account:
+		return account
+	# Only unspecified "Other" movements automatically use the settings fallback.
+	if reason in ("Other (In)", "Other (Out)"):
+		return get_fallback_contra_account(company)
+	return None
 
 
 def missing_contra_message(reason, company) -> str:
+	if reason in ("Other (In)", "Other (Out)"):
+		return _(
+			"No account is set up for '{0}' in {1}. Nothing was recorded. "
+			"Ask a Store Manager to open Retail Store Settings and set Default till cash contra account for {1}, "
+			"or set the default account on Till Cash Reason '{0}'."
+		).format(reason, company)
 	return _(
 		"No account is set up for '{0}' in {1}. Nothing was recorded. "
-		"Ask a Store Manager to open Retail Store Settings and set Default till cash contra account for {1}, "
-		"or ask an Accounts Manager to set the default account on Till Cash Reason '{0}'."
+		"A Store Manager or System Manager must choose an account for this movement, "
+		"or set the default account on Till Cash Reason '{0}'."
 	).format(reason, company)
 
 

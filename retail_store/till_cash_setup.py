@@ -58,7 +58,7 @@ def ensure_split_reasons():
 	"""Create the new reasons and retire the old combined one without losing history."""
 	if not frappe.db.exists("DocType", "Till Cash Reason"):
 		return
-	with open(frappe.get_app_path("retail_store", "fixtures", "till_cash_reason.json"), encoding="utf-8") as f:
+	with open(frappe.get_app_path("retail_store", "seed_data", "till_cash_reason.json"), encoding="utf-8") as f:
 		reasons = json.load(f)
 	for reason in reasons:
 		if not frappe.db.exists("Till Cash Reason", reason["name"]):
