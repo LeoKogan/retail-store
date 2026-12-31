@@ -86,13 +86,22 @@
 						return;
 					}
 					var c = r.message.cart;
+					var mismatch = document.getElementById("rs-ship-province-error");
+					if (!mismatch) {
+						mismatch = document.createElement("div");
+						mismatch.id = "rs-ship-province-error";
+						mismatch.className = "text-danger small mt-2 mb-2";
+						mismatch.setAttribute("role", "alert");
+						shipFields.appendChild(mismatch);
+					}
+					mismatch.textContent = r.message.address_error || "";
 					var ship = (r.message.shipping_methods || []).find(function (m) { return m.id === api.shippingMethod(); });
 					document.getElementById("rs-sum-subtotal").textContent = c.formatted_subtotal;
 					document.getElementById("rs-sum-shipping").textContent =
 						ship && ship.id !== "pickup" && !ship.available ? "—" : c.formatted_shipping;
 					document.getElementById("rs-sum-gst").textContent = c.formatted_gst;
 					var gstLabel = document.getElementById("rs-sum-gst-label");
-					if (gstLabel) gstLabel.textContent = "GST (" + Number(c.gst_rate || 0) + "%)";
+					if (gstLabel) gstLabel.textContent = (c.tax_label || "GST") + " (" + Number(c.gst_rate || 0) + "%)";
 					document.getElementById("rs-sum-total").textContent = c.formatted_total;
 				}
 			});

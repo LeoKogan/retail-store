@@ -94,6 +94,11 @@ def validate_address(addr: dict, label: str) -> dict:
 		frappe.throw(_("{0}: choose a Canadian province or territory.").format(label))
 	if not POSTAL_RE.match(addr["postal_code"]):
 		frappe.throw(_("{0}: enter a valid Canadian postal code, like T2P 1J9.").format(label))
+	from retail_store.webshop.province_tax import province_mismatch
+
+	mismatch = province_mismatch(province, addr["postal_code"])
+	if mismatch:
+		frappe.throw(f"{label}: {mismatch}")
 	addr["province"] = province
 	addr["province_name"] = PROVINCES[province]
 	addr["postal_code"] = normalize_postal(addr["postal_code"])
@@ -323,8 +328,9 @@ def _ensure_customer(email: str, full_name: str, phone: str, user: str, country:
 def _ensure_address(customer: str, addr: dict, kind: str, full_name: str, phone: str, email: str) -> str:
 	existing = frappe.db.sql(
 		"""select a.name from tabAddress a join `tabDynamic Link` dl on dl.parent = a.name and dl.parenttype = 'Address'
-		where dl.link_doctype = 'Customer' and dl.link_name = %s and a.address_line1 = %s and a.pincode = %s and a.city = %s and a.country = %s limit 1""",
-		(customer, addr["address_line1"], addr["postal_code"], addr["city"], addr.get("country") or "Canada"),
+		where dl.link_doctype = 'Customer' and dl.link_name = %s and a.address_line1 = %s and a.pincode = %s and a.city = %s and a.country = %s and a.state in (%s, %s) limit 1""",
+		(customer, addr["address_line1"], addr["postal_code"], addr["city"], addr.get("country") or "Canada",
+		addr["province_name"], addr["province"]),
 	)
 	if existing:
 		return existing[0][0]
@@ -432,13 +438,30 @@ def quote(shipping_method: str | None = None, province: str | None = None, posta
 		# Older pages sent "shipping"; use the cheapest available option.
 		shipping_method = next((m["id"] for m in methods if m.get("cheapest") and m["available"]), shipping_method)
 	chosen = next((m for m in methods if m["id"] == shipping_method and m["available"]), None)
-	# Tax follows the delivery destination. Pickup in Canada keeps Canadian tax.
+	# Tax follows the delivery destination and the province the shopper picked.
+	# Pickup is handed over in Alberta.
+	from retail_store.webshop.province_tax import province_mismatch
+	from retail_store.webshop.shipping import fsa_of, normalize_province, province_from_postal
+
 	show_destination = bool(shipping_method) and shipping_method != "pickup"
+	address_error = None
+	amount = chosen["amount"] if chosen else 0.0
 	if show_destination:
-		priced = cart_api.priced_cart(cart, chosen["amount"] if chosen else 0.0, country=destination)
+		tax_province = None
+		if destination == "Canada":
+			tax_province = normalize_province(province) or province_from_postal(postal_code)
+			if province and fsa_of(postal_code):
+				address_error = province_mismatch(province, postal_code)
+		priced = cart_api.priced_cart(cart, amount, country=destination, province=tax_province)
 	else:
-		priced = cart_api.priced_cart(cart, chosen["amount"] if chosen else 0.0) if cart else base
-	return {"cart": priced, "shipping_methods": methods, "selected": chosen["id"] if chosen else None}
+		priced = _pickup_price(cart, amount) if cart else _pickup_price(None, 0.0)
+	return {"cart": priced, "shipping_methods": methods, "selected": chosen["id"] if chosen else None,
+			"address_error": address_error}
+
+
+def _pickup_price(cart, amount: float = 0.0) -> dict:
+	# Pickup is always taxed where the buyer takes the goods: Alberta.
+	return cart_api.priced_cart(cart, amount, country="Canada", province="AB")
 
 
 def _details(payload) -> dict:
@@ -493,10 +516,15 @@ def place_order(details=None):
 	if chosen.get("pending"):
 		frappe.throw(_("Enter your postal code to see the shipping price."))
 	if shipping:
-		priced = cart_api.priced_cart(cart, chosen["amount"], country=shipping["country"])
+		priced = cart_api.priced_cart(
+			cart,
+			chosen["amount"],
+			country=shipping["country"],
+			province=shipping["province"] if shipping["country"] == "Canada" else None,
+		)
 	else:
-		# The goods are handed over in the store in Canada.
-		priced = cart_api.priced_cart(cart, chosen["amount"])
+		# The goods are handed over in the store in Alberta, whatever the billing address.
+		priced = _pickup_price(cart, chosen["amount"])
 
 	pay = data.get("payment_method") or "Helcim"
 	pm = next((p for p in payment_methods() if p["id"] == pay), None)

@@ -133,7 +133,7 @@
 				<hr>
 				<div class="d-flex justify-content-between"><span>Subtotal</span><span id="rs-sum-subtotal">{{ cart.formatted_subtotal }}</span></div>
 				<div class="d-flex justify-content-between"><span>Shipping</span><span id="rs-sum-shipping">{{ cart.formatted_shipping }}</span></div>
-				<div class="d-flex justify-content-between"><span id="rs-sum-gst-label">GST ({{ cart.gst_rate | int }}%)</span><span id="rs-sum-gst">{{ cart.formatted_gst }}</span></div>
+				<div class="d-flex justify-content-between"><span id="rs-sum-gst-label">{{ cart.get("tax_label") or "GST" }} ({{ cart.gst_rate | int }}%)</span><span id="rs-sum-gst">{{ cart.formatted_gst }}</span></div>
 				<hr>
 				<div class="d-flex justify-content-between font-weight-bold"><span>Total (CAD)</span><span id="rs-sum-total">{{ cart.formatted_total }}</span></div>
 			</div>

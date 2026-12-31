@@ -28,8 +28,24 @@ EXAMPLE_RATES = [
 EXAMPLE_FALLBACK_RATE = 25
 
 
+def preferred_shipping_income_account(company: str) -> str | None:
+	"""The company's existing Shipping Income account, if the chart has one."""
+	abbr = frappe.db.get_value("Company", company, "abbr")
+	name = f"Shipping Income - {abbr}"
+	if frappe.db.exists("Account", {"name": name, "company": company, "is_group": 0, "root_type": "Income"}):
+		return name
+	return frappe.db.get_value(
+		"Account",
+		{"account_name": "Shipping Income", "company": company, "is_group": 0, "root_type": "Income"},
+		"name",
+	)
+
+
 def find_shipping_income_account(company: str) -> str | None:
 	"""Existing income account for shipping charges, or None. Never creates one."""
+	preferred = preferred_shipping_income_account(company)
+	if preferred:
+		return preferred
 	abbr = frappe.db.get_value("Company", company, "abbr")
 	candidates = [
 		f"Shipping Income - {abbr}",
@@ -176,7 +192,13 @@ def setup_shipping(company: str | None = None) -> dict:
 		current = s.shipping_income_account
 		valid = current and frappe.db.exists("Account", {"name": current, "company": company, "is_group": 0})
 		dedicated = find_shipping_income_account(company)
-		if not valid:
+		preferred = preferred_shipping_income_account(company)
+		if preferred:
+			if current != preferred:
+				s.shipping_income_account = preferred
+				frappe.db.set_default("webshop_shipping_fallback_account", "")
+				changed = True
+		elif not valid:
 			account = ensure_shipping_income_account(company)
 			if account:
 				s.shipping_income_account = account
@@ -195,12 +217,18 @@ def setup_shipping(company: str | None = None) -> dict:
 	from retail_store.webshop.country_tax import setup_country_taxes, setup_customer_country
 
 	taxes = setup_country_taxes(company)
+	from retail_store.webshop.province_tax import setup_province_taxes
+
+	province_taxes = setup_province_taxes(company)
 	setup_customer_country()
 	return {"changed": changed, "seeded": seeded, "account": s.shipping_income_account, "zones": zones,
-	        "simple_delivery": simple, "taxes": taxes}
+	        "simple_delivery": simple, "taxes": taxes, "province_taxes": province_taxes}
 
 
 def shipping_income_account(company: str) -> str | None:
+	preferred = preferred_shipping_income_account(company)
+	if preferred:
+		return preferred
 	if frappe.db.exists("DocType", SETTINGS):
 		account = frappe.db.get_single_value(SETTINGS, "shipping_income_account")
 		if account and frappe.db.exists("Account", {"name": account, "company": company, "is_group": 0}):
