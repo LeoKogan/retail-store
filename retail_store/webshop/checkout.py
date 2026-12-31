@@ -213,6 +213,23 @@ def _find_customer_by_email(email: str) -> str | None:
 	return frappe.db.get_value("Dynamic Link", {"parent": contact, "parenttype": "Contact", "link_doctype": "Customer"}, "link_name")
 
 
+def _grant_customer_role(user: str) -> None:
+	"""Portal order pages only list a shopper's orders when the user has the Customer role."""
+	if user and user not in ("Guest", "Administrator") and "Customer" not in frappe.get_roles(user):
+		frappe.get_doc("User", user).add_roles("Customer")
+
+
+def _link_portal_user(customer: str, user: str) -> None:
+	if not customer or not user or user in ("Guest", "Administrator"):
+		return
+	doc = frappe.get_doc("Customer", customer)
+	if not any(p.user == user for p in doc.portal_users):
+		doc.append("portal_users", {"user": user})
+		doc.flags.ignore_permissions = True
+		doc.save(ignore_permissions=True)
+	_grant_customer_role(user)
+
+
 def _ensure_customer(email: str, full_name: str, phone: str, user: str) -> str:
 	customer = _customer_for_user(user) or _find_customer_by_email(email)
 	if customer:
@@ -369,6 +386,8 @@ def place_order(details=None):
 
 def _create_order(data, cart, email, full_name, phone, shipping, billing, chosen, priced, pm, user, method, pay):
 	customer = _ensure_customer(email, full_name, phone, user)
+	if user and user != "Guest":
+		_link_portal_user(customer, user)
 	ship_addr = _ensure_address(customer, shipping, "Shipping", full_name, phone, email) if shipping else None
 	bill_addr = _ensure_address(customer, billing, "Billing", full_name, phone, email)
 
@@ -534,6 +553,7 @@ def create_account(order: str, key: str, password: str):
 	user.flags.ignore_permissions = True
 	user.flags.no_welcome_mail = True
 	user.insert(ignore_permissions=True)
+	_grant_customer_role(email)
 	if cart.customer:
 		customer = frappe.get_doc("Customer", cart.customer)
 		if not any(p.user == email for p in customer.portal_users):
