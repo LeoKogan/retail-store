@@ -73,12 +73,34 @@ def _abbr(company: str) -> str:
 	return frappe.db.get_value("Company", company, "abbr")
 
 
+def find_clearing_account(company: str, label: str) -> str | None:
+	"""Find this company's existing "<label> Clearing" account without creating anything."""
+	abbr = _abbr(company)
+	name = f"{label} Clearing - {abbr}"
+	rows = frappe.get_all(
+		"Account",
+		filters={"company": company},
+		or_filters=[["name", "=", name], ["account_name", "=", f"{label} Clearing"]],
+		fields=["name", "company", "is_group"],
+	)
+	if not rows:
+		return None
+	if len(rows) > 1:
+		frappe.throw(f"More than 1 {label} Clearing account exists for {company}: " + ", ".join(r.name for r in rows))
+	if cint(rows[0].is_group):
+		frappe.throw(f"Account {rows[0].name} is a group account and cannot receive payments.")
+	return rows[0].name
+
+
 def ensure_clearing_account(company: str, label: str, like: str = "Helcim Clearing") -> str | None:
 	"""Return "<label> Clearing - <abbr>", creating it beside Helcim Clearing if missing."""
 	abbr = _abbr(company)
 	name = f"{label} Clearing - {abbr}"
+	existing = find_clearing_account(company, label)
+	if existing:
+		return existing
 	if frappe.db.exists("Account", name):
-		return name
+		frappe.throw(f"Account {name} belongs to another company.")
 	sibling = frappe.db.get_value(
 		"Account", {"company": company, "account_name": f"{like}"}, ["parent_account", "account_type"], as_dict=True
 	)
@@ -137,17 +159,17 @@ def _ensure_gateway_account(gateway: str, company: str, account: str, default: b
 	return doc.name
 
 
-def setup_payment_gateways(company: str) -> dict:
+def setup_payment_gateways(company: str, preserve_credentials: bool = False) -> dict:
 	"""Create gateway accounts. PayPal and Stripe stay unusable until credentials are entered."""
 	result = {}
 	abbr = _abbr(company)
 	helcim_account = f"Helcim Clearing - {abbr}"
 	if frappe.db.exists("DocType", "Helcim Online Settings"):
 		_ensure_gateway("Helcim", "Helcim Online Settings")
-		if not frappe.db.exists("Account", helcim_account):
-			helcim_account = ensure_clearing_account(company, "Helcim")
+		helcim_account = ensure_clearing_account(company, "Helcim")
 		result["Helcim"] = _ensure_gateway_account("Helcim", company, helcim_account, default=True)
-		_enable_helcim_online()
+		if not preserve_credentials:
+			_enable_helcim_online()
 
 	# PayPal and Stripe come from the payments app. Their settings stay empty
 	# (and PayPal in sandbox) until Leonardo enters credentials.
@@ -156,14 +178,12 @@ def setup_payment_gateways(company: str) -> dict:
 		# The payments app creates the PayPal gateway only when PayPal Settings is saved.
 		_ensure_gateway("PayPal", "PayPal Settings")
 		result["PayPal"] = _ensure_gateway_account("PayPal", company, paypal_account)
-		if not cint(frappe.db.get_single_value("PayPal Settings", "paypal_sandbox")) and not frappe.db.get_single_value(
+		if not preserve_credentials and not cint(frappe.db.get_single_value("PayPal Settings", "paypal_sandbox")) and not frappe.db.get_single_value(
 			"PayPal Settings", "api_username"
 		):
 			frappe.db.set_single_value("PayPal Settings", "paypal_sandbox", 1)
 	if frappe.db.exists("DocType", "Stripe Settings"):
-		stripe_account = f"Stripe Clearing - {abbr}"
-		if not frappe.db.exists("Account", stripe_account):
-			stripe_account = ensure_clearing_account(company, "Stripe")
+		stripe_account = ensure_clearing_account(company, "Stripe")
 		# Stripe Settings is not a single: each record is named by its gateway name,
 		# and the payments app registers the gateway as "Stripe-<gateway name>".
 		stripe_settings = frappe.db.get_value("Stripe Settings", {}, "name")
@@ -260,7 +280,10 @@ def setup_categories() -> dict:
 		return {}
 	data = _load_category_map()
 	wi_categories = data.get("wi_categories") or {}
-	ecwid_items = set(data.get("ecwid_items") or [])
+	ecwid_items = {str(c).strip().casefold() for c in (data.get("ecwid_items") or [])}
+	website_by_code = {}
+	for row in frappe.get_all("Website Item", fields=["name", "item_code"], limit_page_length=0):
+		website_by_code.setdefault(str(row.item_code or "").strip().casefold(), row.name)
 
 	groups = {}
 	for label, group, route in CATEGORIES:
@@ -288,7 +311,7 @@ def setup_categories() -> dict:
 	# Which storefront categories each Website Item belongs to.
 	assigned = 0
 	for wi_name_code, cats in wi_categories.items():
-		wi = frappe.db.get_value("Website Item", {"item_code": wi_name_code}, "name")
+		wi = website_by_code.get(str(wi_name_code or "").strip().casefold())
 		if not wi:
 			continue
 		wanted = set()
@@ -323,7 +346,7 @@ def setup_categories() -> dict:
 		filters={"published": 0},
 		fields=["name", "item_code", "variant_of", "route"],
 	):
-		if row.item_code not in ecwid_items or row.variant_of or not row.route:
+		if str(row.item_code or "").strip().casefold() not in ecwid_items or row.variant_of or not row.route:
 			continue
 		if cint(frappe.db.get_value("Item", row.item_code, "disabled")):
 			continue
@@ -463,13 +486,26 @@ def remove_test_item() -> None:
 	frappe.db.commit()
 
 
-def setup_all() -> None:
+def setup_all(company: str | None = None, preserve_credentials: bool = False, include_test_item: bool = True) -> None:
+	"""Set up the online shop.
+
+	The cutover migration passes preserve_credentials=True: gateway keys are
+	entered by hand, so that run does not read, copy or change them.
+	"""
 	if "webshop" not in frappe.get_installed_apps():
 		return
 	ensure_custom_fields()
-	company = _company()
-	gateways = setup_payment_gateways(company) if company else {}
+	if company:
+		if not frappe.db.exists("Company", company):
+			frappe.throw(f"Company {company} was not found.")
+		if not frappe.db.get_single_value("Webshop Settings", "company"):
+			frappe.db.set_single_value("Webshop Settings", "company", company)
+	else:
+		company = _company()
+	gateways = setup_payment_gateways(company, preserve_credentials=preserve_credentials) if company else {}
 	setup_webshop_settings(gateways)
 	setup_categories()
 	setup_navigation()
-	ensure_test_item()
+	if include_test_item:
+		ensure_test_item()
+
