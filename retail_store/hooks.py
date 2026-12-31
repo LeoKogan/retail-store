@@ -219,6 +219,10 @@ fixtures = [
 
 
 website_route_rules = [
+    # Online shop cart, checkout and thank-you page (retail_store/webshop).
+    {"from_route": "/cart", "to_route": "shop_cart"},
+    {"from_route": "/checkout", "to_route": "checkout"},
+    {"from_route": "/checkout-thanks", "to_route": "checkout_thanks"},
     {"from_route": "/staff", "to_route": "staff"},
     {"from_route": "/register-display", "to_route": "register-display"},
     {"from_route": "/register/display", "to_route": "register-display"},
@@ -228,6 +232,8 @@ website_route_rules = [
 # The old clock form was replaced by /clock.
 website_redirects = [
     {"source": r"/employee-clock-in-out(/.*)?", "target": "/clock"},
+    # Shoppers see orders, never the quotation pages of the old quote flow.
+    {"source": r"/quotations(/.*)?", "target": "/orders"},
 ]
 
 # Associates land on their clock-in page (/clock) right after login;
@@ -321,6 +327,9 @@ auto_cancel_exempted_doctypes = ["Store Credit Entry"]
 
 # The POS sets a customer's loyalty program twice at once. See retail_store/loyalty.py.
 override_whitelisted_methods = {
+    # Guest cart and listings without hidden test items. See retail_store/webshop/cart.py.
+    "webshop.webshop.shopping_cart.cart.update_cart": "retail_store.webshop.cart.update_cart",
+    "webshop.webshop.api.get_product_filter_data": "retail_store.webshop.cart.get_product_filter_data",
     "erpnext.accounts.doctype.sales_invoice.sales_invoice.set_loyalty_program": "retail_store.loyalty.set_loyalty_program",
     # Till staff can't read Address, and don't need to. See retail_store/pos/address.py.
     "frappe.contacts.doctype.address.address.get_address_display": "retail_store.pos.address.get_address_display",
@@ -416,6 +425,7 @@ web_include_js = [
     "/assets/retail_store/js/web_desk_switch.js",
     "/assets/retail_store/js/retail_menu.js",
     "/assets/retail_store/js/shop_front.js",
+    "/assets/retail_store/js/shop_checkout.js",
 ]
 
 # One menu for the web pages of the retail apps, by role. Other apps add entries with

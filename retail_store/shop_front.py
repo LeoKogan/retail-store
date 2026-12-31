@@ -104,9 +104,13 @@ def get_new_arrivals(count):
 	"""The products published last, with a price only where the shop's settings show one."""
 	if not cint(count) or "webshop" not in frappe.get_installed_apps():
 		return []
+	filters = {"published": 1, "variant_of": ("is", "not set")}
+	if frappe.get_meta("Website Item").has_field("hide_from_catalog"):
+		# The $1 checkout test item is reachable by link only.
+		filters["hide_from_catalog"] = 0
 	items = frappe.get_all(
 		"Website Item",
-		filters={"published": 1, "variant_of": ("is", "not set")},
+		filters=filters,
 		fields=["item_code", "web_item_name", "route", "website_image", "has_variants"],
 		order_by="creation desc",
 		limit=min(cint(count), 40),

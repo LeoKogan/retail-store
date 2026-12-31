@@ -1,0 +1,518 @@
+"""Single-page checkout for the online shop, guest by default.
+
+Flow (modelled on Shopify's checkout): contact email, delivery details,
+shipping method, payment method (Card via Helcim by default, PayPal, Stripe),
+order summary. Placing the order creates the Customer, Contact and Addresses,
+a submitted Sales Order and a submitted Payment Request, then sends the
+shopper to the payment step. Payment itself happens on the gateway page.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import secrets
+
+import frappe
+from frappe import _
+from frappe.utils import cint, flt, fmt_money, nowdate
+
+from retail_store.webshop import cart as cart_api
+
+PROVINCES = {
+	"AB": "Alberta",
+	"BC": "British Columbia",
+	"MB": "Manitoba",
+	"NB": "New Brunswick",
+	"NL": "Newfoundland and Labrador",
+	"NS": "Nova Scotia",
+	"NT": "Northwest Territories",
+	"NU": "Nunavut",
+	"ON": "Ontario",
+	"PE": "Prince Edward Island",
+	"QC": "Quebec",
+	"SK": "Saskatchewan",
+	"YT": "Yukon",
+}
+POSTAL_RE = re.compile(r"^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ ]?\d[ABCEGHJ-NPRSTV-Z]\d$", re.I)
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+# Shipping methods. Rates follow the store's published policy:
+# free pickup at the Calgary Farmers' Market stalls, free Calgary delivery on
+# orders $50+, free shipping in Canada on orders $150+. Paid rates below those
+# thresholds are not configured on the site, so those methods are offered only
+# when they are free.
+FREE_CALGARY_DELIVERY = 50.0
+FREE_CANADA_SHIPPING = 150.0
+
+
+def normalize_postal(code: str) -> str:
+	code = re.sub(r"\s+", "", (code or "")).upper()
+	return f"{code[:3]} {code[3:]}" if len(code) == 6 else code
+
+
+def validate_address(addr: dict, label: str) -> dict:
+	addr = {k: (v or "").strip() if isinstance(v, str) else v for k, v in (addr or {}).items()}
+	for field, name in (("address_line1", "street address"), ("city", "city"), ("province", "province"), ("postal_code", "postal code")):
+		if not addr.get(field):
+			frappe.throw(_("{0}: enter the {1}.").format(label, name))
+	province = addr["province"].upper()
+	if province not in PROVINCES:
+		by_name = {v.lower(): k for k, v in PROVINCES.items()}
+		province = by_name.get(addr["province"].lower(), "")
+	if not province:
+		frappe.throw(_("{0}: choose a Canadian province or territory.").format(label))
+	if not POSTAL_RE.match(addr["postal_code"]):
+		frappe.throw(_("{0}: enter a valid Canadian postal code, like T2P 1J9.").format(label))
+	addr["province"] = province
+	addr["province_name"] = PROVINCES[province]
+	addr["postal_code"] = normalize_postal(addr["postal_code"])
+	addr["country"] = "Canada"
+	return addr
+
+
+def shipping_methods(subtotal: float, province: str | None, postal_code: str | None) -> list[dict]:
+	postal = re.sub(r"\s+", "", postal_code or "").upper()
+	calgary = (province or "").upper() == "AB" and postal[:2] in ("T2", "T3")
+	methods = [
+		{
+			"id": "pickup",
+			"label": "Pick up at the Calgary Farmers' Market (West or South)",
+			"amount": 0.0,
+			"available": True,
+		}
+	]
+	if calgary or not postal:
+		methods.append(
+			{
+				"id": "calgary",
+				"label": "Calgary delivery (free on orders $50+)",
+				"amount": 0.0,
+				"available": flt(subtotal) >= FREE_CALGARY_DELIVERY,
+				"note": None if flt(subtotal) >= FREE_CALGARY_DELIVERY else "Free on orders $50+",
+			}
+		)
+	methods.append(
+		{
+			"id": "canada",
+			"label": "Canada-wide shipping (free on orders $150+)",
+			"amount": 0.0,
+			"available": flt(subtotal) >= FREE_CANADA_SHIPPING,
+			"note": None if flt(subtotal) >= FREE_CANADA_SHIPPING else "Free on orders $150+",
+		}
+	)
+	return methods
+
+
+def _gateway_ready(kind: str) -> bool:
+	try:
+		if kind == "Helcim":
+			if not frappe.db.exists("DocType", "Helcim Online Settings"):
+				return False
+			s = frappe.get_single("Helcim Online Settings")
+			return bool(cint(s.enabled) and s.get_password("api_token", raise_exception=False))
+		if kind == "PayPal":
+			if not frappe.db.exists("DocType", "PayPal Settings"):
+				return False
+			s = frappe.get_single("PayPal Settings")
+			return bool(s.api_username and s.get_password("api_password", raise_exception=False) and s.signature)
+		if kind == "Stripe":
+			if not frappe.db.exists("DocType", "Stripe Settings"):
+				return False
+			name = frappe.db.get_value("Stripe Settings", {}, "name")
+			if not name:
+				return False
+			s = frappe.get_doc("Stripe Settings", name)
+			return bool(s.publishable_key and s.get_password("secret_key", raise_exception=False))
+	except Exception:
+		return False
+	return False
+
+
+def payment_methods() -> list[dict]:
+	company = cart_api.company()
+	out = []
+	stripe_settings = frappe.db.get_value("Stripe Settings", {}, "name") if frappe.db.exists("DocType", "Stripe Settings") else None
+	stripe_gateway = f"Stripe-{stripe_settings}" if stripe_settings else None
+	for kind, label, gateway in (
+		("Helcim", "Card (Helcim)", "Helcim"),
+		("PayPal", "PayPal", "PayPal"),
+		("Stripe", "Stripe", stripe_gateway or "Stripe"),
+	):
+		account = frappe.db.get_value("Payment Gateway Account", {"payment_gateway": gateway, "company": company}, "name")
+		ready = bool(account) and _gateway_ready(kind)
+		out.append({"id": kind, "label": label, "gateway": gateway, "account": account, "available": ready})
+	return out
+
+
+def loyalty_offer() -> dict | None:
+	"""Loyalty wording built from the Loyalty Program on the site."""
+	company = cart_api.company()
+	rows = frappe.get_all(
+		"Loyalty Program",
+		filters={"company": company},
+		fields=["name", "loyalty_program_name", "conversion_factor", "from_date", "to_date"],
+		order_by="modified desc",
+	)
+	today = nowdate()
+	rows = [r for r in rows if (not r.from_date or str(r.from_date) <= today) and (not r.to_date or str(r.to_date) >= today)]
+	if not rows:
+		return None
+	lp = rows[0]
+	tiers = frappe.get_all(
+		"Loyalty Program Collection",
+		filters={"parent": lp.name},
+		fields=["collection_factor", "min_spent"],
+		order_by="min_spent asc",
+	)
+	if not tiers or not flt(tiers[0].collection_factor):
+		return None
+	factor = flt(tiers[0].collection_factor)
+	currency = frappe.db.get_value("Company", company, "default_currency") or "CAD"
+	points_per_dollar = 1.0 / factor
+	text = f"Join {lp.loyalty_program_name}: earn 1 loyalty point for every {fmt_money(factor, currency=currency)} you spend"
+	if flt(lp.conversion_factor):
+		text += f". Each point is worth {fmt_money(flt(lp.conversion_factor), currency=currency)}"
+	text += "."
+	return {
+		"program": lp.name,
+		"name": lp.loyalty_program_name,
+		"collection_factor": factor,
+		"conversion_factor": flt(lp.conversion_factor),
+		"points_per_dollar": points_per_dollar,
+		"text": text,
+	}
+
+
+def _customer_for_user(user: str) -> str | None:
+	if not user or user == "Guest":
+		return None
+	customer = frappe.db.get_value("Portal User", {"user": user}, "parent")
+	if customer and frappe.db.exists("Customer", customer):
+		return customer
+	contact = frappe.db.get_value("Contact", {"email_id": user}, "name")
+	if contact:
+		return frappe.db.get_value("Dynamic Link", {"parent": contact, "parenttype": "Contact", "link_doctype": "Customer"}, "link_name")
+	return None
+
+
+def _find_customer_by_email(email: str) -> str | None:
+	contact = frappe.db.get_value("Contact", {"email_id": email}, "name")
+	if not contact:
+		return None
+	return frappe.db.get_value("Dynamic Link", {"parent": contact, "parenttype": "Contact", "link_doctype": "Customer"}, "link_name")
+
+
+def _ensure_customer(email: str, full_name: str, phone: str, user: str) -> str:
+	customer = _customer_for_user(user) or _find_customer_by_email(email)
+	if customer:
+		return customer
+	settings = cart_api.webshop_settings()
+	doc = frappe.get_doc(
+		{
+			"doctype": "Customer",
+			"customer_name": full_name or email,
+			"customer_type": "Individual",
+			"customer_group": settings.default_customer_group or "Individual",
+			"territory": frappe.db.get_value("Territory", {"is_group": 1, "parent_territory": ""}, "name")
+			or frappe.db.get_value("Territory", {}, "name"),
+		}
+	)
+	doc.flags.ignore_permissions = True
+	doc.flags.ignore_mandatory = True
+	doc.insert(ignore_permissions=True)
+	contact = frappe.get_doc(
+		{
+			"doctype": "Contact",
+			"first_name": (full_name or email).split(" ")[0],
+			"last_name": " ".join((full_name or "").split(" ")[1:]) or None,
+			"email_ids": [{"email_id": email, "is_primary": 1}],
+			"phone_nos": [{"phone": phone, "is_primary_mobile_no": 1}] if phone else [],
+			"links": [{"link_doctype": "Customer", "link_name": doc.name}],
+		}
+	)
+	contact.flags.ignore_permissions = True
+	contact.flags.ignore_mandatory = True
+	contact.insert(ignore_permissions=True)
+	return doc.name
+
+
+def _ensure_address(customer: str, addr: dict, kind: str, full_name: str, phone: str, email: str) -> str:
+	existing = frappe.db.sql(
+		"""select a.name from tabAddress a join `tabDynamic Link` dl on dl.parent = a.name and dl.parenttype = 'Address'
+		where dl.link_doctype = 'Customer' and dl.link_name = %s and a.address_line1 = %s and a.pincode = %s and a.city = %s limit 1""",
+		(customer, addr["address_line1"], addr["postal_code"], addr["city"]),
+	)
+	if existing:
+		return existing[0][0]
+	doc = frappe.get_doc(
+		{
+			"doctype": "Address",
+			"address_title": full_name or customer,
+			"address_type": kind,
+			"address_line1": addr["address_line1"],
+			"address_line2": addr.get("address_line2") or None,
+			"city": addr["city"],
+			"state": addr["province_name"],
+			"pincode": addr["postal_code"],
+			"country": "Canada",
+			"phone": phone or None,
+			"email_id": email,
+			"links": [{"link_doctype": "Customer", "link_name": customer}],
+		}
+	)
+	doc.flags.ignore_permissions = True
+	doc.insert(ignore_permissions=True)
+	return doc.name
+
+
+def checkout_context() -> dict:
+	cart = cart_api.get_cart()
+	priced = cart_api.priced_cart(cart) if cart else cart_api.priced_cart(None)
+	user = frappe.session.user
+	prefill = {}
+	if user and user != "Guest":
+		prefill["email"] = user
+		prefill["full_name"] = frappe.db.get_value("User", user, "full_name")
+	return {
+		"cart": priced,
+		"logged_in": bool(user and user != "Guest"),
+		"prefill": prefill,
+		"payment_methods": payment_methods(),
+		"loyalty": loyalty_offer(),
+		"provinces": PROVINCES,
+		"shipping_methods": shipping_methods(priced["subtotal"], None, None),
+	}
+
+
+@frappe.whitelist(allow_guest=True)
+def quote(shipping_method: str | None = None, province: str | None = None, postal_code: str | None = None):
+	cart = cart_api.get_cart()
+	base = cart_api.priced_cart(cart) if cart else cart_api.priced_cart(None)
+	methods = shipping_methods(base["subtotal"], province, postal_code)
+	chosen = next((m for m in methods if m["id"] == shipping_method and m["available"]), None)
+	priced = cart_api.priced_cart(cart, chosen["amount"] if chosen else 0.0) if cart else base
+	return {"cart": priced, "shipping_methods": methods}
+
+
+def _details(payload) -> dict:
+	if isinstance(payload, str):
+		payload = json.loads(payload)
+	return payload or {}
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def place_order(details=None):
+	data = _details(details)
+	cart = cart_api.get_cart()
+	if not cart or not cart_api.cart_items(cart):
+		frappe.throw(_("Your cart is empty."))
+	user = frappe.session.user
+
+	email = (data.get("email") or "").strip().lower()
+	if user != "Guest":
+		email = user.lower()
+	if not EMAIL_RE.match(email):
+		frappe.throw(_("Enter a valid email address."))
+	full_name = (data.get("full_name") or "").strip()
+	if not full_name:
+		frappe.throw(_("Enter your name."))
+	phone = (data.get("phone") or "").strip()
+	if len(re.sub(r"\D", "", phone)) < 10:
+		frappe.throw(_("Enter a phone number with 10 digits."))
+
+	method = data.get("shipping_method") or "pickup"
+	pickup = method == "pickup"
+	shipping = validate_address(data.get("shipping") or {}, _("Delivery address")) if not pickup else None
+	same = cint(data.get("billing_same", 1))
+	if same and shipping:
+		billing = shipping
+	elif data.get("billing"):
+		billing = validate_address(data.get("billing") or {}, _("Billing address"))
+	elif shipping:
+		billing = shipping
+	else:
+		billing = validate_address(data.get("billing") or {}, _("Billing address"))
+
+	base = cart_api.priced_cart(cart)
+	methods = shipping_methods(base["subtotal"], (shipping or {}).get("province"), (shipping or {}).get("postal_code"))
+	chosen = next((m for m in methods if m["id"] == method), None)
+	if not chosen or not chosen["available"]:
+		frappe.throw(_("Choose an available shipping method."))
+	priced = cart_api.priced_cart(cart, chosen["amount"])
+
+	pay = data.get("payment_method") or "Helcim"
+	pm = next((p for p in payment_methods() if p["id"] == pay), None)
+	if not pm or not pm["available"]:
+		frappe.throw(_("That payment method is not available yet. Choose Card (Helcim)."))
+
+	customer = _ensure_customer(email, full_name, phone, user)
+	ship_addr = _ensure_address(customer, shipping, "Shipping", full_name, phone, email) if shipping else None
+	bill_addr = _ensure_address(customer, billing, "Billing", full_name, phone, email)
+
+	company = cart_api.company()
+	so = frappe.new_doc("Sales Order")
+	so.customer = customer
+	so.company = company
+	so.order_type = "Shopping Cart"
+	so.transaction_date = nowdate()
+	so.delivery_date = nowdate()
+	so.selling_price_list = cart_api.price_list()
+	so.currency = priced["currency"]
+	so.contact_email = email
+	so.customer_address = bill_addr
+	if ship_addr:
+		so.shipping_address_name = ship_addr
+	for line in priced["lines"]:
+		so.append(
+			"items",
+			{
+				"item_code": line["item_code"],
+				"qty": line["qty"],
+				"rate": line["rate"],
+				"delivery_date": nowdate(),
+			},
+		)
+	if priced["tax_template"]:
+		so.taxes_and_charges = priced["tax_template"]
+		so.set("taxes", [])
+		so.append_taxes_from_master()
+	if chosen["amount"]:
+		so.append(
+			"taxes",
+			{
+				"charge_type": "Actual",
+				"account_head": frappe.db.get_value("Shipping Rule", "Store Pickup - Free", "account"),
+				"description": chosen["label"],
+				"tax_amount": chosen["amount"],
+			},
+		)
+	so.flags.ignore_permissions = True
+	so.insert(ignore_permissions=True)
+	so.submit()
+
+	access_key = secrets.token_urlsafe(18)
+	thanks = f"/checkout-thanks?order={so.name}&key={access_key}"
+	pr = _make_payment_request(so, pm, email, thanks)
+
+	cart.status = "Ordered"
+	cart.sales_order = so.name
+	cart.payment_request = pr.name
+	cart.customer = customer
+	cart.email = email
+	cart.access_key = access_key
+	cart.details_json = json.dumps(
+		{
+			"email": email,
+			"full_name": full_name,
+			"phone": phone,
+			"shipping_method": method,
+			"payment_method": pay,
+			"guest": user == "Guest",
+		}
+	)
+	cart.flags.ignore_permissions = True
+	cart.save(ignore_permissions=True)
+	frappe.db.commit()
+
+	if pay == "Helcim":
+		redirect = f"/helcim_checkout?payment_request={pr.name}"
+	else:
+		redirect = pr.get_payment_url()
+	return {"sales_order": so.name, "payment_request": pr.name, "redirect_to": redirect, "thanks": thanks}
+
+
+def _make_payment_request(so, pm: dict, email: str, return_url: str):
+	from erpnext.accounts.doctype.payment_request.payment_request import make_payment_request
+
+	previous = frappe.session.user
+	try:
+		# Payment Request creation checks staff permissions; the shopper is a guest or website user.
+		frappe.set_user("Administrator")
+		pr = make_payment_request(
+			dt="Sales Order",
+			dn=so.name,
+			recipient_id=email,
+			payment_gateway_account=pm["account"],
+			submit_doc=1,
+			return_doc=1,
+			mute_email=1,
+			order_type="Shopping Cart",
+		)
+	finally:
+		frappe.set_user(previous)
+	if isinstance(pr, dict):
+		pr = frappe.get_doc("Payment Request", pr.get("name"))
+	if frappe.get_meta("Payment Request").has_field("webshop_return_url"):
+		frappe.db.set_value("Payment Request", pr.name, "webshop_return_url", return_url)
+	return pr
+
+
+def _cart_for_order(order: str, key: str):
+	if not order or not key:
+		return None
+	name = frappe.db.get_value("Webshop Guest Cart", {"sales_order": order, "access_key": key}, "name")
+	return frappe.get_doc("Webshop Guest Cart", name) if name else None
+
+
+def thanks_context(order: str, key: str) -> dict | None:
+	cart = _cart_for_order(order, key)
+	if not cart:
+		return None
+	so = frappe.get_doc("Sales Order", order)
+	pr_status = frappe.db.get_value("Payment Request", cart.payment_request, "status") if cart.payment_request else None
+	details = json.loads(cart.details_json or "{}")
+	currency = so.currency
+	invoices = frappe.get_all("Sales Invoice Item", filters={"sales_order": order, "docstatus": 1}, pluck="parent")
+	return {
+		"order": so,
+		"paid": pr_status == "Paid",
+		"payment_status": pr_status,
+		"details": details,
+		"email": cart.email,
+		"guest": bool(details.get("guest")),
+		"has_account": bool(frappe.db.exists("User", cart.email)),
+		"loyalty": loyalty_offer(),
+		"invoices": sorted(set(invoices)),
+		"formatted_total": fmt_money(so.grand_total, currency=currency),
+		"key": key,
+	}
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def create_account(order: str, key: str, password: str):
+	"""Turn a guest order's details into a website account and enrol it in loyalty."""
+	cart = _cart_for_order(order, key)
+	if not cart:
+		frappe.throw(_("This order link is not valid."))
+	email = (cart.email or "").lower()
+	if frappe.db.exists("User", email):
+		frappe.throw(_("An account already exists for {0}. Sign in instead.").format(email))
+	if not password or len(password) < 8:
+		frappe.throw(_("Choose a password with at least 8 characters."))
+	details = json.loads(cart.details_json or "{}")
+	user = frappe.get_doc(
+		{
+			"doctype": "User",
+			"email": email,
+			"first_name": (details.get("full_name") or email).split(" ")[0],
+			"last_name": " ".join((details.get("full_name") or "").split(" ")[1:]) or None,
+			"user_type": "Website User",
+			"send_welcome_email": 0,
+			"new_password": password,
+		}
+	)
+	user.flags.ignore_permissions = True
+	user.flags.no_welcome_mail = True
+	user.insert(ignore_permissions=True)
+	if cart.customer:
+		customer = frappe.get_doc("Customer", cart.customer)
+		if not any(p.user == email for p in customer.portal_users):
+			customer.append("portal_users", {"user": email})
+		offer = loyalty_offer()
+		if offer and not customer.loyalty_program:
+			customer.loyalty_program = offer["program"]
+		customer.flags.ignore_permissions = True
+		customer.save(ignore_permissions=True)
+	frappe.db.commit()
+	return {"ok": 1, "email": email}
