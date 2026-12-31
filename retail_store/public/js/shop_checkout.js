@@ -74,8 +74,73 @@
     });
   }
 
+
+  // Webshop's own cart script sends guests to /login before any server call,
+  // and hides the cart count for guests. Use the shop cart for everyone.
+  function guestCartCall(item_code, qty, done) {
+    return frappe.call({
+      type: "POST",
+      method: "retail_store.webshop.cart.update_cart",
+      args: { item_code: item_code, qty: qty },
+      callback: function (r) { if (done) done(r); }
+    });
+  }
+
+  function refreshCount() {
+    if (!window.frappe || !frappe.call) return;
+    frappe.call({ method: "retail_store.webshop.cart.cart_count", callback: function (r) {
+      var n = parseInt(r.message || 0, 10);
+      document.cookie = "cart_count=" + n + "; path=/";
+      document.querySelectorAll("#cart-count").forEach(function (el) { el.textContent = n; });
+      document.querySelectorAll(".shopping-cart").forEach(function (el) { if (n) el.classList.remove("hidden"); });
+    }});
+  }
+
+  function patchGuestCart() {
+    var sc = window.webshop && webshop.webshop && webshop.webshop.shopping_cart;
+    if (!sc || sc.__rsGuestCart) return !!sc;
+    sc.__rsGuestCart = true;
+    var originalCount = sc.set_cart_count;
+    sc.update_cart = function (opts) {
+      opts = opts || {};
+      if (sc.freeze) sc.freeze();
+      return guestCartCall(opts.item_code, opts.qty, function (r) {
+        if (sc.unfreeze) sc.unfreeze();
+        refreshCount();
+        if (opts.callback) opts.callback(r);
+      });
+    };
+    sc.set_cart_count = function () {
+      if (originalCount) { try { originalCount.apply(sc, arguments); } catch (e) {} }
+      refreshCount();
+    };
+    // Product cards in listings.
+    if (window.jQuery) {
+      jQuery(function () {
+        jQuery(".page_content").off("click", ".btn-add-to-cart-list").on("click", ".btn-add-to-cart-list", function (e) {
+          var $btn = jQuery(e.currentTarget);
+          $btn.prop("disabled", true);
+          guestCartCall($btn.data("item-code"), 1, function () {
+            $btn.prop("disabled", false);
+            $btn.addClass("hidden");
+            $btn.closest(".cart-action-container").addClass("d-flex");
+            $btn.parent().find(".go-to-cart, .go-to-cart-grid").removeClass("hidden").attr("href", "/cart");
+            $btn.parent().find(".cart-indicator").removeClass("hidden");
+            refreshCount();
+          });
+        });
+      });
+    }
+    refreshCount();
+    return true;
+  }
+
   function start() {
     patchCalls();
+    if (!patchGuestCart()) {
+      var tries = 0;
+      var timer = setInterval(function () { if (patchGuestCart() || ++tries > 40) clearInterval(timer); }, 250);
+    }
     tidyNavbar();
     relabelButtons();
     // Listings render product cards after load.
