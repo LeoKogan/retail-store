@@ -476,6 +476,12 @@ ignore_links_on_delete = ["Store Inventory Count Line"]
 scheduler_events = {
     "cron": {
         "50 * * * *": ["retail_store.sales.fill_sales_from_till"],
+        # Sales emails and product health run a few minutes after the sales are filled in.
+        # Each one sends only when it is turned on in Retail Store Settings.
+        "5 * * * *": [
+            "retail_store.sales_reports.run_hourly",
+            "retail_store.product_health.run_hourly",
+        ],
     },
 }
 
