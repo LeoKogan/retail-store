@@ -8,7 +8,7 @@ from frappe.utils import cint, flt, nowdate
 EXPORT_TITLE = "Canada GST 0% - US exports"
 
 
-def country_tax(country: str | None) -> tuple[float, str | None, str | None]:
+def country_tax(country: str | None, customer_group: str | None = None) -> tuple[float, str | None, str | None]:
 	"""Tax rate, template and account for a delivery to this country.
 
 	Uses enabled ERPNext sales Tax Rules whose shipping country is the destination.
@@ -26,9 +26,12 @@ def country_tax(country: str | None) -> tuple[float, str | None, str | None]:
 		fields=["*"],
 		order_by="priority desc, creation asc",
 	)
+	from retail_store.webshop import cart as cart_module
+
+	group = customer_group or cart_module.webshop_settings().default_customer_group or "Individual"
 	restricted = (
 		"customer", "supplier", "item", "billing_city", "billing_county", "billing_state", "billing_zipcode",
-		"billing_country", "tax_category", "customer_group", "supplier_group", "item_group",
+		"billing_country", "tax_category", "supplier_group", "item_group",
 		"shipping_city", "shipping_county", "shipping_state", "shipping_zipcode",
 	)
 	for rule in rules:
@@ -39,6 +42,8 @@ def country_tax(country: str | None) -> tuple[float, str | None, str | None]:
 		if rule.to_date and str(rule.to_date) < today:
 			continue
 		if any(rule.get(k) for k in restricted):
+			continue
+		if rule.customer_group and rule.customer_group != group:
 			continue
 		template = rule.sales_tax_template
 		if not template:
@@ -124,6 +129,10 @@ def setup_country_taxes(company: str | None) -> dict:
 		}
 	)
 	rule.insert(ignore_permissions=True)
+	# Frappe fills some Link fields from global defaults. The rule applies to
+	# every customer whose order is shipped to the United States.
+	if rule.customer_group:
+		rule.db_set("customer_group", None, update_modified=False)
 	frappe.db.set_default(flag, "1")
 	return {"changed": True, "template": template, "rule": rule.name}
 
