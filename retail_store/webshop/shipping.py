@@ -127,43 +127,316 @@ def price_for(rates, distance: float | None, subtotal: float, handling_fee: floa
 	}
 
 
-def quote_shipping(postal_code: str | None, subtotal: float) -> dict:
-	"""Shipping quote for a destination postal code, from Webshop Shipping Settings."""
+# First letter of a postal code -> province. X is split between NT and NU below.
+FSA_PROVINCE = {
+	"A": "NL", "B": "NS", "C": "PE", "E": "NB", "G": "QC", "H": "QC", "J": "QC",
+	"K": "ON", "L": "ON", "M": "ON", "N": "ON", "P": "ON", "R": "MB", "S": "SK",
+	"T": "AB", "V": "BC", "Y": "YT", "X": "NT",
+}
+NUNAVUT_FSAS = {"X0A", "X0B", "X0C"}
+
+WEIGHT_TO_KG = {
+	"kg": 1.0, "kilogram": 1.0, "g": 0.001, "gram": 0.001, "lb": 0.45359237, "pound": 0.45359237,
+	"oz": 0.028349523, "ounce": 0.028349523,
+}
+
+
+def province_from_postal(postal_code: str | None) -> str | None:
+	fsa = fsa_of(postal_code)
+	if not fsa:
+		return None
+	if fsa in NUNAVUT_FSAS:
+		return "NU"
+	return FSA_PROVINCE.get(fsa[0])
+
+
+def normalize_province(province: str | None) -> str | None:
+	if not province:
+		return None
+	p = province.strip()
+	if len(p) == 2:
+		return p.upper()
+	names = {
+		"alberta": "AB", "british columbia": "BC", "manitoba": "MB", "new brunswick": "NB",
+		"newfoundland and labrador": "NL", "nova scotia": "NS", "northwest territories": "NT",
+		"nunavut": "NU", "ontario": "ON", "prince edward island": "PE", "quebec": "QC",
+		"saskatchewan": "SK", "yukon": "YT",
+	}
+	return names.get(p.lower())
+
+
+def to_kg(weight, uom: str | None) -> float:
+	w = _flt(weight)
+	if not w:
+		return 0.0
+	factor = WEIGHT_TO_KG.get((uom or "kg").strip().lower())
+	return w * factor if factor else w
+
+
+def package_weight_kg(lines, default_item_weight_kg: float, default_package_weight_kg: float) -> float:
+	"""lines: iterable of (qty, weight_per_unit, weight_uom). Items without weight use the default item weight."""
+	total = 0.0
+	for qty, weight, uom in lines:
+		w = to_kg(weight, uom) or _flt(default_item_weight_kg)
+		total += w * _flt(qty)
+	return round(total + _flt(default_package_weight_kg), 3)
+
+
+def _postal_list_match(postal_code: str | None, listing: str | None) -> bool:
+	code = re.sub(r"\s+", "", postal_code or "").upper()
+	if not code:
+		return False
+	for part in re.split(r"[,;\n]+", listing or ""):
+		prefix = re.sub(r"\s+", "", part).upper()
+		if prefix and code.startswith(prefix):
+			return True
+	return False
+
+
+def rate_applies(row, *, distance: float | None, subtotal: float, weight_kg: float, postal_code: str | None) -> bool:
+	"""Whether a non-carrier rate row is eligible for this order."""
+	if not int(_get(row, "enabled") or 0):
+		return False
+	kind = _get(row, "rate_type") or "Distance bands"
+	o_from, o_to = _flt(_get(row, "order_from")), _flt(_get(row, "order_to"))
+	if kind in ("Distance bands", "Order amount bands"):
+		if subtotal + 1e-9 < o_from:
+			return False
+		if o_to and subtotal >= o_to - 1e-9:
+			return False
+	if kind == "Distance bands":
+		if distance is None:
+			return False
+		d_from, d_to = _flt(_get(row, "distance_from_km")), _flt(_get(row, "distance_to_km"))
+		if distance + 1e-9 < d_from:
+			return False
+		if d_to and distance - 1e-9 > d_to:
+			return False
+	if kind == "Weight bands":
+		w_from, w_to = _flt(_get(row, "weight_from_kg")), _flt(_get(row, "weight_to_kg"))
+		if weight_kg + 1e-9 < w_from:
+			return False
+		if w_to and weight_kg - 1e-9 > w_to:
+			return False
+	if kind == "Local delivery":
+		minimum = _flt(_get(row, "minimum_order"))
+		if minimum and subtotal + 1e-9 < minimum:
+			return False
+		radius = _flt(_get(row, "local_radius_km"))
+		in_radius = bool(radius) and distance is not None and distance <= radius + 1e-9
+		in_list = _postal_list_match(postal_code, _get(row, "local_postal_codes"))
+		if not (in_radius or in_list):
+			return False
+	return True
+
+
+def rate_price(row, subtotal: float, handling_fee: float = 0) -> tuple[float, bool]:
+	free_over = _flt(_get(row, "free_over"))
+	free = bool(free_over) and subtotal + 1e-9 >= free_over
+	base = 0.0 if free else _flt(_get(row, "rate"))
+	amount = round(base + _flt(handling_fee), 2)
+	return amount, free and not _flt(handling_fee)
+
+
+def cart_lines_for_weight(cart) -> list[tuple[float, float, str | None]]:
+	import frappe
+
+	from retail_store.webshop import cart as cart_api
+
+	out = []
+	for row in cart_api.cart_items(cart) if cart else []:
+		code = row.get("item_code")
+		info = frappe.db.get_value("Item", code, ["weight_per_unit", "weight_uom"], as_dict=True) or {}
+		out.append((_flt(row.get("qty")), _flt(info.get("weight_per_unit")), info.get("weight_uom")))
+	return out
+
+
+def _canada_post_ready(s) -> bool:
+	from frappe.utils import cint
+
+	if not cint(s.get("canada_post_enabled")) or not s.get("canada_post_username"):
+		return False
+	try:
+		return bool(s.get_password("canada_post_password", raise_exception=False))
+	except Exception:
+		return False
+
+
+def _canada_post_options(s, row, origin, postal_code, weight_kg, subtotal, handling_fee) -> list[dict]:
+	import frappe
+
+	from retail_store.webshop import canada_post
+
+	if not _canada_post_ready(s):
+		return []
+	codes = [c.strip() for c in (_get(row, "carrier_services") or "").split(",") if c.strip()]
+	cache_key = "webshop_cp_rates:" + "|".join(
+		[
+			re.sub(r"\s+", "", origin or "").upper(),
+			re.sub(r"\s+", "", postal_code or "").upper(),
+			f"{weight_kg:.3f}",
+			s.get("canada_post_environment") or "Development",
+			",".join(codes),
+		]
+	)
+	quotes = frappe.cache.get_value(cache_key)
+	if quotes is None:
+		try:
+			quotes = canada_post.get_rates(
+				username=s.get("canada_post_username"),
+				password=s.get_password("canada_post_password"),
+				environment=s.get("canada_post_environment") or "Development",
+				origin_postal=origin,
+				destination_postal=postal_code,
+				weight_kg=weight_kg,
+				length_cm=_flt(s.get("box_length_cm")),
+				width_cm=_flt(s.get("box_width_cm")),
+				height_cm=_flt(s.get("box_height_cm")),
+				customer_number=s.get("canada_post_customer_number"),
+				contract_number=s.get("canada_post_contract_number"),
+				service_codes=codes or None,
+			)
+			frappe.cache.set_value(cache_key, quotes, expires_in_sec=900)
+		except Exception as e:
+			frappe.log_error(title="Canada Post rates unavailable", message=f"{type(e).__name__}: {e}")
+			return []
+	markup_pct = _flt(_get(row, "carrier_markup_percent"))
+	markup_amt = _flt(_get(row, "carrier_markup_amount"))
+	free_over = _flt(_get(row, "free_over"))
+	out = []
+	for q in quotes or []:
+		price = _flt(q.get("price")) * (1 + markup_pct / 100.0) + markup_amt
+		free = bool(free_over) and subtotal + 1e-9 >= free_over
+		amount = round((0.0 if free else price) + _flt(handling_fee), 2)
+		days = q.get("transit_days")
+		plural = "s" if days != 1 else ""
+		transit = _get(row, "transit_time") or (f"{days} business day{plural}" if days else None)
+		out.append(
+			{
+				"id": f"cp:{_get(row, 'name')}:{q.get('service_code')}",
+				"label": q.get("service_name") or _get(row, "service_name") or "Canada Post",
+				"amount": amount,
+				"free": free and not _flt(handling_fee),
+				"transit_time": transit,
+				"available": True,
+			}
+		)
+	return out
+
+
+def zone_for_province(province: str | None) -> str | None:
+	import frappe
+
+	if not province or not frappe.db.exists("DocType", "Webshop Shipping Zone"):
+		return None
+	rows = frappe.get_all(
+		"Webshop Shipping Zone Province",
+		filters={"province": province, "parenttype": "Webshop Shipping Zone"},
+		pluck="parent",
+	)
+	enabled = [z for z in rows if frappe.db.get_value("Webshop Shipping Zone", z, "enabled")]
+	return sorted(enabled)[0] if enabled else None
+
+
+def quote_shipping_options(postal_code: str | None, province: str | None, subtotal: float, cart=None) -> list[dict]:
+	"""Every eligible shipping option for this destination, cheapest first. Empty when shipping is off."""
 	import frappe
 	from frappe.utils import cint, fmt_money
 
 	if not frappe.db.exists("DocType", "Webshop Shipping Settings"):
-		return {"enabled": False, "available": False}
+		return []
 	s = frappe.get_cached_doc("Webshop Shipping Settings")
 	if not cint(s.enable_shipping):
-		return {"enabled": False, "available": False}
-	label = s.shipping_label or "Shipping"
-	currency = "CAD"
-	result = {"enabled": True, "id": "shipping", "label": label}
+		return []
 	if not fsa_of(postal_code):
-		result.update({"available": False, "pending": True, "amount": 0.0, "note": "Enter your postal code to see the shipping price"})
-		return result
+		return [
+			{
+				"id": "shipping",
+				"label": s.shipping_label or "Shipping",
+				"amount": 0.0,
+				"available": False,
+				"pending": True,
+				"note": "Enter your postal code to see the shipping options",
+			}
+		]
+
 	origin = s.origin_postal_code or ORIGIN_POSTAL_CODES.get(s.origin_store or "CFM West", "T3B 5X4")
 	distance = distance_km(origin, postal_code)
-	priced = price_for(
-		s.rates,
-		distance,
-		_flt(subtotal),
-		handling_fee=s.handling_fee,
-		outside_action=s.outside_area_action,
-		outside_rate=s.outside_area_rate,
-	)
-	result.update(
-		{
-			"available": priced["available"],
-			"amount": priced["amount"],
-			"distance_km": round(distance, 1) if distance is not None else None,
-			"outside": priced["outside"],
-			"formatted_amount": fmt_money(priced["amount"], currency=currency),
-		}
-	)
-	if not priced["available"]:
-		result["note"] = "Shipping is not available to this postal code. Choose pick up in store."
-	elif priced["amount"] == 0:
-		result["note"] = "Free"
-	return result
+	prov = province_from_postal(postal_code) or normalize_province(province)
+	zone = zone_for_province(prov)
+	subtotal = _flt(subtotal)
+	handling = _flt(s.handling_fee)
+	weight = None
+
+	options = []
+	for row in s.rates or []:
+		if not cint(row.enabled):
+			continue
+		if row.get("zone") and row.get("zone") != zone:
+			continue
+		kind = row.get("rate_type") or "Distance bands"
+		if kind in ("Canada Post", "Weight bands") and weight is None:
+			weight = package_weight_kg(
+				cart_lines_for_weight(cart), s.get("default_item_weight_kg"), s.get("default_package_weight_kg")
+			)
+		if kind == "Canada Post":
+			options.extend(_canada_post_options(s, row, origin, postal_code, weight, subtotal, handling))
+			continue
+		if not rate_applies(row, distance=distance, subtotal=subtotal, weight_kg=weight or 0, postal_code=postal_code):
+			continue
+		amount, free = rate_price(row, subtotal, handling)
+		options.append(
+			{
+				"id": f"rate:{row.name}",
+				"label": row.get("service_name") or s.shipping_label or "Shipping",
+				"amount": amount,
+				"free": free,
+				"transit_time": row.get("transit_time") or None,
+				"available": True,
+			}
+		)
+
+	if not options:
+		if (s.outside_area_action or "Use fallback rate") == "Shipping not available":
+			return [
+				{
+					"id": "shipping",
+					"label": s.shipping_label or "Shipping",
+					"amount": 0.0,
+					"available": False,
+					"note": "Shipping is not available to this postal code. Choose pick up in store.",
+				}
+			]
+		options.append(
+			{
+				"id": "shipping",
+				"label": s.shipping_label or "Shipping",
+				"amount": round(_flt(s.outside_area_rate) + handling, 2),
+				"available": True,
+				"outside": True,
+			}
+		)
+
+	options.sort(key=lambda o: (o["amount"], o["label"]))
+	for i, o in enumerate(options):
+		notes = []
+		if o.get("transit_time"):
+			notes.append(o["transit_time"])
+		if o["amount"] == 0:
+			notes.append("Free")
+		o["note"] = " · ".join(notes) or None
+		o["formatted_amount"] = fmt_money(o["amount"], currency="CAD")
+		o["distance_km"] = round(distance, 1) if distance is not None else None
+		o["zone"] = zone
+		o["cheapest"] = i == 0
+	return options
+
+
+def quote_shipping(postal_code: str | None, subtotal: float) -> dict:
+	"""Kept for callers that expect one shipping option: the cheapest eligible one."""
+	options = quote_shipping_options(postal_code, None, subtotal)
+	if not options:
+		return {"enabled": False, "available": False}
+	first = dict(options[0])
+	first["enabled"] = True
+	return first

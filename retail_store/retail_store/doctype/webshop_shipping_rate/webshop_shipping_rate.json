@@ -6,10 +6,22 @@
  "engine": "InnoDB",
  "field_order": [
   "enabled",
+  "zone",
+  "service_name",
+  "transit_time",
+  "rate_type",
   "distance_from_km",
   "distance_to_km",
   "order_from",
   "order_to",
+  "weight_from_kg",
+  "weight_to_kg",
+  "minimum_order",
+  "local_radius_km",
+  "local_postal_codes",
+  "carrier_services",
+  "carrier_markup_percent",
+  "carrier_markup_amount",
   "rate",
   "free_over",
   "note"
@@ -24,12 +36,47 @@
    "columns": 1
   },
   {
+   "fieldname": "zone",
+   "label": "Zone",
+   "fieldtype": "Link",
+   "options": "Webshop Shipping Zone",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Zone this rate belongs to. A rate without a zone applies everywhere."
+  },
+  {
+   "fieldname": "service_name",
+   "label": "Service Name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Shown to shoppers, for example Standard or Express."
+  },
+  {
+   "fieldname": "transit_time",
+   "label": "Transit Time",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Optional, for example 2 to 4 business days."
+  },
+  {
+   "fieldname": "rate_type",
+   "label": "Rate Type",
+   "fieldtype": "Select",
+   "default": "Distance bands",
+   "in_list_view": 1,
+   "columns": 1,
+   "options": "Distance bands\nFlat\nOrder amount bands\nWeight bands\nLocal delivery\nCanada Post"
+  },
+  {
    "fieldname": "distance_from_km",
    "label": "Distance From (km)",
    "fieldtype": "Float",
    "in_list_view": 1,
    "columns": 1,
-   "description": "Inclusive."
+   "description": "Inclusive.",
+   "depends_on": "eval:doc.rate_type=='Distance bands' || !doc.rate_type"
   },
   {
    "fieldname": "distance_to_km",
@@ -37,7 +84,8 @@
    "fieldtype": "Float",
    "in_list_view": 1,
    "columns": 1,
-   "description": "Inclusive. Leave 0 for no upper limit."
+   "description": "Inclusive. Leave 0 for no upper limit.",
+   "depends_on": "eval:doc.rate_type=='Distance bands' || !doc.rate_type"
   },
   {
    "fieldname": "order_from",
@@ -45,7 +93,8 @@
    "fieldtype": "Currency",
    "in_list_view": 1,
    "columns": 1,
-   "description": "Inclusive. Before GST."
+   "description": "Inclusive. Before GST.",
+   "depends_on": "eval:['Distance bands','Order amount bands',''].includes(doc.rate_type || '')"
   },
   {
    "fieldname": "order_to",
@@ -53,7 +102,54 @@
    "fieldtype": "Currency",
    "in_list_view": 1,
    "columns": 1,
-   "description": "Exclusive. Leave 0 for no upper limit."
+   "description": "Exclusive. Leave 0 for no upper limit.",
+   "depends_on": "eval:['Distance bands','Order amount bands',''].includes(doc.rate_type || '')"
+  },
+  {
+   "fieldname": "weight_from_kg",
+   "label": "Weight From (kg)",
+   "fieldtype": "Float",
+   "description": "Weight bands. Inclusive."
+  },
+  {
+   "fieldname": "weight_to_kg",
+   "label": "Weight To (kg)",
+   "fieldtype": "Float",
+   "description": "Weight bands. Inclusive. Leave 0 for no upper limit."
+  },
+  {
+   "fieldname": "minimum_order",
+   "label": "Minimum Order",
+   "fieldtype": "Currency",
+   "description": "Local delivery is offered only when the order subtotal is at least this amount. Leave 0 for none."
+  },
+  {
+   "fieldname": "local_radius_km",
+   "label": "Local Delivery Radius (km)",
+   "fieldtype": "Float",
+   "description": "Local delivery within this distance from the origin store."
+  },
+  {
+   "fieldname": "local_postal_codes",
+   "label": "Local Delivery Postal Codes",
+   "fieldtype": "Small Text",
+   "description": "Optional list of postal codes or prefixes, separated by commas, for example T2, T3, T2J 2K1. Used together with the radius: either match qualifies."
+  },
+  {
+   "fieldname": "carrier_services",
+   "label": "Canada Post Services",
+   "fieldtype": "Data",
+   "description": "Optional Canada Post service codes separated by commas, for example DOM.RP, DOM.EP, DOM.XP. Leave empty to offer every service Canada Post returns."
+  },
+  {
+   "fieldname": "carrier_markup_percent",
+   "label": "Canada Post Markup (%)",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "carrier_markup_amount",
+   "label": "Canada Post Markup ($)",
+   "fieldtype": "Currency"
   },
   {
    "fieldname": "rate",

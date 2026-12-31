@@ -1,0 +1,35 @@
+{
+ "actions": [],
+ "creation": "2026-12-31 15:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Retail Store",
+ "name": "Webshop Shipping Zone Province",
+ "field_order": [
+  "province",
+  "province_name"
+ ],
+ "fields": [
+  {
+   "fieldname": "province",
+   "label": "Province or Territory",
+   "fieldtype": "Select",
+   "reqd": 1,
+   "in_list_view": 1,
+   "options": "AB\nBC\nMB\nNB\nNL\nNS\nNT\nNU\nON\nPE\nQC\nSK\nYT"
+  },
+  {
+   "fieldname": "province_name",
+   "label": "Name",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "links": [],
+ "istable": 1,
+ "editable_grid": 1,
+ "permissions": []
+}

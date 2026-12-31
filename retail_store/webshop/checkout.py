@@ -111,12 +111,10 @@ def shipping_methods(subtotal: float, province: str | None, postal_code: str | N
 	if enabled("enable_national_shipping"):
 		add("canada", setting("national_shipping_label") or "Standard shipping",
 		    flt(setting("national_shipping_free_minimum") or 0))
-	# Shipping priced by distance and order amount (Webshop Shipping Settings).
-	from retail_store.webshop.shipping import quote_shipping
+	# Shipping options by zone, rate type and service name (Webshop Shipping Settings).
+	from retail_store.webshop.shipping import quote_shipping_options
 
-	quote = quote_shipping(postal_code, subtotal)
-	if quote.get("enabled"):
-		methods.append(quote)
+	methods.extend(quote_shipping_options(postal_code, province, subtotal, cart_api.get_cart()))
 	return methods
 
 
@@ -357,9 +355,12 @@ def quote(shipping_method: str | None = None, province: str | None = None, posta
 	cart = cart_api.get_cart()
 	base = cart_api.priced_cart(cart) if cart else cart_api.priced_cart(None)
 	methods = shipping_methods(base["subtotal"], province, postal_code)
+	if shipping_method == "shipping":
+		# Older pages sent "shipping"; use the cheapest available option.
+		shipping_method = next((m["id"] for m in methods if m.get("cheapest") and m["available"]), shipping_method)
 	chosen = next((m for m in methods if m["id"] == shipping_method and m["available"]), None)
 	priced = cart_api.priced_cart(cart, chosen["amount"] if chosen else 0.0) if cart else base
-	return {"cart": priced, "shipping_methods": methods}
+	return {"cart": priced, "shipping_methods": methods, "selected": chosen["id"] if chosen else None}
 
 
 def _details(payload) -> dict:
@@ -403,6 +404,8 @@ def place_order(details=None):
 
 	base = cart_api.priced_cart(cart)
 	methods = shipping_methods(base["subtotal"], (shipping or {}).get("province"), (shipping or {}).get("postal_code"))
+	if method == "shipping":
+		method = next((m["id"] for m in methods if m.get("cheapest") and m["available"]), method)
 	chosen = next((m for m in methods if m["id"] == method), None)
 	if not chosen or not chosen["available"]:
 		frappe.throw(_("Choose an available shipping method."))
