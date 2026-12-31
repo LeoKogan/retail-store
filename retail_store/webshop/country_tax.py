@@ -8,7 +8,7 @@ from frappe.utils import cint, flt, nowdate
 EXPORT_TITLE = "Canada GST 0% - US exports"
 
 
-def country_tax(country: str | None, customer_group: str | None = None) -> tuple[float, str | None, str | None]:
+def country_tax(country: str | None, customer_group: str | None = None, province: str | None = None) -> tuple[float, str | None, str | None]:
 	"""Tax rate, template and account for a delivery to this country.
 
 	Uses enabled ERPNext sales Tax Rules whose shipping country is the destination.
@@ -27,19 +27,32 @@ def country_tax(country: str | None, customer_group: str | None = None) -> tuple
 		order_by="priority desc, creation asc",
 	)
 	from retail_store.webshop import cart as cart_module
+	from retail_store.webshop.shipping import normalize_province
 
 	group = customer_group or cart_module.webshop_settings().default_customer_group or "Individual"
 	restricted = (
 		"customer", "supplier", "item", "billing_city", "billing_county", "billing_state", "billing_zipcode",
 		"billing_country", "tax_category", "supplier_group", "item_group",
-		"shipping_city", "shipping_county", "shipping_state", "shipping_zipcode",
+		"shipping_city", "shipping_county", "shipping_zipcode",
 	)
+	# A rule for the shopper's shipping province wins over a country-wide rule.
+	rules = sorted(rules, key=lambda r: 0 if r.get("shipping_state") else 1)
+
+	def same_state(value):
+		if not province or not value:
+			return False
+		if country == "Canada":
+			return bool(normalize_province(province)) and normalize_province(value) == normalize_province(province)
+		return value.strip().lower() == province.strip().lower()
+
 	for rule in rules:
 		if rule.company and rule.company != company:
 			continue
 		if rule.from_date and str(rule.from_date) > today:
 			continue
 		if rule.to_date and str(rule.to_date) < today:
+			continue
+		if rule.get("shipping_state") and not same_state(rule.get("shipping_state")):
 			continue
 		if any(rule.get(k) for k in restricted):
 			continue

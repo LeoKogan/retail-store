@@ -184,7 +184,11 @@ def package_weight_kg(lines, default_item_weight_kg: float, default_package_weig
 	"""lines: iterable of (qty, weight_per_unit, weight_uom). Items without weight use the default item weight."""
 	total = 0.0
 	for qty, weight, uom in lines:
-		w = to_kg(weight, uom) or _flt(default_item_weight_kg)
+		w = to_kg(weight, uom)
+		if w <= 0:
+			w = _flt(default_item_weight_kg)
+		if w <= 0:
+			w = 0.5
 		total += w * _flt(qty)
 	return round(total + _flt(default_package_weight_kg), 3)
 
