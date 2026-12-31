@@ -3,6 +3,9 @@
 {% block page_content %}
 <div class="rs-checkout container py-4" id="rs-checkout-page">
 	<h1 class="mb-4">Checkout</h1>
+	{% if fulfillment_banner %}
+	<p class="rs-fulfillment-banner text-muted">{{ fulfillment_banner | e }}</p>
+	{% endif %}
 	{% if not cart.lines %}
 	<div class="frappe-card p-5 text-center">
 		<p>Your cart is empty.</p>
@@ -82,7 +85,7 @@
 
 			<section class="frappe-card p-4 mb-3" id="rs-billing">
 				<h5>Billing address</h5>
-				<label class="d-block"><input type="checkbox" id="rs-billing-same" checked> Same as shipping address</label>
+				<label class="d-block rs-billing-same-wrap"{% if pickup_only %} style="display:none"{% endif %}><input type="checkbox" id="rs-billing-same"{% if not pickup_only %} checked{% endif %}> Same as shipping address</label>
 				<div id="rs-billing-fields" style="display:none">
 					<div class="form-group"><label for="rs-bill-line1">Street address</label><input class="form-control" id="rs-bill-line1"></div>
 					<div class="form-group"><label for="rs-bill-line2">Apartment, suite, etc. (optional)</label><input class="form-control" id="rs-bill-line2"></div>
@@ -151,21 +154,30 @@
 	function paymentMethod() { var el = document.querySelector("input[name=rs-payment]:checked"); return el ? el.value : "Helcim"; }
 	function showError(msg) {
 		var box = document.getElementById("rs-checkout-error");
-		box.innerHTML = msg;
+		if (!box) return;
+		box.textContent = String(msg || "").replace(/<br\s*\/?>/gi, " ");
 		box.style.display = "";
 		box.scrollIntoView({ behavior: "smooth", block: "center" });
 	}
 	function toggleShippingFields() {
+		var shipFields = document.getElementById("rs-shipping-fields");
+		var sameBox = document.getElementById("rs-billing-same");
+		var sameWrap = document.querySelector(".rs-billing-same-wrap");
+		if (!shipFields || !sameBox) return;
 		var pickup = shippingMethod() === "pickup";
-		document.getElementById("rs-shipping-fields").style.display = pickup ? "none" : "";
+		shipFields.style.display = pickup ? "none" : "";
+		if (sameWrap) sameWrap.style.display = pickup ? "none" : "";
 		if (pickup) {
-			document.getElementById("rs-billing-same").checked = false;
+			sameBox.checked = false;
 		}
 		toggleBilling();
 	}
 	function toggleBilling() {
-		var same = document.getElementById("rs-billing-same").checked && shippingMethod() !== "pickup";
-		document.getElementById("rs-billing-fields").style.display = same ? "none" : "";
+		var sameBox = document.getElementById("rs-billing-same");
+		var billFields = document.getElementById("rs-billing-fields");
+		if (!sameBox || !billFields) return;
+		var same = sameBox.checked && shippingMethod() !== "pickup";
+		billFields.style.display = same ? "none" : "";
 	}
 	function refreshQuote() {
 		frappe.call({

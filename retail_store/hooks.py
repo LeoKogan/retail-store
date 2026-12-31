@@ -244,6 +244,7 @@ role_home_page = {
     "Store Associate": "clock",
     "Store Manager": "staff",
     "Sales Store Manager": "staff",
+    "Customer": "shop",
 }
 
 # Loyalty: earn points on the PRE-TAX amount. See retail_store/loyalty.py.
@@ -331,6 +332,7 @@ override_whitelisted_methods = {
     # Guest cart and listings without hidden test items. See retail_store/webshop/cart.py.
     "webshop.webshop.shopping_cart.cart.update_cart": "retail_store.webshop.cart.update_cart",
     "webshop.webshop.api.get_product_filter_data": "retail_store.webshop.cart.get_product_filter_data",
+    "webshop.templates.pages.product_search.search": "retail_store.webshop.cart.search_products",
     "erpnext.accounts.doctype.sales_invoice.sales_invoice.set_loyalty_program": "retail_store.loyalty.set_loyalty_program",
     # Till staff can't read Address, and don't need to. See retail_store/pos/address.py.
     "frappe.contacts.doctype.address.address.get_address_display": "retail_store.pos.address.get_address_display",
@@ -427,6 +429,8 @@ web_include_js = [
     "/assets/retail_store/js/retail_menu.js",
     "/assets/retail_store/js/shop_front.js",
     "/assets/retail_store/js/shop_checkout.js",
+    "/assets/retail_store/js/shop_search.js",
+    "/assets/retail_store/js/shop_listing.js",
 ]
 
 # One menu for the web pages of the retail apps, by role. Other apps add entries with
@@ -504,3 +508,27 @@ jinja = {
 
 # Guests opening / see the shop home. Logged-in users keep their own home page.
 before_request = ["retail_store.webshop.portal.set_guest_home"]
+on_session_creation = ["retail_store.webshop.portal.on_session_creation"]
+
+has_website_permission = {
+    "Sales Order": "retail_store.webshop.permissions.has_website_permission",
+    "Sales Invoice": "retail_store.webshop.permissions.has_website_permission",
+    "Delivery Note": "retail_store.webshop.permissions.has_website_permission",
+    "Payment Request": "retail_store.webshop.permissions.has_website_permission",
+    "Quotation": "retail_store.webshop.permissions.has_website_permission",
+}
+
+has_permission = {
+    "Sales Order": "retail_store.webshop.permissions.has_permission",
+    "Sales Invoice": "retail_store.webshop.permissions.has_permission",
+    "Delivery Note": "retail_store.webshop.permissions.has_permission",
+    "Payment Request": "retail_store.webshop.permissions.has_permission",
+    "Quotation": "retail_store.webshop.permissions.has_permission",
+}
+
+permission_query_conditions = {
+    "Sales Order": "retail_store.webshop.permissions.permission_query",
+    "Sales Invoice": "retail_store.webshop.permissions.permission_query",
+    "Delivery Note": "retail_store.webshop.permissions.permission_query",
+    "Payment Request": "retail_store.webshop.permissions.payment_request_query",
+}

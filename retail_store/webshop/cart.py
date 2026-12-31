@@ -134,7 +134,31 @@ def item_available(item_code: str) -> bool:
 	wi = frappe.db.get_value("Website Item", {"item_code": item_code}, ["published", "name"], as_dict=True)
 	if not wi or not cint(wi.published):
 		return False
+	if cint(frappe.db.get_value("Item", item_code, "has_variants")):
+		return False
 	return not cint(frappe.db.get_value("Item", item_code, "disabled"))
+
+
+def _allow_not_in_stock() -> bool:
+	return bool(cint(webshop_settings().allow_items_not_in_stock))
+
+
+def validate_qty(item_code: str, qty: float) -> float:
+	qty = flt(qty)
+	if qty <= 0:
+		frappe.throw(_("Enter a quantity of 1 or more."))
+	if _allow_not_in_stock():
+		return qty
+	from retail_store.webshop.catalog import available_qty
+
+	stock = available_qty(item_code)
+	if stock is None:
+		return qty
+	if stock <= 0:
+		frappe.throw(_("This product is out of stock."))
+	if qty > stock:
+		frappe.throw(_("Only {0} left in stock.").format(cint(stock) if stock == cint(stock) else stock))
+	return qty
 
 
 def priced_cart(cart, shipping_amount: float = 0.0) -> dict:
@@ -195,15 +219,17 @@ def _check_item(item_code: str) -> None:
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def add_to_cart(item_code: str, qty: float = 1):
 	_check_item(item_code)
-	qty = flt(qty) or 1
+	qty = flt(qty)
+	if qty <= 0:
+		frappe.throw(_("Enter a quantity of 1 or more."))
 	cart = get_cart(create=True)
 	items = cart_items(cart)
 	for row in items:
 		if row.get("item_code") == item_code:
-			row["qty"] = flt(row.get("qty")) + qty
+			row["qty"] = validate_qty(item_code, flt(row.get("qty")) + qty)
 			break
 	else:
-		items.append({"item_code": item_code, "qty": qty})
+		items.append({"item_code": item_code, "qty": validate_qty(item_code, qty)})
 	save_items(cart, items)
 	return {"count": priced_cart(cart)["count"]}
 
@@ -212,20 +238,31 @@ def add_to_cart(item_code: str, qty: float = 1):
 def update_cart(item_code: str, qty: float = 0, with_items: int = 0, additional_notes: str | None = None):
 	"""Drop-in replacement for the Webshop update_cart, open to guests."""
 	qty = flt(qty)
-	cart = get_cart(create=qty > 0)
+	if qty <= 0:
+		frappe.throw(_("Enter a quantity of 1 or more. Use Remove to take the item out of the cart."))
+	_check_item(item_code)
+	qty = validate_qty(item_code, qty)
+	cart = get_cart(create=True)
 	if not cart:
 		return {"name": None, "count": 0}
 	items = cart_items(cart)
-	if qty <= 0:
-		items = [r for r in items if r.get("item_code") != item_code]
+	for row in items:
+		if row.get("item_code") == item_code:
+			row["qty"] = qty
+			break
 	else:
-		_check_item(item_code)
-		for row in items:
-			if row.get("item_code") == item_code:
-				row["qty"] = qty
-				break
-		else:
-			items.append({"item_code": item_code, "qty": qty})
+		items.append({"item_code": item_code, "qty": qty})
+	save_items(cart, items)
+	return {"name": cart.name, "count": priced_cart(cart)["count"]}
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def remove_from_cart(item_code: str):
+	"""Remove a line. Quantity 0 on update_cart is rejected so a typed 0 cannot drop the line."""
+	cart = get_cart()
+	if not cart:
+		return {"name": None, "count": 0}
+	items = [r for r in cart_items(cart) if r.get("item_code") != item_code]
 	save_items(cart, items)
 	return {"name": cart.name, "count": priced_cart(cart)["count"]}
 
@@ -243,14 +280,46 @@ def hidden_catalog_items() -> list[str]:
 
 
 @frappe.whitelist(allow_guest=True)
+def search_products(query):
+	"""Webshop search without hidden catalog items or unsellable templates."""
+	from webshop.templates.pages.product_search import search as original
+
+	result = original(query) or {}
+	hidden = set(hidden_catalog_items())
+	from retail_store.webshop.catalog import unsellable_templates
+
+	hidden.update(unsellable_templates())
+	if hidden:
+		result["product_results"] = [
+			row for row in (result.get("product_results") or []) if row.get("item_code") not in hidden
+		]
+	return result
+
+
+@frappe.whitelist(allow_guest=True)
 def get_product_filter_data(query_args=None):
 	"""Webshop listing without items marked Hide From Catalog (the $1 test item)."""
 	from webshop.webshop.api import get_product_filter_data as original
 
+	if isinstance(query_args, str):
+		try:
+			query_args = json.loads(query_args)
+		except Exception:
+			query_args = {}
+	query_args = query_args or {}
+	extras = any(query_args.get(k) not in (None, "", 0, "0") for k in ("sort", "min_price", "max_price", "in_stock"))
+	if extras:
+		from retail_store.webshop.catalog import apply_listing_options, full_listing
+
+		result = apply_listing_options(full_listing(query_args), query_args)
+		settings = (result or {}).get("settings") or {}
+		page = cint(getattr(settings, "products_per_page", None) or (settings.get("products_per_page") if hasattr(settings, "get") else None) or 6)
+		start = cint(query_args.get("start") or 0)
+		items = list(result.get("items") or [])
+		result["items_count"] = len(items)
+		result["items"] = items[start : start + page]
+		return result
 	result = original(query_args)
-	hidden = set(hidden_catalog_items())
-	if hidden and isinstance(result, dict) and result.get("items"):
-		before = len(result["items"])
-		result["items"] = [i for i in result["items"] if i.get("item_code") not in hidden]
-		result["items_count"] = max(0, cint(result.get("items_count")) - (before - len(result["items"])))
-	return result
+	from retail_store.webshop.catalog import apply_listing_options
+
+	return apply_listing_options(result, query_args)

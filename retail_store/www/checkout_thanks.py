@@ -13,6 +13,8 @@ def get_context(context):
 	key = frappe.form_dict.get("key")
 	data = thanks_context(order, key) if order and key else None
 	if not data:
-		raise frappe.DoesNotExistError
+		context.missing_order = 1
+		context.title = "Order not found"
+		return context
 	context.update(data)
 	return context

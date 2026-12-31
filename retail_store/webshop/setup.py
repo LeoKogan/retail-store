@@ -20,6 +20,9 @@ from frappe.utils import cint, flt
 TEST_ITEM_CODE = "HELCIM-TEST-1"
 TEST_ITEM_NAME = "Helcim checkout test - $1"
 TEST_ITEM_ROUTE = "products/helcim-checkout-test-1"
+TEST_ITEM_PUBLIC_DESCRIPTION = "A $1 item used to test checkout. Not a product for sale."
+TEST_ITEM_INTERNAL_NOTE = "Remove with retail_store.webshop.setup.remove_test_item."
+TEST_ITEM_IMAGE = "/assets/retail_store/images/shop_placeholder.svg"
 
 # Storefront category label -> (Item Group name, route). Labels match the
 # Website Settings top bar and the Shop Front category tiles.
@@ -258,6 +261,10 @@ def setup_webshop_settings(gateways: dict) -> None:
 		# Show one card per product (the template), not one per variant.
 		ws.hide_variants = 1
 		changed = True
+	if not cint(ws.enable_variants):
+		# Template pages need the variant picker so shoppers can buy a priced variant.
+		ws.enable_variants = 1
+		changed = True
 	if ws.payment_success_url != "Orders":
 		ws.payment_success_url = "Orders"
 		changed = True
@@ -433,7 +440,7 @@ def ensure_test_item() -> str | None:
 				"is_stock_item": 0,
 				"is_sales_item": 1,
 				"include_item_in_manufacturing": 0,
-				"description": "Temporary item for the $1 Helcim checkout test. Remove with retail_store.webshop.setup.remove_test_item.",
+				"description": TEST_ITEM_INTERNAL_NOTE,
 			}
 		).insert(ignore_permissions=True)
 	price_list = frappe.db.get_single_value("Webshop Settings", "price_list") or "Standard Selling"
@@ -451,24 +458,165 @@ def ensure_test_item() -> str | None:
 				"selling": 1,
 			}
 		).insert(ignore_permissions=True)
+	if frappe.db.get_value("Item", TEST_ITEM_CODE, "description") != TEST_ITEM_INTERNAL_NOTE:
+		frappe.db.set_value("Item", TEST_ITEM_CODE, "description", TEST_ITEM_INTERNAL_NOTE)
 	wi = frappe.db.get_value("Website Item", {"item_code": TEST_ITEM_CODE}, "name")
+	public = {
+		"published": 1,
+		"hide_from_catalog": 1,
+		"route": TEST_ITEM_ROUTE,
+		"short_description": TEST_ITEM_PUBLIC_DESCRIPTION,
+		"web_long_description": TEST_ITEM_PUBLIC_DESCRIPTION,
+		"description": TEST_ITEM_PUBLIC_DESCRIPTION,
+		"website_image": TEST_ITEM_IMAGE,
+	}
 	if not wi:
 		doc = frappe.get_doc(
 			{
 				"doctype": "Website Item",
 				"item_code": TEST_ITEM_CODE,
 				"web_item_name": TEST_ITEM_NAME,
-				"published": 1,
-				"route": TEST_ITEM_ROUTE,
-				"hide_from_catalog": 1,
-				"short_description": "Test item for the Helcim checkout. Not a product for sale.",
+				**public,
 			}
 		)
 		doc.insert(ignore_permissions=True)
 		wi = doc.name
 	else:
-		frappe.db.set_value("Website Item", wi, {"published": 1, "hide_from_catalog": 1, "route": TEST_ITEM_ROUTE})
+		frappe.db.set_value("Website Item", wi, public)
 	return wi
+
+
+def _webshop_price_list() -> str:
+	return frappe.db.get_single_value("Webshop Settings", "price_list") or "Standard Selling"
+
+
+def _has_selling_price(item_code: str, price_list: str) -> bool:
+	return flt(
+		frappe.db.get_value(
+			"Item Price",
+			{"item_code": item_code, "price_list": price_list, "selling": 1},
+			"price_list_rate",
+			order_by="valid_from desc",
+		)
+	) > 0
+
+
+def _ensure_variant_website_item(item_code: str) -> str | None:
+	existing = frappe.db.get_value("Website Item", {"item_code": item_code}, "name")
+	if existing:
+		return existing
+	item = frappe.get_doc("Item", item_code)
+	try:
+		from webshop.webshop.doctype.website_item.website_item import make_website_item
+
+		make_website_item(item, save=True)
+	except Exception:
+		doc = frappe.get_doc(
+			{
+				"doctype": "Website Item",
+				"item_code": item.item_code,
+				"web_item_name": item.item_name,
+				"item_name": item.item_name,
+				"item_group": item.item_group,
+				"variant_of": item.variant_of,
+				"published": 0,
+			}
+		)
+		doc.flags.ignore_permissions = True
+		doc.insert(ignore_permissions=True)
+	return frappe.db.get_value("Website Item", {"item_code": item_code}, "name")
+
+
+def ensure_portal_permissions() -> None:
+	"""Let the Customer role read its own orders. Row filters keep other customers out."""
+	from frappe.permissions import add_permission, update_permission_property
+
+	for doctype in ("Sales Order", "Sales Invoice", "Delivery Note", "Payment Request", "Quotation"):
+		if not frappe.db.exists("DocType", doctype):
+			continue
+		existing = frappe.db.exists(
+			"Custom DocPerm", {"parent": doctype, "role": "Customer", "permlevel": 0}
+		) or frappe.db.exists("DocPerm", {"parent": doctype, "role": "Customer", "permlevel": 0})
+		if not existing:
+			try:
+				add_permission(doctype, "Customer", 0)
+			except Exception:
+				continue
+		for ptype in ("read", "print", "email", "select"):
+			try:
+				update_permission_property(doctype, "Customer", 0, ptype, 1)
+			except Exception:
+				pass
+		for ptype in ("write", "create", "delete", "submit", "cancel", "amend"):
+			try:
+				update_permission_property(doctype, "Customer", 0, ptype, 0)
+			except Exception:
+				pass
+
+
+def setup_variants() -> dict:
+	"""Enable variant selection and publish priced variants. Idempotent. Deletes nothing.
+
+	Templates stay on the listing (hide_variants). A template with no priced
+	variant is unpublished so it does not appear as an unsellable card.
+	"""
+	if not frappe.db.exists("DocType", "Website Item"):
+		return {}
+	if frappe.db.exists("DocType", "Webshop Settings"):
+		ws = frappe.get_single("Webshop Settings")
+		changed = False
+		if not cint(ws.enable_variants):
+			ws.enable_variants = 1
+			changed = True
+		if not cint(ws.hide_variants):
+			ws.hide_variants = 1
+			changed = True
+		if changed:
+			ws.flags.ignore_permissions = True
+			ws.save(ignore_permissions=True)
+
+	price_list = _webshop_price_list()
+	published_variants = 0
+	unpublished_templates = 0
+	kept_templates = 0
+
+	templates = frappe.get_all(
+		"Item",
+		filters={"has_variants": 1, "disabled": 0},
+		fields=["name", "item_name"],
+	)
+	for template in templates:
+		priced = []
+		for variant in frappe.get_all(
+			"Item",
+			filters={"variant_of": template.name, "disabled": 0},
+			pluck="name",
+		):
+			if not _has_selling_price(variant, price_list):
+				continue
+			wi = _ensure_variant_website_item(variant)
+			if not wi:
+				continue
+			if not cint(frappe.db.get_value("Website Item", wi, "published")):
+				frappe.db.set_value("Website Item", wi, "published", 1)
+				frappe.db.set_value("Item", variant, "published_in_website", 1)
+				published_variants += 1
+			priced.append(variant)
+		template_wi = frappe.db.get_value("Website Item", {"item_code": template.name}, "name")
+		if not template_wi:
+			continue
+		if priced:
+			kept_templates += 1
+			continue
+		if cint(frappe.db.get_value("Website Item", template_wi, "published")):
+			frappe.db.set_value("Website Item", template_wi, "published", 0)
+			unpublished_templates += 1
+
+	return {
+		"published_variants": published_variants,
+		"unpublished_templates": unpublished_templates,
+		"kept_templates": kept_templates,
+	}
 
 
 def remove_test_item() -> None:
@@ -505,6 +653,8 @@ def setup_all(company: str | None = None, preserve_credentials: bool = False, in
 	gateways = setup_payment_gateways(company, preserve_credentials=preserve_credentials) if company else {}
 	setup_webshop_settings(gateways)
 	setup_categories()
+	setup_variants()
+	ensure_portal_permissions()
 	setup_navigation()
 	if include_test_item:
 		ensure_test_item()

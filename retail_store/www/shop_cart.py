@@ -14,4 +14,7 @@ def get_context(context):
 	context.cart = cart_api.priced_cart(cart) if cart else cart_api.priced_cart(None)
 	context.loyalty = loyalty_offer()
 	context.logged_in = frappe.session.user != "Guest"
+	from retail_store.webshop.portal import signup_disabled
+
+	context.signup_disabled = signup_disabled()
 	return context

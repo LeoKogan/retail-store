@@ -293,6 +293,24 @@ def _ensure_address(customer: str, addr: dict, kind: str, full_name: str, phone:
 	return doc.name
 
 
+def fulfillment_banner() -> str:
+	"""Checkout banner text from Retail Store Settings flags. Does not change shipping methods."""
+	from retail_store.site_branding import setting
+
+	parts = []
+	pickup = setting("web_pickup_label") or "Pick up in store"
+	parts.append(pickup)
+	if cint(frappe.db.get_single_value("Retail Store Settings", "enable_local_delivery")):
+		label = setting("local_delivery_label") or "Local delivery"
+		minimum = flt(setting("local_delivery_free_minimum") or 0)
+		parts.append(label if not minimum else f"Free {label.split('(')[0].strip()} ${ _money(minimum) }+")
+	if cint(frappe.db.get_single_value("Retail Store Settings", "enable_national_shipping")):
+		label = setting("national_shipping_label") or "Standard shipping"
+		minimum = flt(setting("national_shipping_free_minimum") or 0)
+		parts.append(label if not minimum else f"Free {label.split('(')[0].strip()} ${ _money(minimum) }+")
+	return " · ".join(parts)
+
+
 def checkout_context() -> dict:
 	cart = cart_api.get_cart()
 	priced = cart_api.priced_cart(cart) if cart else cart_api.priced_cart(None)
@@ -309,6 +327,9 @@ def checkout_context() -> dict:
 		"loyalty": loyalty_offer(),
 		"provinces": PROVINCES,
 		"shipping_methods": shipping_methods(priced["subtotal"], None, None),
+		"fulfillment_banner": fulfillment_banner(),
+		"pickup_only": not cint(frappe.db.get_single_value("Retail Store Settings", "enable_local_delivery"))
+		and not cint(frappe.db.get_single_value("Retail Store Settings", "enable_national_shipping")),
 	}
 
 

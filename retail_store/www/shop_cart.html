@@ -16,7 +16,7 @@
 							<div class="text-muted small">{{ line.formatted_rate }}</div>
 						</td>
 						<td><input type="number" min="1" class="form-control rs-qty" value="{{ line.qty | int }}" aria-label="Quantity"></td>
-						<td class="text-right">{{ line.formatted_amount }}</td>
+						<td class="text-right rs-cart-price">{{ line.formatted_amount }}</td>
 						<td><button class="btn btn-link rs-remove" type="button">Remove</button></td>
 					</tr>
 				{% endfor %}
@@ -36,9 +36,15 @@
 			</div>
 			{% if not logged_in %}
 			<div class="frappe-card p-4 mt-3 rs-account-offer">
+				{% if signup_disabled %}
+				<h6>Sign in to check out</h6>
+				{% if loyalty %}<p class="small mb-2">{{ loyalty.text | e }}</p>{% endif %}
+				<p class="small text-muted">You can also check out as a guest.</p>
+				{% else %}
 				<h6>Create an account</h6>
 				{% if loyalty %}<p class="small mb-2">{{ loyalty.text | e }}</p>{% endif %}
 				<p class="small text-muted">Optional. You can check out as a guest.</p>
+				{% endif %}
 				<a class="btn btn-default btn-sm" href="/login?redirect-to=/checkout">Sign in</a>
 			</div>
 			{% endif %}
@@ -54,19 +60,36 @@
 </div>
 <script>
 (function () {
+	function showCartError(r) {
+		var msg = "Please check the quantity and try again.";
+		try {
+			var msgs = JSON.parse((r && r.responseJSON && r.responseJSON._server_messages) || "[]").map(function (m) { return JSON.parse(m).message; });
+			if (msgs.length) msg = msgs.join(" ");
+		} catch (e) {}
+		window.alert(msg);
+		window.location.reload();
+	}
 	function update(code, qty) {
 		frappe.call({
 			method: "retail_store.webshop.cart.update_cart",
 			args: { item_code: code, qty: qty },
-			callback: function () { window.location.reload(); }
+			callback: function () { window.location.reload(); },
+			error: showCartError
 		});
 	}
 	document.querySelectorAll("#rs-cart tbody tr").forEach(function (tr) {
 		var code = tr.getAttribute("data-item-code");
 		tr.querySelector(".rs-qty").addEventListener("change", function (e) {
-			update(code, Math.max(0, parseInt(e.target.value || "0", 10)));
+			update(code, parseInt(e.target.value || "0", 10));
 		});
-		tr.querySelector(".rs-remove").addEventListener("click", function () { update(code, 0); });
+		tr.querySelector(".rs-remove").addEventListener("click", function () {
+			frappe.call({
+				method: "retail_store.webshop.cart.remove_from_cart",
+				args: { item_code: code },
+				callback: function () { window.location.reload(); },
+				error: showCartError
+			});
+		});
 	});
 })();
 </script>
