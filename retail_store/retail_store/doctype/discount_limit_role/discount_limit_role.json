@@ -1,0 +1,44 @@
+{
+ "actions": [],
+ "creation": "2026-12-30 09:30:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "istable": 1,
+ "track_changes": 1,
+ "field_order": [
+  "role",
+  "max_manual_discount",
+  "unlimited"
+ ],
+ "fields": [
+  {
+   "fieldname": "role",
+   "fieldtype": "Link",
+   "label": "Role",
+   "options": "Role",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "max_manual_discount",
+   "fieldtype": "Percent",
+   "label": "Max manual discount %",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "unlimited",
+   "fieldtype": "Check",
+   "label": "Unlimited",
+   "default": "0",
+   "in_list_view": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-30 09:30:00.000000",
+ "module": "Retail Store",
+ "name": "Discount Limit Role",
+ "permissions": [],
+ "sort_field": "idx",
+ "sort_order": "ASC"
+}

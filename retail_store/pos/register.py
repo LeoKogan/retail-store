@@ -16,9 +16,19 @@ from frappe.utils import cint, flt, today
 from retail_store.pos.access import allow_add_product, check_profile, parse_json, require_till
 from retail_store.pos.cash import _profile_modes, list_pos_profiles
 from retail_store.pos.cash_rounding import apply_cash_rounding, rounding_preview
-from retail_store.pos.discounts import get_discount_limit, validate_invoice as validate_discount
+from retail_store.pos.discounts import get_discount_limit, manager_can_give_larger_discount
+from retail_store.pos.discounts import validate_invoice as validate_discount
 from retail_store.pos.gift_cards import get_expired_mode, get_mode_of_payment as gift_card_mode
-from retail_store.pos.helcim import assert_no_open_card_attempts, is_card_mode
+from retail_store.pos.exchange import EXCHANGE_MODE, clearing_of, check_returnable, quantities_left
+from retail_store.pos.helcim import (
+	assert_no_live_card_attempt,
+	assert_no_open_card_attempts,
+	has_live_card_attempt,
+	is_card_mode,
+	timeout_seconds,
+)
+from retail_store.pos.line_pricing import require_item_prices
+from retail_store.pos.opening_status import opening_status, require_current_opening
 from retail_store.pos.payments import cap_non_cash, change_due, money, remaining
 from retail_store.pos.tenders import check_payments, is_accepted, is_drawer_cash, receive_cash
 from retail_store.store_credit import get_mode_of_payment as store_credit_mode
@@ -28,14 +38,48 @@ DISPLAY_KEY = "retail_web_pos_display"
 SALE = "Sales Invoice"
 
 
-def _open_shift(user: str | None = None):
+def _open_shift(user: str | None = None, pos_profile: str | None = None):
+	"""Open POS Opening Entry for this cashier, or for their profile if another user opened it.
+
+	Shared register opening, as on the PR 22 register: a cashier can sell on a register
+	that a colleague opened, instead of being told to open it again.
+	"""
 	user = user or frappe.session.user
-	return frappe.db.get_value(
+	fields = ["name", "pos_profile", "company", "period_start_date", "user"]
+	own = frappe.db.get_value(
 		"POS Opening Entry",
 		{"user": user, "status": "Open", "docstatus": 1},
-		["name", "pos_profile", "company", "period_start_date"],
+		fields,
 		as_dict=True,
 	)
+	if own and (not pos_profile or own.pos_profile == pos_profile):
+		return own
+	profile = pos_profile
+	if not profile:
+		profiles = list_pos_profiles()
+		profile = _preferred_profile(profiles, own)
+	if not profile:
+		return own
+	shared = frappe.db.get_value(
+		"POS Opening Entry",
+		{"pos_profile": profile, "status": "Open", "docstatus": 1},
+		fields,
+		as_dict=True,
+		order_by="period_start_date desc",
+	)
+	return shared or own
+
+
+def _preferred_profile(profiles: list[str], shift) -> str | None:
+	"""The open register, else the person's default one, else the first they may use."""
+	if shift:
+		return shift.pos_profile
+	if not profiles:
+		return None
+	default = frappe.db.get_value(
+		"POS Profile User", {"user": frappe.session.user, "default": 1, "parent": ["in", profiles]}, "parent"
+	)
+	return default or profiles[0]
 
 
 def _profile_doc(pos_profile: str):
@@ -74,12 +118,14 @@ def _serialize_item(item_code: str, profile) -> dict:
 	)
 	if not item:
 		frappe.throw(_("Item {0} was not found.").format(item_code))
+	rate = _item_price(item.item_code, profile.selling_price_list)
 	return {
 		"item_code": item.item_code,
 		"item_name": item.item_name,
 		"stock_uom": item.stock_uom,
 		"image": item.image,
-		"rate": _item_price(item.item_code, profile.selling_price_list),
+		"rate": rate,
+		"open_price": rate <= 0,  # the cashier types the price
 		"available_qty": _available_qty(item.item_code, profile.warehouse),
 		"disabled": item.disabled,
 	}
@@ -101,6 +147,40 @@ def _publish_display(pos_profile: str, payload: dict) -> None:
 	frappe.cache().set_value(f"{DISPLAY_KEY}:{pos_profile}", payload)
 
 
+def _display_pricing(doc):
+	"""Pre-tax whole-sale discount and taxes from the same ERPNext calculation.
+
+	ERPNext stores a Grand Total discount including tax, and keeps tax_amount
+	at its value before that discount. The stored invoice is left unchanged.
+	"""
+	discount = doc.discount_amount
+	taxes = [
+		{"description": t.description, "rate": t.rate, "tax_amount": t.tax_amount}
+		for t in (doc.taxes or [])
+	]
+	if (
+		flt(discount)
+		and doc.get("apply_discount_on") == "Grand Total"
+		and not cint(doc.get("is_cash_or_non_trade_discount"))
+		and doc.taxes
+	):
+		distributed = [row.get("distributed_discount_amount") for row in doc.items]
+		adjusted = [t.get("tax_amount_after_discount_amount") for t in doc.taxes]
+		inclusive = any(cint(t.get("included_in_print_rate")) for t in doc.taxes)
+		if all(value is not None for value in adjusted):
+			if not inclusive:
+				discount = flt(
+					sum(flt(row.amount) for row in doc.items) - flt(doc.net_total), 2
+				)
+			elif any(value is not None for value in distributed):
+				discount = flt(sum(flt(value) for value in distributed), 2)
+			else:
+				return discount, taxes
+			for tax, value in zip(taxes, adjusted):
+				tax["tax_amount"] = value
+	return discount, taxes
+
+
 def _invoice_payload(doc) -> dict:
 	items = []
 	for row in doc.items:
@@ -112,13 +192,12 @@ def _invoice_payload(doc) -> dict:
 				"rate": row.rate,
 				"price_list_rate": row.price_list_rate,
 				"discount_percentage": row.discount_percentage,
+				"discount_amount": row.get("discount_amount"),
+				"is_free_item": cint(row.get("is_free_item")),
 				"amount": row.amount,
 			}
 		)
-	taxes = [
-		{"description": t.description, "rate": t.rate, "tax_amount": t.tax_amount}
-		for t in (doc.taxes or [])
-	]
+	display_discount, taxes = _display_pricing(doc)
 	payments = [
 		{
 			"mode_of_payment": p.mode_of_payment,
@@ -128,11 +207,16 @@ def _invoice_payload(doc) -> dict:
 			"reference_no": p.get("reference_no"),
 		}
 		for p in (doc.payments or [])
-		if flt(p.amount)
+		if flt(p.amount) and p.mode_of_payment != EXCHANGE_MODE
 	]
+	returned = clearing_of(doc)
 	payable = money(flt(doc.grand_total) - flt(doc.write_off_amount))  # less the cents rounded off for cash
+	due = money(payable - returned)
 	return {
 		"name": doc.name,
+		"doctype": doc.doctype,
+		"posting_date": str(doc.posting_date) if doc.get("posting_date") else None,
+		"posting_time": str(doc.posting_time) if doc.get("posting_time") is not None else None,
 		"customer": doc.customer,
 		"customer_name": doc.customer_name,
 		"pos_profile": doc.pos_profile,
@@ -143,6 +227,7 @@ def _invoice_payload(doc) -> dict:
 		"total_taxes_and_charges": doc.total_taxes_and_charges,
 		"grand_total": doc.grand_total,
 		"discount_amount": doc.discount_amount,
+		"display_discount_amount": display_discount,
 		"additional_discount_percentage": doc.additional_discount_percentage,
 		"coupon_code": doc.get("coupon_code"),
 		"pricing_rule": doc.get("retail_pricing_rule"),
@@ -150,10 +235,12 @@ def _invoice_payload(doc) -> dict:
 		"remarks": doc.remarks,
 		"taxes_and_charges": doc.taxes_and_charges,
 		"item_count": sum(flt(i["qty"]) for i in items),
-		"remaining": remaining(payable, payments),
-		"change": change_due(payable, payments),
+		"remaining": remaining(due, payments),
+		"change": change_due(due, payments),
 		"docstatus": doc.docstatus,
 		"payable": payable,
+		"rounding_adjustment": money(payable - flt(doc.grand_total)),
+		"exchange_credit": returned,
 	}
 
 
@@ -172,6 +259,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 		frappe.throw(_("Set a walk-in Customer on the POS Profile, or add a customer to the sale."))
 
 	doc.customer = customer
+	doc.customer_group = frappe.db.get_value("Customer", customer, "customer_group")
 	doc.company = profile.company
 	doc.pos_profile = profile.name
 	doc.is_pos = 1
@@ -186,8 +274,20 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	doc.remarks = (data.get("remarks") or "").strip() or None
 	if data.get("coupon_code") and doc.meta.has_field("coupon_code"):
 		doc.coupon_code = data.get("coupon_code")
-	from retail_store.pos.register_discounts import ensure_manual_discount_logged, write_discount_log
+	from retail_store.pos.line_pricing import (
+		apply_lines,
+		check_cart_discounts,
+		prepare_lines,
+		write_line_discount_log,
+	)
+	from retail_store.pos.manual_sale_discount import apply_manual_sale_discount
+	from retail_store.pos.register_discounts import (
+		ensure_manual_discount_logged,
+		validate_selected_discount,
+		write_discount_log,
+	)
 
+	check_cart_discounts(data, profile)
 	ensure_manual_discount_logged(data)
 	write_discount_log(doc, data)
 	if data.get("additional_discount_percentage"):
@@ -216,6 +316,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 				"rate": flt(row.get("rate")) if row.get("rate") not in (None, "") else None,
 				"discount_percentage": flt(row.get("discount_percentage")),
 				"warehouse": profile.warehouse,
+				"retail_line_note": (row.get("note") or "").strip() or None,
 			},
 		)
 
@@ -229,7 +330,13 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	elif profile.taxes_and_charges:
 		doc.taxes_and_charges = profile.taxes_and_charges
 
+	# The price list gives an item's price. A line the cashier changed, or an item without a
+	# price, uses the cart's values, checked in line_pricing.
+	line_prices = prepare_lines(doc, data, profile)
+	for item, values in line_prices:
+		item.price_list_rate = values["price_list_rate"]
 	doc.set_missing_values()
+	apply_lines(line_prices)
 	if doc.taxes_and_charges and not doc.taxes:
 		from erpnext.controllers.accounts_controller import get_taxes_and_charges
 
@@ -238,16 +345,45 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	if not doc.taxes_and_charges:
 		doc.taxes = []
 	doc.calculate_taxes_and_totals()
-	from retail_store.pos.register_discounts import validate_selected_discount
+	if not doc.ignore_pricing_rule:
+		from erpnext.accounts.doctype.pricing_rule.utils import apply_pricing_rule_on_transaction
 
+		apply_pricing_rule_on_transaction(doc)
+		apply_lines(line_prices)
+		doc.calculate_taxes_and_totals()
+
+	# Saving fills in the lines again, so the before_validate hook restores these prices.
+	doc.flags.retail_line_pricing = True
+	doc.flags.retail_cart = data
+	doc.flags.retail_line_prices = line_prices
+	write_line_discount_log(doc, data, line_prices)
 	validate_selected_discount(doc)
+	apply_manual_sale_discount(doc, data)
 	validate_discount(doc)
 
-	_set_payments(doc, data.get("payments"))
+	_refuse_hidden_modes(data.get("payments"), profile)
+	_set_payments(doc, data.get("payments"), _exchange_credit(data))
 	return doc
 
 
-def _set_payments(doc, payments) -> None:
+def _exchange_credit(data: dict) -> float:
+	if not data.get("exchange"):
+		return 0.0
+	from retail_store.pos.exchange import build_return, credit_of, ensure_exchange_clearing
+
+	doc = build_return(data["exchange"], data["pos_profile"])[1]
+	ensure_exchange_clearing(doc.company)
+	return credit_of(doc)
+
+
+def _refuse_hidden_modes(payments, profile) -> None:
+	for pay in payments or []:
+		mode = pay.get("mode_of_payment")
+		if mode and flt(pay.get("amount")) and _mode_hidden(profile, mode):
+			frappe.throw(_("{0} is hidden on this till and cannot be used for a new payment.").format(mode))
+
+
+def _set_payments(doc, payments, exchange_credit=0) -> None:
 	check_payments(payments, invoice=doc.get("name"))
 	rows = {row.mode_of_payment: row for row in doc.payments}  # the methods of the POS Profile
 	for row in doc.payments:
@@ -266,6 +402,12 @@ def _set_payments(doc, payments) -> None:
 		row.gift_card = pay.get("gift_card")
 		row.helcim_transaction = pay.get("helcim_transaction")
 		row.reference_no = pay.get("reference_no")
+	if exchange_credit:
+		# What the customer gets back for the returned items pays for these first.
+		doc.append(
+			"payments",
+			{"mode_of_payment": EXCHANGE_MODE, "amount": min(exchange_credit, money(doc.grand_total))},
+		)
 	apply_cash_rounding(doc)
 	doc.calculate_taxes_and_totals()
 
@@ -275,22 +417,40 @@ def _get_draft(name: str):
 	doc = frappe.get_doc(SALE, name)
 	check_profile(doc.pos_profile)
 	if cint(doc.docstatus) != 0 or not cint(doc.get("retail_web_register")):
-		frappe.throw(_("Sale {0} is no longer a draft of the web register.").format(name))
+		from retail_store.pos.helcim import is_legacy_card_draft
+		if not is_legacy_card_draft(doc):
+			frappe.throw(_("Sale {0} is no longer a draft of the web register.").format(name))
 	return doc
 
 
 def _hold(doc, shift, device_id=None) -> None:
 	"""Tie a draft to this shift and browser, so it can be continued or cleared at closing."""
+	cart = {key: value for key, value in (doc.flags.retail_cart or {}).items() if key not in ("payments", "name")}
+	doc.retail_cart = frappe.as_json(cart, indent=None)
 	doc.retail_parked = 1
 	doc.retail_device_id = device_id or doc.get("retail_device_id")
 	doc.retail_opening_entry = shift.name
 
 
 def _need_shift(pos_profile):
-	shift = _open_shift()
-	if not shift or shift.pos_profile != pos_profile:
-		frappe.throw(_("Open the register {0} first.").format(pos_profile))
+	shift = _open_shift(pos_profile=pos_profile)
+	message = sale_opening_error(shift, pos_profile)
+	if message:
+		frappe.throw(_(message))
+	require_current_opening(pos_profile, shift, shift_loaded=True)
 	return shift
+
+
+def sale_opening_error(shift, pos_profile: str | None) -> str | None:
+	"""Why a sale must be refused, or None when this cashier has the register open."""
+	if not shift:
+		return "Open the register before taking a payment."
+	if shift.get("pos_profile") != pos_profile:
+		return (
+			f"Open the register for {pos_profile} before taking a payment. "
+			f"Your open register is {shift.get('pos_profile')}."
+		)
+	return None
 
 
 @frappe.whitelist()
@@ -298,8 +458,9 @@ def get_boot() -> dict:
 	require_till()
 	shift = _open_shift()
 	profiles = list_pos_profiles()
-	pos_profile = (shift.pos_profile if shift else None) or (profiles[0] if profiles else None)
+	pos_profile = _preferred_profile(profiles, shift)
 	context = {
+		"opening_status": opening_status(shift, pos_profile),
 		"user": frappe.session.user,
 		"full_name": frappe.utils.get_fullname(frappe.session.user),
 		"profiles": profiles,
@@ -311,6 +472,10 @@ def get_boot() -> dict:
 		"expired_gift_card_mode": get_expired_mode(),
 		"can_manage_cash": False,
 		"discount_limit": get_discount_limit(),
+		"discount_manager_override": manager_can_give_larger_discount(),
+		"date_format": frappe.db.get_single_value("System Settings", "date_format") or "yyyy-mm-dd",
+		"time_zone": frappe.utils.get_system_timezone(),
+		"helcim_timeout_seconds": timeout_seconds(),
 	}
 	from retail_store.pos.till_cash import can_manage_till_cash
 
@@ -356,15 +521,17 @@ def _payment_modes(profile) -> list[dict]:
 	gift = gift_card_mode()
 	expired = get_expired_mode()
 	credit = store_credit_mode()
-	for i, mode in enumerate(modes, start=1):
-		mode["n"] = i
+	n = 0
+	for mode in modes:
+		mode["hidden"] = _mode_hidden(profile, mode["mode_of_payment"])
+		n += not mode["hidden"]
+		mode["n"] = n
 		mode["accepted"] = is_accepted(mode["mode_of_payment"])
 		mode["is_card"] = is_card_mode(mode["mode_of_payment"])
 		mode["is_gift_card"] = mode["mode_of_payment"] == gift
 		mode["is_expired_gift_card"] = mode["mode_of_payment"] == expired
 		mode["is_store_credit"] = mode["mode_of_payment"] == credit
 		mode["needs_customer"] = mode["is_store_credit"]
-		mode["hidden"] = _mode_hidden(profile, mode["mode_of_payment"])
 	return modes
 
 
@@ -376,20 +543,20 @@ def _mode_hidden(profile, mode_of_payment: str) -> bool:
 	names = {part.strip().lower() for part in hidden.split(",") if part.strip()}
 	if mode_of_payment.lower() in names:
 		return True
-	# Default: hide Clover until a manager clears the setting.
-	if not names and "clover" in mode_of_payment.lower():
-		return True
-	return False
+	# These belong to other systems. The web till never takes them.
+	name = mode_of_payment.strip().lower()
+	return "clover" in name or "ecom" in name or name in ("credit card", "other")
 
 
 @frappe.whitelist()
-def search_items(query: str, pos_profile: str, limit: int = 20) -> list[dict]:
+def search_items(query: str = "", pos_profile: str | None = None, limit: int = 20) -> list[dict]:
 	"""Match barcode, item code, or name. A barcode scan is an exact hit."""
 	require_till()
-	profile = _profile_doc(pos_profile)
 	query = (query or "").strip()
-	if not query:
+	if not query or not pos_profile:
 		return []
+	profile = _profile_doc(pos_profile)
+	require_current_opening(pos_profile)
 
 	exact = frappe.db.get_value("Item Barcode", {"barcode": query}, "parent")
 	if not exact and frappe.db.exists("Item", query):
@@ -425,7 +592,9 @@ def search_items(query: str, pos_profile: str, limit: int = 20) -> list[dict]:
 @frappe.whitelist()
 def get_item(item_code: str, pos_profile: str) -> dict:
 	require_till()
-	return _serialize_item(item_code, _profile_doc(pos_profile))
+	profile = _profile_doc(pos_profile)
+	require_current_opening(pos_profile)
+	return _serialize_item(item_code, profile)
 
 
 @frappe.whitelist()
@@ -461,11 +630,22 @@ def customer_form_options(pos_profile: str | None = None) -> dict:
 @frappe.whitelist()
 def price_cart(cart=None) -> dict:
 	"""Return taxes and totals for the current cart without parking it."""
+	from retail_store.pos.exchange import preview_exchange
+
 	require_till()
 	data = parse_json(cart, {})
 	check_profile(data.get("pos_profile"))
-	doc = _build_invoice(data)
-	payload = _invoice_payload(doc)
+	require_current_opening(data.get("pos_profile"))
+	exchange = preview_exchange(data)
+	if data.get("items") or not exchange:
+		doc = _build_invoice(data)
+		payload = _invoice_payload(doc)
+	else:
+		payload = {"items": [], "taxes": [], "payments": [], "net_total": 0, "grand_total": 0, "remaining": 0, "item_count": 0}
+	if exchange:
+		exchange["applied"] = payload.get("exchange_credit") or 0
+		exchange["refund"] = money(exchange["credit"] - exchange["applied"])
+		payload["exchange"] = exchange
 	_publish_display(data["pos_profile"], payload)
 	return payload
 
@@ -524,6 +704,13 @@ def list_parked(pos_profile: str, device_id: str | None = None) -> list[dict]:
 		order_by="modified desc",
 		limit=50,
 	)
+	from retail_store.pos.helcim import recoverable_card_drafts
+	by_name = {row.name: row for row in rows}
+	for card_draft in recoverable_card_drafts(pos_profile, device_id):
+		if card_draft.name in by_name:
+			by_name[card_draft.name].update(card_draft=1, card_status=card_draft.card_status)
+		else:
+			rows.append(card_draft)
 	for row in rows:
 		items = frappe.get_all(
 			"Sales Invoice Item",
@@ -541,11 +728,33 @@ def list_parked(pos_profile: str, device_id: str | None = None) -> list[dict]:
 def retrieve_sale(name: str, device_id: str | None = None) -> dict:
 	require_till()
 	doc = _get_draft(name)
+	from retail_store.pos.helcim import _purchases, _saved_cart, is_legacy_card_draft
+	legacy = is_legacy_card_draft(doc)
+	card_attempts = _purchases(name)
+	if not card_attempts:
+		require_current_opening(doc.pos_profile)
 	if device_id and doc.retail_device_id != device_id:
-		frappe.throw(_("This parked sale belongs to another register browser."))
+		if not (card_attempts and (legacy or not doc.get("retail_device_id"))):
+			frappe.throw(_("This parked sale belongs to another register browser."))
+	if device_id and card_attempts and (legacy or not doc.get("retail_device_id")):
+		# Explicit retrieval assigns an unassigned card draft to this browser.
+		frappe.db.set_value(SALE, name, "retail_device_id", device_id, update_modified=False)
+		doc.retail_device_id = device_id
 	payload = _invoice_payload(doc)
 	payload["park_note"] = doc.get("retail_park_note")
 	payload["device_id"] = doc.get("retail_device_id")
+	payload["cart"] = parse_json(doc.get("retail_cart"), None)  # as the cashier entered it
+	if card_attempts:
+		if not payload["cart"] or not payload["cart"].get("items"):
+			payload["cart"] = _saved_cart(doc)
+		opened = next((a for a in card_attempts if a.status in ("Pending", "Timed Out")), None)
+		if opened:
+			payload["card_attempt"] = {
+				"transaction": opened.name,
+				"status": opened.status,
+				"amount": opened.amount,
+				"timeout_seconds": timeout_seconds(),
+			}
 	_publish_display(doc.pos_profile, payload)
 	return payload
 
@@ -572,9 +781,19 @@ def _parked_in(pos_opening_entry: str) -> dict:
 def delete_parked_for_shift(pos_opening_entry: str) -> int:
 	"""Delete the web register's parked drafts of a closed shift. Drafts have no stock or GL."""
 	names = frappe.get_all(SALE, filters=_parked_in(pos_opening_entry), pluck="name")
+	names = [name for name in names if not has_live_card_attempt(name)]  # kept for a manager to settle
+	deleted = 0
+	from retail_store.pos.helcim import _linked_transactions, detach_discarded_card_attempts
 	for name in names:
+		# Keep drafts with timed-out card attempts so the cashier can retrieve and recheck them.
+		linked = _linked_transactions(name)
+		if any(row.status not in ("Cancelled", "Declined") for row in linked):
+			continue
+		if linked:
+			detach_discarded_card_attempts(name)
 		frappe.delete_doc(SALE, name, ignore_permissions=True, force=1)
-	return len(names)
+		deleted += 1
+	return deleted
 
 
 def on_closing_submit(doc, method=None) -> None:
@@ -588,8 +807,12 @@ def discard_sale(name: str | None = None, device_id: str | None = None) -> dict:
 	require_till()
 	if name and frappe.db.exists(SALE, name):
 		doc = _get_draft(name)
-		if device_id and doc.retail_device_id and doc.retail_device_id != device_id:
+		from retail_store.pos.helcim import assert_discard_card_attempts, detach_discarded_card_attempts, is_legacy_card_draft
+		legacy = is_legacy_card_draft(doc)
+		if device_id and doc.retail_device_id and doc.retail_device_id != device_id and not legacy:
 			frappe.throw(_("This parked sale belongs to another register browser."))
+		assert_discard_card_attempts(name, legacy=legacy)
+		detach_discarded_card_attempts(name, legacy=legacy)
 		# Till roles can't delete invoices. This is only ever a draft of the web register.
 		frappe.delete_doc(SALE, name, ignore_permissions=True)
 	return {"ok": True}
@@ -649,12 +872,13 @@ def take_payment(cart=None, tender=None) -> dict:
 	if is_card_mode(mode):
 		frappe.throw(_("Charge the card with Helcim Card, not as a tender."))
 	shift = _need_shift(data.get("pos_profile"))
+	_refuse_hidden_modes([{"mode_of_payment": mode, "amount": amount}], _profile_doc(data["pos_profile"]))
 	payments = list(data.get("payments") or [])
 	check_payments([*payments, {"mode_of_payment": mode, "amount": amount}], invoice=data.get("name"))
 
 	if not is_drawer_cash(mode):
 		priced = _build_invoice({**data, "payments": []})
-		amount = cap_non_cash(amount, remaining(priced.grand_total, payments))
+		amount = cap_non_cash(amount, remaining(flt(priced.grand_total) - clearing_of(priced), payments))
 		if not amount:
 			frappe.throw(_("This sale is already paid."))
 
@@ -663,6 +887,7 @@ def take_payment(cart=None, tender=None) -> dict:
 		row["gift_card"] = tender.get("gift_card")
 	payments.append(row)
 	doc = _build_invoice({**data, "payments": payments}, draft_name=data.get("name"))
+	require_item_prices(doc)
 	_hold(doc, shift, (data.get("device_id") or "").strip())
 	doc.save()
 	payload = _invoice_payload(doc)
@@ -679,20 +904,36 @@ def submit_sale(cart=None, on_account: int | str = 0) -> dict:
 	shift = _need_shift(data.get("pos_profile"))
 
 	if cint(on_account):
+		if data.get("exchange"):
+			frappe.throw(_("An exchange can't go on account. Take a payment, or do the return on its own."))
 		return _submit_on_account(data, shift)
+	if data.get("exchange"):
+		from retail_store.pos.exchange import submit_exchange
 
-	doc = _build_invoice(data, draft_name=data.get("name"))
-	payload = _invoice_payload(doc)
-	if payload["remaining"] > 0.009:
-		frappe.throw(_("The sale still has {0} unpaid.").format(payload["remaining"]))
-	assert_no_open_card_attempts(doc.name)
+		result = submit_exchange(data, shift)
+	else:
+		result = _finish_sale(_build_invoice(data, draft_name=data.get("name")), shift)
+	_publish_display(data["pos_profile"], {"items": [], "grand_total": 0, "item_count": 0, "customer_name": None})
+	return result
+
+
+def check_paid(doc) -> None:
+	require_item_prices(doc)
+	unpaid = _invoice_payload(doc)["remaining"]
+	if unpaid > 0.009:
+		frappe.throw(_("The sale still has {0} unpaid.").format(unpaid))
+
+
+def _finish_sale(doc, shift) -> dict:
+	check_paid(doc)
+	assert_no_open_card_attempts(doc.name, doc.payments)
 	doc.retail_parked = 0
+	doc.retail_cart = None
 	doc.retail_opening_entry = shift.name
 	doc.save()
 	doc.submit()
 	result = _invoice_payload(doc)
 	result["submitted"] = True
-	_publish_display(data["pos_profile"], {"items": [], "grand_total": 0, "item_count": 0, "customer_name": None})
 	return result
 
 
@@ -710,7 +951,10 @@ def _submit_on_account(data: dict, shift) -> dict:
 	payments = [pay for pay in data.get("payments") or [] if flt(pay.get("amount"))]
 	check_payments(payments, cash_only=True)
 
+	if data.get("name"):
+		assert_no_live_card_attempt(data["name"])
 	invoice = _build_invoice({**data, "payments": []})  # checks the discount limit too
+	require_item_prices(invoice)
 	paid = money(sum(flt(pay["amount"]) for pay in payments))
 	if paid >= money(invoice.grand_total):
 		frappe.throw(_("This sale is already paid. Finish it as a normal sale."))
@@ -769,9 +1013,9 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 			return False
 		if filters.get("to_date") and str(row.posting_date) > str(filters["to_date"]):
 			return False
-		if filters.get("from_time") and str(row.posting_time or "") < str(filters["from_time"]):
+		if filters.get("from_time") and _clock(row.posting_time) < str(filters["from_time"]):
 			return False
-		if filters.get("to_time") and str(row.posting_time or "") > str(filters["to_time"]):
+		if filters.get("to_time") and _clock(row.posting_time)[: len(str(filters["to_time"]))] > str(filters["to_time"]):
 			return False
 		if filters.get("customer"):
 			blob = f"{row.get('customer') or ''} {row.get('customer_name') or ''}".lower()
@@ -788,7 +1032,7 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 				return False
 		if filters.get("sold_by") and filters["sold_by"] not in (row.get("owner") or ""):
 			return False
-		if filters.get("status") and _history_status(row) != filters["status"]:
+		if filters.get("status") and _history_status(row).lower() != str(filters["status"]).strip().lower():
 			return False
 		return True
 
@@ -797,7 +1041,7 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 		"status", "owner", "remarks", "pos_profile", "set_warehouse", "is_return", "outstanding_amount",
 		"net_total", "total_taxes_and_charges",
 	]
-	si_fields = pos_fields + ["is_pos", "update_stock"]
+	si_fields = pos_fields + ["is_pos", "update_stock", "retail_exchange_ref", "redeem_loyalty_points"]
 	rows = []
 	for row in frappe.get_all("POS Invoice", filters={"docstatus": 1}, fields=pos_fields, order_by="creation desc", limit=2000):
 		row["doctype"] = "POS Invoice"
@@ -829,7 +1073,7 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 		}
 		rows = [row for row in rows if (row.doctype, row.name) in paid]
 
-	rows.sort(key=lambda r: (str(r.get("posting_date") or ""), str(r.get("posting_time") or ""), r.name), reverse=True)
+	rows.sort(key=lambda r: (str(r.get("posting_date") or ""), _clock(r.get("posting_time")), r.name), reverse=True)
 	total = len(rows)
 	page = rows[start : start + limit]
 	customer_names = {row.customer for row in page if row.customer}
@@ -855,14 +1099,51 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 		row["items"] = frappe.get_all(
 			"POS Invoice Item" if row.doctype == "POS Invoice" else "Sales Invoice Item",
 			filters={"parent": row.name},
-			fields=["item_code", "item_name", "qty", "rate", "amount"],
+			fields=[
+				"name", "item_code", "item_name", "qty", "rate", "amount",
+				"price_list_rate", "discount_percentage", "discount_amount",
+				*(["retail_line_note"] if row.doctype == SALE else []),
+			],
+			order_by="idx asc",
 		)
 		row["payments"] = frappe.get_all(
 			"Sales Invoice Payment",
 			filters={"parent": row.name, "parenttype": row.doctype},
 			fields=["mode_of_payment", "amount"],
 		)
-	return {"rows": page, "total": total, "start": start, "limit": limit}
+		row["exchange_ref"] = row.get("retail_exchange_ref")
+		row["posting_time"] = _clock(row.get("posting_time"))
+	_mark_returnable(page)
+	return {
+		"rows": page,
+		"total": total,
+		"start": start,
+		"limit": limit,
+		"registers": sorted({r.pos_profile for r in rows if r.get("pos_profile")}),
+		"sold_by": sorted({r.owner for r in rows}),
+		"warehouses": sorted({r.set_warehouse for r in rows if r.get("set_warehouse")}),
+		"payment_methods": frappe.get_all("Mode of Payment", filters={"enabled": 1}, pluck="name", order_by="name"),
+		"date_format": frappe.db.get_single_value("System Settings", "date_format") or "yyyy-mm-dd",
+	}
+
+
+def _clock(value) -> str:
+	"""09:05:00, from a time or a timedelta."""
+	return str(value or "").split(".")[0].zfill(8) if value is not None else ""
+
+
+def _mark_returnable(rows) -> None:
+	"""Say for each sale whether something can still be returned, and how."""
+	for doctype in (SALE, "POS Invoice"):
+		sales = {r.name: r for r in rows if r.doctype == doctype and not cint(r.is_return) and flt(r.grand_total) >= 0}
+		for name, left in quantities_left(doctype, {name: row["items"] for name, row in sales.items()}).items():
+			row = sales[name]
+			row["can_return"] = any(qty > 0 for qty in left.values())
+			# Other sales become a credit note that a manager finishes in the Desk.
+			row["till_return"] = doctype == SALE and cint(row.is_pos) and not cint(row.redeem_loyalty_points)
+			sold = sum(abs(flt(item.qty)) for item in row["items"])
+			if row["can_return"] and sum(left.values()) < sold:
+				row["status_label"] = "Partly returned"
 
 
 @frappe.whitelist()
@@ -885,7 +1166,7 @@ def export_sales_history(filters=None) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def process_return(doctype: str, name: str, pos_profile: str) -> dict:
-	"""Create a standard ERPNext return (is_return, return_against) as a draft for the cashier to pay out."""
+	"""A draft credit note for a sale the register can't return itself, for a manager to finish in the Desk."""
 	require_till()
 	check_profile(pos_profile)
 	if doctype not in ("POS Invoice", "Sales Invoice"):
@@ -897,10 +1178,11 @@ def process_return(doctype: str, name: str, pos_profile: str) -> dict:
 			from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
 	except ImportError:
 		from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
+	original = frappe.get_doc(doctype, name)
+	check_returnable(original)
 	# A sale of either till is refunded as a till sale, with its payments. Others are credited.
-	original_profile = frappe.db.get_value(doctype, name, "pos_profile")
-	if original_profile:
-		check_profile(original_profile)
+	if original.pos_profile:
+		check_profile(original.pos_profile)
 	ret = make_sales_return(name)
 	if cint(ret.is_pos):
 		ret.pos_profile = pos_profile
@@ -923,6 +1205,9 @@ def get_customer_display(pos_profile: str) -> dict:
 def apply_coupon(cart=None, coupon_code: str | None = None) -> dict:
 	require_till()
 	data = parse_json(cart, {})
+	if data.get("pos_profile"):
+		check_profile(data.get("pos_profile"))
+	require_current_opening(data.get("pos_profile"))
 	code = (coupon_code or data.get("coupon_code") or "").strip()
 	if not code:
 		frappe.throw(_("Enter a promo code."))
@@ -942,7 +1227,13 @@ def apply_coupon(cart=None, coupon_code: str | None = None) -> dict:
 				frappe.throw(discount_limit_message(limit, "promotion"), title=_("Manager needed"))
 	data["coupon_code"] = coupon.coupon_code or coupon.name
 	data["pricing_rule"] = coupon.get("pricing_rule")
-	return price_cart(data)
+	payload = price_cart(data)
+	if not flt(payload.get("discount_amount")) and not any(
+		flt(row.get("discount_percentage")) or flt(row.get("discount_amount")) or row.get("is_free_item")
+		for row in payload["items"]
+	):
+		frappe.throw(_("This coupon doesn't apply to the items in this sale."))
+	return payload
 
 
 def _coupon_doc(code: str):
@@ -981,3 +1272,27 @@ def get_tax_templates(pos_profile: str) -> list[dict]:
 	require_till()
 	profile = _profile_doc(pos_profile)
 	return list_tax_templates(profile.company)
+
+
+@frappe.whitelist(methods=["POST"])
+def email_receipt(invoice: str, email: str | None = None) -> dict:
+	"""Email the receipt of a finished sale, to the typed address or the customer's own."""
+	require_till()
+	doc = frappe.get_doc(SALE, invoice)
+	doc.check_permission("read")
+	if doc.pos_profile:
+		check_profile(doc.pos_profile)
+	if cint(doc.docstatus) != 1:
+		frappe.throw(_("The sale must be submitted before its receipt can be emailed."))
+	recipient = (email or "").strip() or frappe.db.get_value("Customer", doc.customer, "email_id")
+	if not recipient:
+		frappe.throw(_("Add an email address to send the receipt."))
+	frappe.utils.validate_email_address(recipient, throw=True)
+	frappe.sendmail(
+		recipients=[recipient],
+		subject=_("Your receipt {0}").format(doc.name),
+		message=frappe.render_template("retail_store/templates/print/pos_receipt.html", {"doc": doc}),
+		reference_doctype=SALE,
+		reference_name=doc.name,
+	)
+	return {"sent": True, "email": recipient, "invoice": doc.name}

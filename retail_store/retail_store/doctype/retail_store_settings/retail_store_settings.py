@@ -6,6 +6,7 @@ from frappe.utils.nestedset import get_descendants_of
 
 class RetailStoreSettings(Document):
 	def validate(self):
+		self.validate_till_cash()
 		self.validate_store_credit()
 		group = self.outlet_warehouse_group
 		if not group or not self.has_value_changed("outlet_warehouse_group"):
@@ -52,3 +53,15 @@ class RetailStoreSettings(Document):
 						frappe.bold(mode), frappe.bold(account)
 					)
 				)
+
+	def validate_till_cash(self):
+		from retail_store.pos.till_cash import validate_contra_account
+
+		seen = set()
+		for row in self.get("default_till_cash_contra_accounts") or []:
+			if row.company in seen:
+				frappe.throw(_("Company {0} is listed more than once in Default till cash contra account.").format(row.company))
+			seen.add(row.company)
+			validate_contra_account(row.contra_account, row.company)
+			if frappe.db.get_value("Account", row.contra_account, "disabled"):
+				frappe.throw(_("Account {0} is disabled.").format(row.contra_account))

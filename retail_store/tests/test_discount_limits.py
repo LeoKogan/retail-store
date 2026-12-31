@@ -89,7 +89,7 @@ class DiscountLimitTest(unittest.TestCase):
 		self.assertBlocked(
 			self.invoice(line(idx=2, item_code="ITEM-X", rate=74)),
 			"Max discount for your role is 25%.",
-			"Line 2 (ITEM-X) is discounted 26%.",
+			"Line 2 (ITEM-X) is discounted 26%",
 		)
 
 	def test_employee_rate_typed_in_by_hand(self):
@@ -200,3 +200,29 @@ class DiscountLimitTest(unittest.TestCase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+	def test_employee_coupon_plus_typed_discount_over_25_is_blocked_for_cashier(self):
+		# 25% Employee coupon distributed on the line, plus a typed line discount.
+		self.as_user("cashier@example.com", "Sales Associate")
+		doc = self.invoice(
+			line(price_list_rate=100, rate=95, distributed=25, net_amount=70),
+			coupon_code="EMPLOYEE",
+		)
+		self.assertBlocked(doc, "Max discount")
+
+	def test_employee_coupon_alone_at_25_passes_for_cashier(self):
+		self.as_user("cashier@example.com", "Sales Associate")
+		self.check(self.invoice(line(price_list_rate=100, rate=100, distributed=25, net_amount=75), coupon_code="EMPLOYEE"))
+
+	def test_employee_coupon_plus_typed_discount_within_50_passes_for_manager(self):
+		self.as_user("manager@example.com", "Store Manager")
+		self.check(self.invoice(line(price_list_rate=100, rate=95, distributed=25, net_amount=70), coupon_code="EMPLOYEE"))
+
+	def test_employee_coupon_plus_typed_discount_over_50_is_blocked_for_manager(self):
+		self.as_user("manager@example.com", "Store Manager")
+		doc = self.invoice(
+			line(price_list_rate=100, rate=80, distributed=40, net_amount=40),
+			coupon_code="EMPLOYEE",
+		)
+		self.assertBlocked(doc, "Max discount")

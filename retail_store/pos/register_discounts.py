@@ -189,11 +189,12 @@ def apply_rule_to_cart(data: dict, rule_name: str) -> dict:
 	data["discount_applied_by"] = frappe.session.user
 	if coupon:
 		data["coupon_code"] = coupon.coupon_code or coupon.name
-		# Coupon path: ERPNext applies the linked Pricing Rule. Clear a manual discount
-		# so the two are not stacked past the role limit.
-		data["additional_discount_percentage"] = 0
-		data["discount_amount"] = 0
+		# A coupon can sit beside a manual whole-sale discount in additional_discount.
 	elif rule.apply_on == "Transaction" or not rule.apply_on:
+		# Keep a manual whole-sale discount beside this promotion.
+		if data.get("manual_whole_sale") and not data.get("manual_sale_discount_percentage") and not data.get("manual_sale_discount_amount"):
+			data["manual_sale_discount_percentage"] = data.get("additional_discount_percentage") or 0
+			data["manual_sale_discount_amount"] = data.get("discount_amount") or 0
 		if percent:
 			data["additional_discount_percentage"] = percent
 			data["discount_amount"] = 0
@@ -206,6 +207,10 @@ def apply_rule_to_cart(data: dict, rule_name: str) -> dict:
 			if _line_matches_rule(rule, row.get("item_code")):
 				if percent:
 					row["discount_percentage"] = percent
+					if row.get("line_discount_type") == "$":
+						row["line_discount_type"] = "%"
+						row["discount_amount"] = 0
+					row["line_discount_applied_by"] = frappe.session.user
 	data["discount_log"] = _append_log(
 		data.get("discount_log"),
 		source="coupon" if coupon else "pricing_rule",
@@ -241,7 +246,7 @@ def _append_log(existing, **entry) -> list:
 
 def ensure_manual_discount_logged(data: dict) -> dict:
 	"""Record a hand-typed % / $ discount once, with the cashier who applied it."""
-	if data.get("pricing_rule") or data.get("coupon_code"):
+	if (data.get("pricing_rule") or data.get("coupon_code")) and not data.get("manual_whole_sale"):
 		return data
 	percent = flt(data.get("additional_discount_percentage"))
 	amount = flt(data.get("discount_amount"))
@@ -330,45 +335,21 @@ def parse_log(raw) -> list:
 
 
 def closing_discount_summary(pos_opening_entry: str) -> str:
-	"""Per-cashier discount lines for a POS Closing Entry."""
+	"""Per-cashier discount lines saved with a POS Closing Entry."""
+	from retail_store.pos.close_preview import discounts_by_cashier
+
 	opening = frappe.get_doc("POS Opening Entry", pos_opening_entry)
 	# Only sales of the web register: the closing of the desk till stays as it was.
-	rows = frappe.get_all(
+	names = frappe.get_all(
 		"Sales Invoice",
 		filters={"docstatus": 1, "is_return": 0, "retail_web_register": 1, "retail_opening_entry": opening.name},
-		fields=[
-			"name", "owner", "discount_amount", "additional_discount_percentage", "grand_total",
-			"retail_discount_log", "retail_discount_applied_by", "retail_pricing_rule",
-		],
+		pluck="name",
 	)
-
-	by_user = {}
-	for row in rows:
-		log = parse_log(row.get("retail_discount_log"))
-		user = row.get("retail_discount_applied_by") or row.owner
-		bucket = by_user.setdefault(user, {"count": 0, "amount": 0.0, "rules": {}})
-		amount = flt(row.discount_amount)
-		if not amount and not log:
-			continue
-		bucket["count"] += 1
-		bucket["amount"] = flt(bucket["amount"] + amount, 2)
-		label = None
-		if log:
-			label = log[-1].get("title") or log[-1].get("pricing_rule") or log[-1].get("source")
-		elif row.get("retail_pricing_rule"):
-			label = row.retail_pricing_rule
-		elif row.additional_discount_percentage:
-			label = f"{flt(row.additional_discount_percentage):g}%"
-		if label:
-			bucket["rules"][label] = bucket["rules"].get(label, 0) + 1
-
-	if not by_user:
-		return ""
-	lines = []
-	for user, info in sorted(by_user.items()):
-		detail = ", ".join(f"{name} ×{n}" for name, n in sorted(info["rules"].items()))
-		lines.append(f"{user}: {info['count']} sale(s), discount {info['amount']:.2f}" + (f" ({detail})" if detail else ""))
-	return "\n".join(lines)
+	return "\n".join(
+		f"{row['cashier']}: {row['discounted_sales']} sale(s), discount {row['discount_total']:.2f}"
+		for row in discounts_by_cashier(opening, names)
+		if row["discounted_sales"]
+	)
 
 
 def add_closing_discount_summary(doc, method=None) -> None:

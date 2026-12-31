@@ -14,13 +14,14 @@ except ImportError as error:
 from frappe.utils import add_to_date, flt, now, today
 
 from retail_store import store_credit
-from retail_store.pos import cash, cash_rounding, close_preview, customer, gift_cards, layaway, register
+from retail_store.pos import cash, cash_rounding, close_preview, customer, exchange, gift_cards, layaway, register, till_cash
 from retail_store.pos.gift_card_setup import set_up_gift_cards
 from retail_store.pos.permissions import grant_till_rights
 from retail_store.store_credit_setup import set_up_store_credit
 
 COMPANY = "Web Register Test Co"
 ITEM = "Web Register Test Item"
+SMALL = "Web Register Small Item"  # 4.99
 CASHIER = "web-register-cashier@example.com"
 CARD = "Web Register Test Card"
 
@@ -61,13 +62,14 @@ class TestWebRegister(IntegrationTestCase):
 			doctype="Mode of Payment", mode_of_payment=CARD, type="Bank", enabled=1,
 			accounts=[{"company": COMPANY, "default_account": bank.name}],
 		).insert()
-		frappe.get_doc(
-			doctype="Item", item_code=ITEM, item_group=frappe.db.get_value("Item Group", {"is_group": 0}), stock_uom="Nos", is_stock_item=1
-		).insert()
-		frappe.get_doc(doctype="Item Price", item_code=ITEM, price_list="Standard Selling", price_list_rate=10.02).insert()
+		for code, price in ((ITEM, 10.02), (SMALL, 4.99)):
+			frappe.get_doc(
+				doctype="Item", item_code=code, item_group=frappe.db.get_value("Item Group", {"is_group": 0}), stock_uom="Nos", is_stock_item=1
+			).insert()
+			frappe.get_doc(doctype="Item Price", item_code=code, price_list="Standard Selling", price_list_rate=price).insert()
 		stock = frappe.get_doc(
 			doctype="Stock Entry", stock_entry_type="Material Receipt", company=COMPANY,
-			items=[{"item_code": ITEM, "qty": 500, "t_warehouse": cls.warehouse, "basic_rate": 1}],
+			items=[{"item_code": code, "qty": 500, "t_warehouse": cls.warehouse, "basic_rate": 1} for code in (ITEM, SMALL)],
 		)
 		stock.insert()
 		stock.submit()
@@ -249,7 +251,177 @@ class TestWebRegister(IntegrationTestCase):
 		self.assertEqual((1, 1), (refund.is_pos, refund.is_created_using_pos))
 		self.assertEqual(-10, self.ledger(refund.name)[self.cash_account])
 
+	def returning(self, sale, qty=1, line=0, refund_mode="Cash", **values):
+		"""A cart that brings back one line of a sale."""
+		return self.cart(**{
+			"items": [],
+			"exchange": {"original": sale.name, "return_items": [{"row": sale.items[line].name, "qty": qty}], "refund_mode": refund_mode},
+			**values,
+		})
+
+	def small(self, qty=1):
+		return [{"item_code": SMALL, "qty": qty, "rate": 4.99}]
+
+	def clearing(self):
+		return self.balance(exchange.exchange_account_for(COMPANY))
+
+	def balance(self, account):
+		return flt(frappe.db.sql("select sum(debit-credit) from `tabGL Entry` where account=%s", account)[0][0], 2)
+
+	def test_refund_only(self):
+		sale = self.sell(self.cart(qty=3), given=30.05)  # 30.06
+		cart = self.returning(sale, qty=2)
+		preview = register.price_cart(cart)["exchange"]
+		self.assertEqual((20.04, 0, 20.04), (preview["credit"], preview["applied"], preview["refund"]))
+		result = register.submit_sale(cart)
+		doc = frappe.get_doc("Sales Invoice", result["name"])
+		self.assertEqual((1, sale.name, -20.05, 0), (doc.docstatus, doc.return_against, doc.grand_total, doc.outstanding_amount))
+		self.assertEqual({"mode_of_payment": "Cash", "amount": 20.05}, result["exchange"]["refund"])
+		ledger = self.ledger(doc.name)
+		self.assertEqual(-20.05, ledger[self.cash_account])
+		self.assertEqual(0.01, ledger[cash_rounding.get_round_off_account(COMPANY)])
+		# Only one is left, and then none.
+		source = exchange.get_return_source(sale.name, self.profile)
+		self.assertEqual([1], [row["returnable_qty"] for row in source["items"]])
+		self.assertRaisesRegex(frappe.ValidationError, "can still be returned", register.submit_sale, self.returning(sale, qty=2))
+		register.submit_sale(self.returning(sale))
+		self.assertRaisesRegex(frappe.ValidationError, "already been fully returned", register.submit_sale, self.returning(sale))
+
+	def test_exchange_for_something_dearer_collects_the_difference(self):
+		sale = self.sell(self.cart(items=self.small()), given=5)
+		cart = self.returning(sale, items=self.cart()["items"], refund_mode=None)
+		priced = register.price_cart(cart)
+		self.assertEqual((5.03, 4.99, 0), (priced["remaining"], priced["exchange_credit"], priced["exchange"]["refund"]))
+		self.assertRaisesRegex(frappe.ValidationError, "unpaid", register.submit_sale, cart)
+		self.assertTrue(self.pay(cart, "Cash", 20)["settled"])
+		result = register.submit_sale(cart)
+		self.assertEqual(14.95, result["change"])
+		new = frappe.get_doc("Sales Invoice", result["name"])
+		back = frappe.get_doc("Sales Invoice", result["exchange"]["return_invoice"])
+		self.assertEqual((0, 0, "Paid"), (new.outstanding_amount, back.outstanding_amount, new.status))
+		self.assertEqual((back.name, new.name), (new.retail_exchange_ref, back.retail_exchange_ref))
+		self.assertEqual(5.05, self.ledger(new.name)[self.cash_account])
+		self.assertEqual(0, self.clearing())
+		frappe.set_user("Administrator")
+		new.cancel()  # the two sales don't block each other
+
+	def test_exchange_for_something_cheaper_refunds_the_difference(self):
+		sale = self.sell()
+		cart = self.returning(sale, items=self.small(), refund_mode=None)
+		self.assertRaisesRegex(frappe.ValidationError, "Choose how to refund", register.submit_sale, cart)
+		cart["exchange"]["refund_mode"] = "Cash"
+		result = register.submit_sale(cart)
+		self.assertEqual({"mode_of_payment": "Cash", "amount": 5.05}, result["exchange"]["refund"])  # 5.03
+		self.assertEqual(-5.05, self.ledger(result["exchange"]["return_invoice"])[self.cash_account])
+		self.assertEqual(0, self.clearing())
+
+	def test_even_exchange_needs_no_payment(self):
+		sale = self.sell()
+		result = register.submit_sale(self.returning(sale, items=self.cart()["items"], refund_mode=None))
+		self.assertIsNone(result["exchange"]["refund"])
+		self.assertEqual(0, self.clearing())
+		rows = {row["mode_of_payment"] for row in close_preview.expected_rows(frappe.get_doc("POS Opening Entry", self.opening))}
+		self.assertNotIn(exchange.EXCHANGE_MODE, rows)
+
+	def test_partial_return_takes_back_its_share_of_a_dollar_discount(self):
+		sale = self.sell(self.cart(qty=2, discount_amount=2), given=18.05)  # 18.04
+		for _half in range(2):
+			self.assertEqual(9.02, register.price_cart(self.returning(sale))["exchange"]["credit"])
+			self.assertEqual(-9, register.submit_sale(self.returning(sale))["grand_total"])  # in cash
+
+	def test_the_same_item_on_two_lines_returns_the_chosen_line(self):
+		line = self.cart()["items"][0]
+		sale = self.sell(self.cart(items=[line, {**line, "line_edited": 1, "line_discount_type": "%", "discount_percentage": 10}]), given=19.05)
+		self.assertEqual(-9, register.submit_sale(self.returning(sale, line=1))["grand_total"])
+		self.assertEqual([1, 0], [row["returnable_qty"] for row in exchange.get_return_source(sale.name, self.profile)["items"]])
+		self.assertRaisesRegex(frappe.ValidationError, "can still be returned", register.submit_sale, self.returning(sale, line=1))
+
+	def test_refund_to_a_gift_card_and_to_store_credit(self):
+		frappe.set_user("Administrator")
+		code = frappe.generate_hash(length=8)
+		card = gift_cards.issue_gift_card(code, 6, company=COMPANY)["name"]
+		frappe.set_user(CASHIER)
+		cart = self.cart(qty=2, customer=self.customer)
+		self.pay(cart, "Gift Card", 6, gift_card=code)
+		self.assertTrue(self.pay(cart, "Cash", 14.05)["settled"])
+		sale = frappe.get_doc("Sales Invoice", register.submit_sale(cart)["name"])
+		self.assertRaisesRegex(
+			frappe.ValidationError, "was paid with", register.submit_sale, self.returning(sale, refund_mode="Gift Card", customer=self.customer)
+		)
+		cart = self.returning(sale, items=self.small(), refund_mode="Gift Card", customer=self.customer)
+		register.submit_sale(cart)
+		self.assertEqual(5.03, gift_cards.get_balance(card))
+		mode = store_credit.get_mode_of_payment()
+		register.submit_sale(self.returning(sale, refund_mode=mode, customer=self.customer))
+		self.assertEqual(10.02, store_credit.get_balance(self.customer, COMPANY))
+		self.assertRaisesRegex(frappe.ValidationError, "Choose how to refund", register.submit_sale, self.returning(self.sell(), refund_mode=CARD))
+		self.assertRaisesRegex(frappe.ValidationError, "Choose how to refund", register.submit_sale, self.returning(self.sell(), refund_mode=mode))
+
+	def test_history_says_what_can_be_returned(self):
+		sale = self.sell(self.cart(qty=2), given=20.05)
+		rows = lambda: {row.name: row for row in register.sales_history(limit=50)["rows"]}
+		self.assertTrue(rows()[sale.name].can_return and rows()[sale.name].till_return)
+		refund = register.submit_sale(self.returning(sale))["name"]
+		self.assertEqual("Partly returned", rows()[sale.name].status_label)
+		self.assertFalse(rows()[refund].get("can_return"))
+		register.submit_sale(self.returning(sale))
+		self.assertFalse(rows()[sale.name].can_return)
+
+	# Prices and discounts
+
+	def test_line_note_price_and_discount_are_saved(self):
+		line = {**self.cart()["items"][0], "note": "Gift wrap", "line_edited": 1, "line_discount_type": "$", "discount_amount": 1.02}
+		sale = self.sell(self.cart(items=[line]), given=9)
+		self.assertEqual(("Gift wrap", 10.02, 9, 9), (sale.items[0].retail_line_note, sale.items[0].price_list_rate, sale.items[0].rate, sale.grand_total))
+
+	def test_a_changed_page_cannot_get_past_the_discount_limit(self):
+		with self.change_settings("Retail Store Settings", {"max_discount_employee": 10}):
+			for values in (
+				{"items": [{"item_code": ITEM, "qty": 1, "rate": 1}]},
+				{"items": [{"item_code": ITEM, "qty": 1, "rate": 10.02, "discount_percentage": 50}]},
+				{"additional_discount_percentage": 50},
+				{"discount_amount": 6},
+				{"coupon_code": "NO-SUCH-CODE", "additional_discount_percentage": 50},
+			):
+				with self.subTest(values=values):
+					self.assertRaises(frappe.ValidationError, register.price_cart, self.cart(**values))
+
+	# Drawer and receipt
+
+	def test_cashier_records_cash_only_on_their_own_register(self):
+		frappe.set_user("Administrator")
+		reason = frappe.get_doc("Till Cash Reason", {"direction": "Out", "reason_name": ["not like", "Other%"]})
+		reason.append("default_accounts", {"company": COMPANY, "contra_account": frappe.db.get_value("Account", {"company": COMPANY, "root_type": "Expense", "is_group": 0})})
+		reason.save()
+		reason = reason.name
+		frappe.set_user(CASHIER)
+		movement = till_cash.record_till_cash_movement(self.opening, "Out", 5, reason, "Stamps")
+		self.assertTrue(movement)
+		frappe.db.set_value("POS Opening Entry", self.opening, "user", "Administrator")
+		try:
+			self.assertRaises(frappe.PermissionError, till_cash.record_till_cash_movement, self.opening, "Out", 5, reason, "Stamps")
+		finally:
+			frappe.db.set_value("POS Opening Entry", self.opening, "user", CASHIER)
+
+	def test_receipt_prints_and_is_emailed(self):
+		sale = self.sell(self.cart(additional_discount_percentage=10), given=9)
+		html = frappe.get_print("Sales Invoice", sale.name, print_format="Retail POS Receipt Sales Invoice")
+		for text in (sale.name, "$9.02", "$10.02", "$-1.00", "-0.02"):
+			self.assertIn(text, html)
+		self.assertRaisesRegex(frappe.ValidationError, "Add an email", register.email_receipt, sale.name)
+		self.assertEqual("ann@example.com", register.email_receipt(sale.name, "ann@example.com")["email"])
+
 	# Parked sales
+
+	def test_a_paid_draft_can_be_continued_as_it_was_entered(self):
+		line = {**self.cart()["items"][0], "line_edited": 1, "line_discount_type": "%", "discount_percentage": 10, "note": "Blue"}
+		cart = self.cart(items=[line])
+		self.pay(cart, "Cash", 4)
+		saved = register.retrieve_sale(cart["name"], "browser-1")
+		again = {**saved["cart"], "name": saved["name"], "payments": saved["payments"]}
+		self.assertEqual((line["note"], 10), (again["items"][0]["note"], again["items"][0]["discount_percentage"]))
+		self.assertTrue(self.pay(again, "Cash", 5)["settled"])
+		self.assertFalse(frappe.get_doc("Sales Invoice", register.submit_sale(again)["name"]).retail_cart)
 
 	def test_park_continue_and_discard(self):
 		name = register.park_sale(self.cart())["name"]
@@ -309,6 +481,7 @@ class TestWebRegister(IntegrationTestCase):
 		self.sell(given=20)
 		layaway.create_layaway(self.profile, self.customer, self.cart()["items"], 5, "Cash")
 		parked = register.park_sale(self.cart())["name"]
+		opening = frappe.get_doc("POS Opening Entry", self.opening)
 		expected = next(row["expected_amount"] for row in close_preview.expected_rows(opening) if row["is_cash"])
 		self.assertEqual(15, flt(expected - before, 2))
 		result = cash.close_register(self.opening, cash_amounts={"Cash": expected})

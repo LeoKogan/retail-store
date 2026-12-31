@@ -1,0 +1,362 @@
+{
+ "actions": [],
+ "creation": "2026-12-30 17:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "announcement",
+  "announcement_button_label",
+  "announcement_button_link",
+  "look_section",
+  "page_color",
+  "text_color",
+  "look_column",
+  "bar_color",
+  "bar_text_color",
+  "header_color",
+  "header_text_color",
+  "look_fonts_column",
+  "heading_font",
+  "heading_font_file",
+  "body_font",
+  "body_font_file",
+  "layout_section",
+  "logo",
+  "menu_on_picture",
+  "layout_column",
+  "hero_align",
+  "corners",
+  "layout_columns_column",
+  "category_columns",
+  "large_first_categories",
+  "product_columns",
+  "hero_section",
+  "hero_heading",
+  "hero_text",
+  "hero_column",
+  "hero_image",
+  "hero_button_label",
+  "hero_button_link",
+  "categories_section",
+  "categories_heading",
+  "categories",
+  "arrivals_section",
+  "arrivals_heading",
+  "arrivals_count",
+  "product_button_label",
+  "stores_section",
+  "show_stores",
+  "stores",
+  "sections_section",
+  "sections",
+  "css_section",
+  "custom_css"
+ ],
+ "fields": [
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Use the Shop Front",
+   "default": "0",
+   "description": "Opens the home page at /shop and gives the public pages the shop design. To make it the first page of the website, set Home Page to \"shop\" in Website Settings. The menu and footer links are in Website Settings too."
+  },
+  {
+   "fieldname": "announcement",
+   "fieldtype": "Small Text",
+   "label": "Announcement Bar",
+   "description": "Shown above the menu on every public page. Leave empty for no bar."
+  },
+  {
+   "fieldname": "announcement_button_label",
+   "fieldtype": "Data",
+   "label": "Announcement Button Label"
+  },
+  {
+   "fieldname": "announcement_button_link",
+   "fieldtype": "Data",
+   "label": "Announcement Button Link"
+  },
+  {
+   "fieldname": "look_section",
+   "fieldtype": "Section Break",
+   "label": "Colours and Fonts",
+   "description": "Empty colours and fonts follow the Website Theme."
+  },
+  {
+   "fieldname": "page_color",
+   "fieldtype": "Color",
+   "label": "Page"
+  },
+  {
+   "fieldname": "text_color",
+   "fieldtype": "Color",
+   "label": "Text"
+  },
+  {
+   "fieldname": "look_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "bar_color",
+   "fieldtype": "Color",
+   "label": "Announcement Bar"
+  },
+  {
+   "fieldname": "bar_text_color",
+   "fieldtype": "Color",
+   "label": "Announcement Bar Text",
+   "description": "Empty picks black or white, whichever is easier to read."
+  },
+  {
+   "fieldname": "header_color",
+   "fieldtype": "Color",
+   "label": "Menu and Footer"
+  },
+  {
+   "fieldname": "header_text_color",
+   "fieldtype": "Color",
+   "label": "Menu and Footer Text",
+   "description": "Empty picks black or white, whichever is easier to read."
+  },
+  {
+   "fieldname": "look_fonts_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "heading_font",
+   "fieldtype": "Data",
+   "label": "Heading Font",
+   "description": "The name of a font, for example Georgia"
+  },
+  {
+   "fieldname": "heading_font_file",
+   "fieldtype": "Attach",
+   "label": "Heading Font File",
+   "description": "Only for a font that visitors may not have. WOFF2, WOFF, TTF or OTF."
+  },
+  {
+   "fieldname": "body_font",
+   "fieldtype": "Data",
+   "label": "Text Font"
+  },
+  {
+   "fieldname": "body_font_file",
+   "fieldtype": "Attach",
+   "label": "Text Font File"
+  },
+  {
+   "fieldname": "layout_section",
+   "fieldtype": "Section Break",
+   "label": "Layout"
+  },
+  {
+   "fieldname": "logo",
+   "fieldtype": "Attach Image",
+   "label": "Logo for the Shop",
+   "description": "Empty uses the logo in Website Settings."
+  },
+  {
+   "fieldname": "menu_on_picture",
+   "fieldtype": "Check",
+   "label": "Menu Lies on the Top Picture",
+   "default": "1"
+  },
+  {
+   "fieldname": "layout_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "hero_align",
+   "fieldtype": "Select",
+   "label": "Top Text",
+   "options": "Left\nCenter",
+   "default": "Left"
+  },
+  {
+   "fieldname": "corners",
+   "fieldtype": "Select",
+   "label": "Corners",
+   "options": "Square\nRounded",
+   "default": "Square"
+  },
+  {
+   "fieldname": "layout_columns_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "category_columns",
+   "fieldtype": "Select",
+   "label": "Categories in a Row",
+   "options": "2\n3\n4\n5\n6",
+   "default": "4"
+  },
+  {
+   "fieldname": "large_first_categories",
+   "fieldtype": "Check",
+   "label": "First Three Categories Are Larger",
+   "default": "0"
+  },
+  {
+   "fieldname": "product_columns",
+   "fieldtype": "Select",
+   "label": "New Arrivals in a Row",
+   "options": "2\n3\n4\n5\n6",
+   "default": "4"
+  },
+  {
+   "fieldname": "hero_section",
+   "fieldtype": "Section Break",
+   "label": "Top of the Home Page"
+  },
+  {
+   "fieldname": "hero_heading",
+   "fieldtype": "Data",
+   "label": "Heading"
+  },
+  {
+   "fieldname": "hero_text",
+   "fieldtype": "Small Text",
+   "label": "Text"
+  },
+  {
+   "fieldname": "hero_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "hero_image",
+   "fieldtype": "Attach Image",
+   "label": "Picture"
+  },
+  {
+   "fieldname": "hero_button_label",
+   "fieldtype": "Data",
+   "label": "Button Label",
+   "default": "Shop now"
+  },
+  {
+   "fieldname": "hero_button_link",
+   "fieldtype": "Data",
+   "label": "Button Link",
+   "default": "/all-products"
+  },
+  {
+   "fieldname": "categories_section",
+   "fieldtype": "Section Break",
+   "label": "Categories"
+  },
+  {
+   "fieldname": "categories_heading",
+   "fieldtype": "Data",
+   "label": "Heading",
+   "default": "Shop by Categories"
+  },
+  {
+   "fieldname": "categories",
+   "fieldtype": "Table",
+   "label": "Categories",
+   "options": "Shop Front Category"
+  },
+  {
+   "fieldname": "arrivals_section",
+   "fieldtype": "Section Break",
+   "label": "New Arrivals"
+  },
+  {
+   "fieldname": "arrivals_heading",
+   "fieldtype": "Data",
+   "label": "Heading",
+   "default": "New Arrivals"
+  },
+  {
+   "fieldname": "arrivals_count",
+   "fieldtype": "Int",
+   "label": "Number of Products",
+   "default": "8",
+   "non_negative": 1,
+   "description": "The products published most recently. 0 hides this part."
+  },
+  {
+   "fieldname": "product_button_label",
+   "fieldtype": "Data",
+   "label": "Product Button Label",
+   "default": "Buy Now",
+   "description": "Shown when the cart is on. Leave empty for no button."
+  },
+  {
+   "fieldname": "stores_section",
+   "fieldtype": "Section Break",
+   "label": "Stores"
+  },
+  {
+   "fieldname": "show_stores",
+   "fieldtype": "Check",
+   "label": "Show Stores and Opening Hours",
+   "default": "1",
+   "description": "Takes the open stores and their hours from Store Outlets."
+  },
+  {
+   "fieldname": "stores",
+   "fieldtype": "Table",
+   "label": "Store Details",
+   "options": "Shop Front Store",
+   "description": "Adds a picture and text to a store. Without rows, all open stores are listed."
+  },
+  {
+   "fieldname": "sections_section",
+   "fieldtype": "Section Break",
+   "label": "Other Sections"
+  },
+  {
+   "fieldname": "sections",
+   "fieldtype": "Table",
+   "label": "Sections",
+   "options": "Shop Front Section"
+  },
+  {
+   "fieldname": "css_section",
+   "fieldtype": "Section Break",
+   "label": "Custom CSS",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "custom_css",
+   "fieldtype": "Code",
+   "label": "Custom CSS",
+   "options": "CSS",
+   "description": "Added to the public pages, after the design. Start rules with body.rs-shop."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-30 17:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Store",
+ "name": "Shop Front",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Website Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

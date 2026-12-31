@@ -27,7 +27,7 @@ def ensure_till_cash_reasons():
     """Seed default Till Cash Reasons without overwriting site-configured contra accounts."""
     if not frappe.db.exists("DocType", "Till Cash Reason"):
         return
-    for reason in _read("fixtures", "till_cash_reason.json"):
+    for reason in _read("seed_data", "till_cash_reason.json"):
         if not frappe.db.exists("Till Cash Reason", reason["name"]):
             frappe.get_doc(dict(reason)).insert(ignore_permissions=True)
 
@@ -47,6 +47,21 @@ def after_install():
     from retail_store.patches.v0_7.setup_web_pos import execute as setup_web_pos
 
     setup_web_pos()
+
+    from retail_store.pos.exchange import ensure_exchange_clearing
+    for company in frappe.get_all("Company", pluck="name"):
+        try:
+            ensure_exchange_clearing(company)
+        except Exception:
+            frappe.log_error(title="Exchange Clearing setup")
+
+    from retail_store.patches.v0_7.seed_discount_limits_by_role import execute as seed_discount_limits
+
+    seed_discount_limits()
+
+    from retail_store.till_cash_setup import setup_all_till_cash
+
+    setup_all_till_cash()
 
     company = frappe.db.get_single_value("Global Defaults", "default_company")
     if not company:
@@ -147,6 +162,10 @@ def after_sync():
 
 def after_migrate():
     after_sync()
+    # Frappe imports fixtures before after_migrate. Restore only blank account mappings.
+    from retail_store.till_cash_setup import setup_all_till_cash
+
+    setup_all_till_cash()
     # New POS Profiles start with discount and rate editing allowed. Only adds the
     # default if nobody set one; profiles someone switched off stay off.
     from retail_store.patches.v0_6.allow_till_discounts_by_role import (
@@ -160,3 +179,14 @@ def after_migrate():
     from retail_store.pos.permissions import hide_desk_pos_tiles
 
     hide_desk_pos_tiles()
+
+    from retail_store.pos.exchange import ensure_exchange_clearing
+    for company in frappe.get_all("Company", pluck="name"):
+        try:
+            ensure_exchange_clearing(company)
+        except Exception:
+            frappe.log_error(title="Exchange Clearing setup")
+
+    from retail_store.patches.v0_7.seed_discount_limits_by_role import execute as seed_discount_limits
+
+    seed_discount_limits()

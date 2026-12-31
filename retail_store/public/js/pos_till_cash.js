@@ -153,6 +153,11 @@
 					fieldtype: "Small Text",
 					label: __("Note"),
 				},
+				{
+					fieldname: "receipt_attachment",
+					fieldtype: "Attach",
+					label: __("Receipt Attachment"),
+				},
 			],
 			primary_action_label: __("Record Movement"),
 			primary_action: async (values) => {
@@ -165,12 +170,28 @@
 					frappe.msgprint(__("Enter a note explaining this cash movement."));
 					return;
 				}
-				if (!values.contra_account) {
-					frappe.msgprint(
-						__("Choose a contra account, or configure a default contra account on reason '{0}'.", [
-							esc(values.reason),
-						])
-					);
+				let receipt_filename = null;
+				let receipt_content = null;
+				if (values.receipt_attachment) {
+					try {
+						const fileResponse = await fetch(values.receipt_attachment, { credentials: "same-origin" });
+						if (!fileResponse.ok) throw new Error("Attachment unavailable");
+						const blob = await fileResponse.blob();
+						receipt_content = await new Promise((resolve, reject) => {
+							const reader = new FileReader();
+							reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+							reader.onerror = reject;
+							reader.readAsDataURL(blob);
+						});
+						receipt_filename = decodeURIComponent(String(values.receipt_attachment).split("?")[0].split("/").pop());
+					} catch (e) {
+						frappe.msgprint(__("The receipt attachment could not be read. Attach it again."));
+						return;
+					}
+				}
+				if (reason_meta && (reason_meta.requires_note_or_receipt || values.reason === "Petty cash expense")
+					&& !(values.note || "").trim() && !receipt_content) {
+					frappe.msgprint(__("Add a note or attach a receipt for {0}.", [esc(values.reason)]));
 					return;
 				}
 
@@ -183,6 +204,8 @@
 						reason: values.reason,
 						note: values.note || "",
 						contra_account: values.contra_account,
+						receipt_filename: receipt_filename,
+						receipt_content: receipt_content,
 					},
 					freeze: true,
 					freeze_message: __("Recording cash movement..."),
