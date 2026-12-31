@@ -706,4 +706,8 @@ def setup_all(company: str | None = None, preserve_credentials: bool = False, in
 	setup_navigation()
 	if include_test_item:
 		ensure_test_item()
+	# Online shop shipping: settings, example rates and the shipping income account.
+	from retail_store.webshop.shipping_setup import setup_shipping
+
+	setup_shipping(company)
 

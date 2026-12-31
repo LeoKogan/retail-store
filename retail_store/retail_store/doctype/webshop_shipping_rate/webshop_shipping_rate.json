@@ -1,0 +1,87 @@
+{
+ "actions": [],
+ "creation": "2026-12-31 12:30:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "distance_from_km",
+  "distance_to_km",
+  "order_from",
+  "order_to",
+  "rate",
+  "free_over",
+  "note"
+ ],
+ "fields": [
+  {
+   "fieldname": "enabled",
+   "label": "Enabled",
+   "fieldtype": "Check",
+   "default": "1",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "distance_from_km",
+   "label": "Distance From (km)",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Inclusive."
+  },
+  {
+   "fieldname": "distance_to_km",
+   "label": "Distance To (km)",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Inclusive. Leave 0 for no upper limit."
+  },
+  {
+   "fieldname": "order_from",
+   "label": "Order Subtotal From",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Inclusive. Before GST."
+  },
+  {
+   "fieldname": "order_to",
+   "label": "Order Subtotal To",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Exclusive. Leave 0 for no upper limit."
+  },
+  {
+   "fieldname": "rate",
+   "label": "Shipping Price",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "free_over",
+   "label": "Free Shipping Over",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Optional. Orders with a subtotal at or above this amount ship free in this band. Leave 0 for none."
+  },
+  {
+   "fieldname": "note",
+   "label": "Note",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 2
+  }
+ ],
+ "istable": 1,
+ "module": "Retail Store",
+ "name": "Webshop Shipping Rate",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}
