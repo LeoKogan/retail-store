@@ -455,6 +455,9 @@ help_menu = [
 	{"label": "Support on Ko-fi", "url": "https://ko-fi.com/leonardokogan", "target": "_blank"},
 ]
 
+# A count remembers the documents it made. That must not stop a manager from deleting a draft to refuse it.
+ignore_links_on_delete = ["Store Inventory Count Line"]
+
 # Just before the hourly commission script, so that it uses the latest sales.
 scheduler_events = {
     "cron": {
