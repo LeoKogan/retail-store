@@ -437,6 +437,13 @@ def _create_order(data, cart, email, full_name, phone, shipping, billing, chosen
 	cart.save(ignore_permissions=True)
 	frappe.db.commit()
 
+	# make_payment_request marks the response as a redirect for Shopping Cart
+	# orders. The checkout page expects JSON and redirects itself.
+	if getattr(frappe.local, "response", None) is not None:
+		frappe.local.response.pop("type", None)
+		frappe.local.response.pop("location", None)
+		frappe.local.response["type"] = "json"
+
 	if pay == "Helcim":
 		redirect = f"/helcim_checkout?payment_request={pr.name}"
 	else:
