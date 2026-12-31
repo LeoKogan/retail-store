@@ -18,7 +18,7 @@ class WebshopShippingSettings(Document):
 			self.origin_postal_code = store_postal_code(self.origin_store)
 		code = re.sub(r"\s+", "", self.origin_postal_code or "").upper()
 		if code and not re.match(r"^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$", code):
-			frappe.throw(_("Origin Postal Code: enter a valid Canadian postal code, like T3B 5X4."))
+			frappe.throw(_("Origin Postal Code: enter a valid Canadian postal code, like T2P 1J9."))
 		if code:
 			self.origin_postal_code = f"{code[:3]} {code[3:]}"
 		for row in self.rates or []:

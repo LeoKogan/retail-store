@@ -114,7 +114,12 @@ def shipping_methods(subtotal: float, province: str | None, postal_code: str | N
 	# Shipping options by zone, rate type and service name (Webshop Shipping Settings).
 	from retail_store.webshop.shipping import quote_shipping_options
 
-	methods.extend(quote_shipping_options(postal_code, province, subtotal, cart_api.get_cart()))
+	cart = None
+	exists = getattr(getattr(frappe, "db", None), "exists", None)
+	if callable(exists) and exists("DocType", "Webshop Shipping Settings"):
+		if getattr(frappe, "session", None) is not None:
+			cart = cart_api.get_cart()
+		methods.extend(quote_shipping_options(postal_code, province, subtotal, cart))
 	return methods
 
 
