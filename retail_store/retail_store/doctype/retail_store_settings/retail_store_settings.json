@@ -62,7 +62,17 @@
   "customer_defaults_section",
   "default_customer_city",
   "default_customer_province",
-  "default_customer_country"
+  "default_customer_country",
+  "webshop_shipping_section",
+  "web_pickup_label",
+  "enable_local_delivery",
+  "local_delivery_label",
+  "local_delivery_province",
+  "local_delivery_postal_prefixes",
+  "local_delivery_free_minimum",
+  "enable_national_shipping",
+  "national_shipping_label",
+  "national_shipping_free_minimum"
  ],
  "fields": [
   {
@@ -418,6 +428,61 @@
    "fieldname": "default_customer_country",
    "label": "Default Country",
    "fieldtype": "Data"
+  },
+  {
+   "fieldname": "webshop_shipping_section",
+   "label": "Online Shop Shipping",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "web_pickup_label",
+   "label": "Pickup Label",
+   "fieldtype": "Data",
+   "description": "Leave empty to show \"Pick up in store\"."
+  },
+  {
+   "fieldname": "enable_local_delivery",
+   "label": "Offer Local Delivery",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "local_delivery_label",
+   "label": "Local Delivery Label",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "local_delivery_province",
+   "label": "Local Delivery Province",
+   "fieldtype": "Data",
+   "description": "Two-letter province code."
+  },
+  {
+   "fieldname": "local_delivery_postal_prefixes",
+   "label": "Local Delivery Postal Code Prefixes",
+   "fieldtype": "Data",
+   "description": "Separate prefixes with commas."
+  },
+  {
+   "fieldname": "local_delivery_free_minimum",
+   "label": "Free Local Delivery Minimum Order",
+   "fieldtype": "Currency"
+  },
+  {
+   "fieldname": "enable_national_shipping",
+   "label": "Offer National Shipping",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "national_shipping_label",
+   "label": "National Shipping Label",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "national_shipping_free_minimum",
+   "label": "Free National Shipping Minimum Order",
+   "fieldtype": "Currency"
   }
  ],
  "index_web_pages_for_search": 1,

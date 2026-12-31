@@ -82,5 +82,15 @@ def execute():
 				}
 			).db_insert()
 
+	# Replace the previous job-application link in this site's navigation.
+	legacy = seed.get("legacy_work_with_us_url")
+	if legacy:
+		for row in frappe.get_all(
+			"Top Bar Item", filters={"parent": "Website Settings", "parentfield": "top_bar_items"},
+			fields=["name", "label", "url"],
+		):
+			if (row.label or "").strip().lower() == "work with us" and legacy in (row.url or ""):
+				frappe.db.set_value("Top Bar Item", row.name, "url", "/job_application/new")
+
 	if hasattr(frappe, "clear_document_cache"):
 		frappe.clear_document_cache(SETTINGS, SETTINGS)

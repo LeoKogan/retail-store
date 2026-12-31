@@ -1,4 +1,4 @@
-"""Idempotent Webshop setup for the Crafted online shop.
+"""Idempotent Webshop setup for the online shop.
 
 Runs from retail_store after_migrate. It turns on Webshop checkout, connects the
 payment gateways (Helcim first, then PayPal and Stripe), creates the clearing
@@ -59,7 +59,6 @@ CATEGORY_SOURCES = {
 }
 
 WORK_WITH_US_ROUTE = "/job_application/new"
-OLD_WORK_WITH_US = "erp.craftedgoods.ca/2024-may-sales-associate"
 
 
 def _company() -> str | None:
@@ -346,14 +345,7 @@ def _point_links_to_categories(groups: dict) -> None:
 
 
 def setup_navigation() -> None:
-	"""Work with Us opens the public job application form, like the consignor application."""
-	for row in frappe.get_all(
-		"Top Bar Item",
-		filters={"parent": "Website Settings", "parentfield": "top_bar_items"},
-		fields=["name", "label", "url"],
-	):
-		if (row.label or "").strip().lower() == "work with us" and OLD_WORK_WITH_US in (row.url or ""):
-			frappe.db.set_value("Top Bar Item", row.name, "url", WORK_WITH_US_ROUTE)
+	"""Keep navigation in sync; legacy job-application links are replaced by the branding migration patch."""
 	if frappe.db.exists("DocType", "Shop Front"):
 		pass
 

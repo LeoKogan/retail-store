@@ -37,13 +37,7 @@ PROVINCES = {
 POSTAL_RE = re.compile(r"^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ ]?\d[ABCEGHJ-NPRSTV-Z]\d$", re.I)
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
-# Shipping methods. Rates follow the store's published policy:
-# free pickup at the Calgary Farmers' Market stalls, free Calgary delivery on
-# orders $50+, free shipping in Canada on orders $150+. Paid rates below those
-# thresholds are not configured on the site, so those methods are offered only
-# when they are free.
-FREE_CALGARY_DELIVERY = 50.0
-FREE_CANADA_SHIPPING = 150.0
+# Shipping methods and thresholds are configured in Retail Store Settings.
 
 
 def normalize_postal(code: str) -> str:
@@ -71,36 +65,52 @@ def validate_address(addr: dict, label: str) -> dict:
 	return addr
 
 
+def _money(value: float) -> str:
+	return f"{value:,.0f}" if float(value).is_integer() else f"{value:,.2f}"
+
+
 def shipping_methods(subtotal: float, province: str | None, postal_code: str | None) -> list[dict]:
+	from retail_store.site_branding import setting
+
+	def enabled(field):
+		return bool(cint(frappe.db.get_single_value("Retail Store Settings", field)))
+
 	postal = re.sub(r"\s+", "", postal_code or "").upper()
-	calgary = (province or "").upper() == "AB" and postal[:2] in ("T2", "T3")
+	prefixes = [p.strip().upper() for p in setting("local_delivery_postal_prefixes").split(",") if p.strip()]
+	local_province = setting("local_delivery_province").upper()
+	local = (
+		bool(local_province) and (province or "").upper() == local_province
+	) or not local_province
+	if prefixes:
+		local = local and any(postal.startswith(prefix) for prefix in prefixes)
 	methods = [
 		{
 			"id": "pickup",
-			"label": "Pick up at the Calgary Farmers' Market (West or South)",
+			"label": setting("web_pickup_label") or "Pick up in store",
 			"amount": 0.0,
 			"available": True,
 		}
 	]
-	if calgary or not postal:
+
+	def add(method_id, label, minimum):
+		minimum = flt(minimum)
 		methods.append(
 			{
-				"id": "calgary",
-				"label": "Calgary delivery (free on orders $50+)",
+				"id": method_id,
+				"label": label,
 				"amount": 0.0,
-				"available": flt(subtotal) >= FREE_CALGARY_DELIVERY,
-				"note": None if flt(subtotal) >= FREE_CALGARY_DELIVERY else "Free on orders $50+",
+				"available": flt(subtotal) >= minimum,
+				"note": None if flt(subtotal) >= minimum else "Free on orders $" + _money(minimum) + "+",
 			}
 		)
-	methods.append(
-		{
-			"id": "canada",
-			"label": "Canada-wide shipping (free on orders $150+)",
-			"amount": 0.0,
-			"available": flt(subtotal) >= FREE_CANADA_SHIPPING,
-			"note": None if flt(subtotal) >= FREE_CANADA_SHIPPING else "Free on orders $150+",
-		}
-	)
+
+	if enabled("enable_local_delivery") and (local or not postal):
+		minimum = flt(setting("local_delivery_free_minimum") or 0)
+		# Keep the identifier used by orders already placed.
+		add("calgary", setting("local_delivery_label") or "Local delivery", minimum)
+	if enabled("enable_national_shipping"):
+		add("canada", setting("national_shipping_label") or "Standard shipping",
+		    flt(setting("national_shipping_free_minimum") or 0))
 	return methods
 
 

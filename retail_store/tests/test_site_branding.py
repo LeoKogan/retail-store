@@ -178,7 +178,7 @@ class TestSiteBranding(unittest.TestCase):
 		seed = json.loads((APP / "migration_data/branding.json").read_text())
 		for name in list(seed["settings"]) + ["public_portal_url", "store_locations"]:
 			self.assertIn(name, settings["field_order"])
-			self.assertFalse(fields[name].get("default"), name)
+			self.assertIn(fields[name].get("default"), (None, "", "0"), name)
 		rendered = self.render()
 		self.assertIn("Example Ltd", rendered)
 		self.assertIn("https://example.org", rendered)
@@ -204,6 +204,32 @@ class TestSiteBranding(unittest.TestCase):
 		self.assertEqual(self.b.prefixed("Daily Sales Report"), "Shop Daily Sales Report")
 		self.assertEqual(self.b.customer_defaults()["city"], "Paris")
 
+
+	def test_online_shop_shipping_uses_settings(self):
+		f = sys.modules["frappe"]
+		f._ = lambda value: value
+		sys.modules["frappe.utils"].cint = lambda value: int(value or 0)
+		sys.modules["frappe.utils"].fmt_money = lambda value: str(value)
+		sys.modules["frappe.utils"].nowdate = lambda: "2026-12-31"
+		import retail_store.webshop as webshop
+		names = ("retail_store.webshop.checkout", "retail_store.webshop.cart")
+		for name in names:
+			sys.modules.pop(name, None)
+			self.addCleanup(sys.modules.pop, name, None)
+		f.whitelist = lambda *args, **kwargs: (lambda fn: fn)
+		checkout = importlib.import_module("retail_store.webshop.checkout")
+		self.assertEqual([m["id"] for m in checkout.shipping_methods(20, None, None)], ["pickup"])
+		self.patch.execute()
+		initial = checkout.shipping_methods(20, None, None)
+		self.assertEqual([m["id"] for m in initial], ["pickup", "calgary", "canada"])
+		self.assertEqual(initial[0]["label"], "Pick up at the Calgary Farmers' Market (West or South)")
+		self.assertEqual(initial[1]["note"], "Free on orders $50+")
+		self.assertEqual(initial[2]["note"], "Free on orders $150+")
+		local = checkout.shipping_methods(60, "AB", "T2H 1C3")
+		self.assertTrue(local[1]["available"])
+		other = checkout.shipping_methods(160, "ON", "M5V 1A1")
+		self.assertEqual([m["id"] for m in other], ["pickup", "canada"])
+		self.assertTrue(other[1]["available"])
 
 if __name__ == "__main__":
 	unittest.main()
