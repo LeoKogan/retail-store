@@ -111,6 +111,12 @@ def shipping_methods(subtotal: float, province: str | None, postal_code: str | N
 	if enabled("enable_national_shipping"):
 		add("canada", setting("national_shipping_label") or "Standard shipping",
 		    flt(setting("national_shipping_free_minimum") or 0))
+	# Shipping priced by distance and order amount (Webshop Shipping Settings).
+	from retail_store.webshop.shipping import quote_shipping
+
+	quote = quote_shipping(postal_code, subtotal)
+	if quote.get("enabled"):
+		methods.append(quote)
 	return methods
 
 
@@ -387,6 +393,8 @@ def place_order(details=None):
 	chosen = next((m for m in methods if m["id"] == method), None)
 	if not chosen or not chosen["available"]:
 		frappe.throw(_("Choose an available shipping method."))
+	if chosen.get("pending"):
+		frappe.throw(_("Enter your postal code to see the shipping price."))
 	priced = cart_api.priced_cart(cart, chosen["amount"])
 
 	pay = data.get("payment_method") or "Helcim"
@@ -440,15 +448,7 @@ def _create_order(data, cart, email, full_name, phone, shipping, billing, chosen
 		so.set("taxes", [])
 		so.append_taxes_from_master()
 	if chosen["amount"]:
-		so.append(
-			"taxes",
-			{
-				"charge_type": "Actual",
-				"account_head": frappe.db.get_value("Shipping Rule", "Store Pickup - Free", "account"),
-				"description": chosen["label"],
-				"tax_amount": chosen["amount"],
-			},
-		)
+		_add_shipping_charge(so, chosen)
 	so.flags.ignore_permissions = True
 	so.insert(ignore_permissions=True)
 	so.submit()
@@ -469,6 +469,8 @@ def _create_order(data, cart, email, full_name, phone, shipping, billing, chosen
 			"full_name": full_name,
 			"phone": phone,
 			"shipping_method": method,
+			"shipping_label": chosen["label"],
+			"shipping_amount": chosen["amount"],
 			"payment_method": pay,
 			"guest": user == "Guest",
 		}
@@ -489,6 +491,40 @@ def _create_order(data, cart, email, full_name, phone, shipping, billing, chosen
 	else:
 		redirect = pr.get_payment_url()
 	return {"sales_order": so.name, "payment_request": pr.name, "redirect_to": redirect, "thanks": thanks}
+
+
+
+def _add_shipping_charge(so, chosen: dict) -> None:
+	"""Add shipping as a charge row before GST, and make GST apply to it.
+
+	GST rows set to "On Net Total" only tax the items, so on this order they are
+	switched to "On Previous Row Total" of the shipping row, whose running total
+	is the items plus shipping.
+	"""
+	from retail_store.webshop.shipping_setup import shipping_income_account
+
+	account = shipping_income_account(so.company)
+	if not account:
+		frappe.throw(_("Shipping is not set up yet. Choose pick up in store."))
+	rows = list(so.get("taxes") or [])
+	so.set("taxes", [])
+	so.append(
+		"taxes",
+		{
+			"charge_type": "Actual",
+			"account_head": account,
+			"description": chosen["label"],
+			"tax_amount": chosen["amount"],
+		},
+	)
+	for row in rows:
+		values = row.as_dict() if hasattr(row, "as_dict") else dict(row)
+		for key in ("name", "idx", "parent", "parenttype", "parentfield", "doctype"):
+			values.pop(key, None)
+		if values.get("charge_type") == "On Net Total":
+			values["charge_type"] = "On Previous Row Total"
+			values["row_id"] = "1"
+		so.append("taxes", values)
 
 
 def _make_payment_request(so, pm: dict, email: str, return_url: str):
@@ -532,6 +568,13 @@ def thanks_context(order: str, key: str) -> dict | None:
 	pr_status = frappe.db.get_value("Payment Request", cart.payment_request, "status") if cart.payment_request else None
 	details = json.loads(cart.details_json or "{}")
 	currency = so.currency
+	shipping_rows = [t for t in so.taxes if t.charge_type == "Actual"]
+	shipping_amount = flt(sum(flt(t.tax_amount) for t in shipping_rows), 2)
+	if details.get("shipping_method") == "pickup":
+		shipping_label = frappe.db.get_single_value("Retail Store Settings", "web_pickup_label") or "Pick up in store"
+	else:
+		shipping_label = details.get("shipping_label") or (shipping_rows[0].description if shipping_rows else "Shipping")
+	gst_amount = flt(flt(so.total_taxes_and_charges) - shipping_amount, 2)
 	invoices = frappe.get_all("Sales Invoice Item", filters={"sales_order": order, "docstatus": 1}, pluck="parent")
 	return {
 		"order": so,
@@ -545,6 +588,11 @@ def thanks_context(order: str, key: str) -> dict | None:
 		"invoices": sorted(set(invoices)),
 		"formatted_total": fmt_money(so.grand_total, currency=currency),
 		"key": key,
+		"shipping_label": shipping_label,
+		"shipping_amount": shipping_amount,
+		"formatted_shipping": fmt_money(shipping_amount, currency=currency),
+		"formatted_subtotal": fmt_money(so.net_total, currency=currency),
+		"formatted_gst": fmt_money(gst_amount, currency=currency),
 	}
 
 

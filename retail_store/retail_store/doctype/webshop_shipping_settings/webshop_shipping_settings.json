@@ -1,0 +1,128 @@
+{
+ "actions": [],
+ "creation": "2026-12-31 12:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "enable_shipping",
+  "shipping_label",
+  "column_break_main",
+  "handling_fee",
+  "shipping_income_account",
+  "origin_section",
+  "origin_store",
+  "origin_postal_code",
+  "outside_section",
+  "outside_area_action",
+  "outside_area_rate",
+  "rates_section",
+  "example_note",
+  "rates"
+ ],
+ "fields": [
+  {
+   "fieldname": "enable_shipping",
+   "label": "Offer Shipping at Checkout",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
+   "fieldname": "shipping_label",
+   "label": "Shipping Label",
+   "fieldtype": "Data",
+   "default": "Shipping",
+   "description": "Shown to shoppers at checkout."
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "handling_fee",
+   "label": "Handling Fee",
+   "fieldtype": "Currency",
+   "description": "Optional. Added to every shipping price, including free shipping. Leave 0 for none."
+  },
+  {
+   "fieldname": "shipping_income_account",
+   "label": "Shipping Income Account",
+   "fieldtype": "Link",
+   "options": "Account",
+   "description": "Account that shipping charges post to. Leave empty to use the account found or created by the shop setup."
+  },
+  {
+   "fieldname": "origin_section",
+   "label": "Ships From",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "origin_store",
+   "label": "Origin Store",
+   "fieldtype": "Select",
+   "options": "CFM West\nLake Bonavista",
+   "default": "CFM West",
+   "description": "Distance is measured from this store's postal code."
+  },
+  {
+   "fieldname": "origin_postal_code",
+   "label": "Origin Postal Code",
+   "fieldtype": "Data",
+   "description": "Filled from the origin store. Change it only to ship from a different address."
+  },
+  {
+   "fieldname": "outside_section",
+   "label": "Outside Covered Area",
+   "fieldtype": "Section Break",
+   "description": "Used when no enabled rate matches the distance and order amount, or the postal code is not in the postal code list."
+  },
+  {
+   "fieldname": "outside_area_action",
+   "label": "When No Rate Matches",
+   "fieldtype": "Select",
+   "options": "Use fallback rate\nShipping not available",
+   "default": "Use fallback rate"
+  },
+  {
+   "fieldname": "outside_area_rate",
+   "label": "Fallback Shipping Price",
+   "fieldtype": "Currency"
+  },
+  {
+   "fieldname": "rates_section",
+   "label": "Shipping Rates",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "example_note",
+   "fieldtype": "HTML",
+   "options": "<p><b>Example rates.</b> The rates below were seeded as examples so shipping can be tested. They are not carrier prices. Edit them to the rates Crafted Goods wants to charge.</p><p>Each row is a distance band from the origin store and an order subtotal band. Distance uses the centre of the shopper's postal code area (first 3 characters). Postal code areas: GeoNames (www.geonames.org), CC BY 4.0.</p>"
+  },
+  {
+   "fieldname": "rates",
+   "label": "Rates",
+   "fieldtype": "Table",
+   "options": "Webshop Shipping Rate"
+  }
+ ],
+ "issingle": 1,
+ "module": "Retail Store",
+ "name": "Webshop Shipping Settings",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  },
+  {
+   "role": "Store Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

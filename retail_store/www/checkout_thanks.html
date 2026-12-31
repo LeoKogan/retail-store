@@ -17,7 +17,9 @@
 			{% for item in order.items %}
 			<tr><td>{{ item.item_name }} × {{ item.qty | int }}</td><td class="text-right">{{ item.get_formatted("amount") }}</td></tr>
 			{% endfor %}
-			<tr><td>GST</td><td class="text-right">{{ order.get_formatted("total_taxes_and_charges") }}</td></tr>
+			<tr><td>Subtotal</td><td class="text-right">{{ formatted_subtotal }}</td></tr>
+			<tr><td>{{ shipping_label | e }}</td><td class="text-right">{% if shipping_amount %}{{ formatted_shipping }}{% else %}Free{% endif %}</td></tr>
+			<tr><td>GST</td><td class="text-right">{{ formatted_gst }}</td></tr>
 			<tr class="font-weight-bold"><td>Total</td><td class="text-right">{{ formatted_total }}</td></tr>
 		</table>
 		<a class="btn btn-default" href="/all-products">Continue shopping</a>
