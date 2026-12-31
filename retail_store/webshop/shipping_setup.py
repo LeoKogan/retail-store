@@ -191,7 +191,13 @@ def setup_shipping(company: str | None = None) -> dict:
 		s.flags.ignore_permissions = True
 		s.save(ignore_permissions=True)
 	zones = setup_zones()
-	return {"changed": changed, "seeded": seeded, "account": s.shipping_income_account, "zones": zones}
+	simple = setup_simple_delivery()
+	from retail_store.webshop.country_tax import setup_country_taxes, setup_customer_country
+
+	taxes = setup_country_taxes(company)
+	setup_customer_country()
+	return {"changed": changed, "seeded": seeded, "account": s.shipping_income_account, "zones": zones,
+	        "simple_delivery": simple, "taxes": taxes}
 
 
 def shipping_income_account(company: str) -> str | None:
@@ -311,3 +317,122 @@ def setup_zones() -> dict:
 		s.flags.ignore_permissions = True
 		s.save(ignore_permissions=True)
 	return {"created_zones": created, "changed": changed}
+
+
+# Simpler checkout: pickup, local delivery in Calgary, Canada-wide and USA-wide.
+CANADA_ZONE = "Canada-wide"
+USA_ZONE = "United States"
+ALL_PROVINCES = ["AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"]
+# T3T (Tsuut'ina) and T3Z (Redwood Meadows) are outside the City of Calgary.
+CALGARY_FSAS = [
+	"T1Y",
+	"T2A", "T2B", "T2C", "T2E", "T2G", "T2H", "T2J", "T2K", "T2L", "T2M", "T2N", "T2P", "T2R", "T2S", "T2T",
+	"T2V", "T2W", "T2X", "T2Y", "T2Z",
+	"T3A", "T3B", "T3C", "T3E", "T3G", "T3H", "T3J", "T3K", "T3L", "T3M", "T3N", "T3P", "T3R", "T3S",
+]
+SIMPLE_RATES = [
+	{
+		"enabled": 1, "zone": CANADA_ZONE, "service_name": "Local delivery in Calgary", "rate_type": "Local delivery",
+		"rate": 10, "free_over": 0, "minimum_order": 0, "local_radius_km": 0,
+		"local_postal_codes": ", ".join(CALGARY_FSAS), "note": "Example price: edit to set your price",
+	},
+	{
+		"enabled": 1, "zone": CANADA_ZONE, "service_name": "Canada-wide shipping", "rate_type": "Flat",
+		"rate": 20, "free_over": 0, "note": "Example price: edit to set your price",
+	},
+	{
+		"enabled": 1, "zone": USA_ZONE, "service_name": "USA-wide shipping", "rate_type": "Flat",
+		"rate": 35, "free_over": 0, "note": "Example price: edit to set your price",
+	},
+]
+
+_NUMERIC_RATE_FIELDS = (
+	"distance_from_km", "distance_to_km", "order_from", "order_to", "rate", "free_over", "weight_from_kg",
+	"weight_to_kg", "minimum_order", "local_radius_km", "carrier_markup_percent", "carrier_markup_amount",
+)
+_TEXT_RATE_FIELDS = ("zone", "service_name", "transit_time", "rate_type", "local_postal_codes", "carrier_services", "note")
+
+
+def previous_example_rates() -> list[dict]:
+	"""Every rate row seeded before the simpler checkout options."""
+	out = []
+	for row in EXAMPLE_RATES:
+		out.append({"zone": ALBERTA_ZONE, "service_name": "Standard", "rate_type": "Distance bands",
+		            "transit_time": "2 to 5 business days", **row})
+	for zone, rows in EXAMPLE_ZONE_RATES.items():
+		for row in rows:
+			out.append({"zone": zone, "note": "Example", **row})
+	for zone, _p, _n in EXAMPLE_ZONES:
+		out.append({"zone": zone, "service_name": "Canada Post", "rate_type": "Canada Post",
+		            "note": "Example: enable after Canada Post API keys are entered"})
+	return out
+
+
+def is_unchanged_previous_example(row) -> bool:
+	"""True only when every editable value matches a previously seeded example."""
+	from retail_store.webshop.shipping import _get
+
+	for example in previous_example_rates():
+		same = True
+		for key in _NUMERIC_RATE_FIELDS:
+			try:
+				actual = float(_get(row, key) or 0)
+			except (TypeError, ValueError):
+				same = False
+				break
+			if abs(actual - float(example.get(key) or 0)) > 1e-9:
+				same = False
+				break
+		if same:
+			for key in _TEXT_RATE_FIELDS:
+				actual = _get(row, key) or ""
+				if key == "rate_type" and not actual:
+					actual = "Distance bands"
+				if str(actual).strip() != str(example.get(key) or "").strip():
+					same = False
+					break
+		if same:
+			return True
+	return False
+
+
+def setup_simple_delivery() -> dict:
+	"""Once: disable unchanged earlier example rates and add the simpler example options."""
+	if not frappe.db.exists("DocType", "Webshop Shipping Zone") or not frappe.db.exists("DocType", SETTINGS):
+		return {"skipped": "DocType missing"}
+	flag = "webshop_simple_delivery_seeded"
+	if cint(frappe.db.get_default(flag)):
+		return {"changed": False}
+
+	zones = [
+		(CANADA_ZONE, {"provinces": [{"province": p} for p in ALL_PROVINCES],
+		               "note": "Example zone: every Canadian province and territory."}),
+		(USA_ZONE, {"countries": "US", "note": "Example zone: United States."}),
+	]
+	created = []
+	for name, values in zones:
+		if not frappe.db.exists("Webshop Shipping Zone", name):
+			frappe.get_doc({"doctype": "Webshop Shipping Zone", "zone_name": name, "enabled": 1, **values}).insert(
+				ignore_permissions=True
+			)
+			created.append(name)
+
+	s = frappe.get_single(SETTINGS)
+	disabled = 0
+	for row in s.rates or []:
+		if cint(row.enabled) and is_unchanged_previous_example(row):
+			row.enabled = 0
+			disabled += 1
+
+	new_rows = [dict(r) for r in SIMPLE_RATES if frappe.db.exists("Webshop Shipping Zone", r["zone"])]
+	for r in new_rows:
+		s.append("rates", r)
+
+	# Don't offer an extra fallback price if staff disable one of the options.
+	if (s.outside_area_action or "Use fallback rate") == "Use fallback rate" and float(s.outside_area_rate or 0) == EXAMPLE_FALLBACK_RATE:
+		s.outside_area_action = "Shipping not available"
+
+	s.flags.ignore_permissions = True
+	s.save(ignore_permissions=True)
+	frappe.db.set_default(flag, "1")
+	return {"changed": True, "disabled": disabled, "added": len(new_rows), "created_zones": created}

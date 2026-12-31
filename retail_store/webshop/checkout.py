@@ -45,8 +45,44 @@ def normalize_postal(code: str) -> str:
 	return f"{code[:3]} {code[3:]}" if len(code) == 6 else code
 
 
+US_STATES = {
+	"AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
+	"CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia", "FL": "Florida",
+	"GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois", "IN": "Indiana", "IA": "Iowa",
+	"KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland",
+	"MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi", "MO": "Missouri",
+	"MT": "Montana", "NE": "Nebraska", "NV": "Nevada", "NH": "New Hampshire", "NJ": "New Jersey",
+	"NM": "New Mexico", "NY": "New York", "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio",
+	"OK": "Oklahoma", "OR": "Oregon", "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina",
+	"SD": "South Dakota", "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont",
+	"VA": "Virginia", "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming",
+}
+US_ZIP_RE = re.compile(r"^[0-9]{5}(?:-[0-9]{4})?$")
+
+
 def validate_address(addr: dict, label: str) -> dict:
+	from retail_store.webshop.shipping import normalize_country
+
 	addr = {k: (v or "").strip() if isinstance(v, str) else v for k, v in (addr or {}).items()}
+	country = normalize_country(addr.get("country"))
+	if not country:
+		frappe.throw(_("{0}: choose Canada or United States as the country.").format(label))
+	if country == "United States":
+		for field, name in (("address_line1", "street address"), ("city", "city"), ("province", "state"), ("postal_code", "ZIP code")):
+			if not addr.get(field):
+				frappe.throw(_("{0}: enter the {1}.").format(label, name))
+		state = addr["province"].upper()
+		if state not in US_STATES:
+			by_name = {v.lower(): k for k, v in US_STATES.items()}
+			state = by_name.get(addr["province"].lower(), "")
+		if not state:
+			frappe.throw(_("{0}: choose a US state.").format(label))
+		if not US_ZIP_RE.match(addr["postal_code"]):
+			frappe.throw(_("{0}: enter a valid US ZIP code, like 98101 or 98101-1234.").format(label))
+		addr["province"] = state
+		addr["province_name"] = US_STATES[state]
+		addr["country"] = "United States"
+		return addr
 	for field, name in (("address_line1", "street address"), ("city", "city"), ("province", "province"), ("postal_code", "postal code")):
 		if not addr.get(field):
 			frappe.throw(_("{0}: enter the {1}.").format(label, name))
@@ -69,7 +105,7 @@ def _money(value: float) -> str:
 	return f"{value:,.0f}" if float(value).is_integer() else f"{value:,.2f}"
 
 
-def shipping_methods(subtotal: float, province: str | None, postal_code: str | None) -> list[dict]:
+def shipping_methods(subtotal: float, province: str | None, postal_code: str | None, country: str | None = None) -> list[dict]:
 	from retail_store.site_branding import setting
 
 	def enabled(field):
@@ -104,11 +140,16 @@ def shipping_methods(subtotal: float, province: str | None, postal_code: str | N
 			}
 		)
 
-	if enabled("enable_local_delivery") and (local or not postal):
+	from retail_store.webshop.shipping import normalize_country
+
+	country = country or "Canada"
+	canadian = normalize_country(country) == "Canada"
+
+	if canadian and enabled("enable_local_delivery") and (local or not postal):
 		minimum = flt(setting("local_delivery_free_minimum") or 0)
 		# Keep the identifier used by orders already placed.
 		add("calgary", setting("local_delivery_label") or "Local delivery", minimum)
-	if enabled("enable_national_shipping"):
+	if canadian and enabled("enable_national_shipping"):
 		add("canada", setting("national_shipping_label") or "Standard shipping",
 		    flt(setting("national_shipping_free_minimum") or 0))
 	# Shipping options by zone, rate type and service name (Webshop Shipping Settings).
@@ -119,7 +160,7 @@ def shipping_methods(subtotal: float, province: str | None, postal_code: str | N
 	if callable(exists) and exists("DocType", "Webshop Shipping Settings"):
 		if getattr(frappe, "session", None) is not None:
 			cart = cart_api.get_cart()
-		methods.extend(quote_shipping_options(postal_code, province, subtotal, cart))
+		methods.extend(quote_shipping_options(postal_code, province, subtotal, cart, country=country))
 	return methods
 
 
@@ -239,7 +280,7 @@ def _link_portal_user(customer: str, user: str) -> None:
 	_grant_customer_role(user)
 
 
-def _ensure_customer(email: str, full_name: str, phone: str, user: str) -> str:
+def _ensure_customer(email: str, full_name: str, phone: str, user: str, country: str = "Canada") -> str:
 	customer = _customer_for_user(user) or _find_customer_by_email(email)
 	if customer:
 		return customer
@@ -250,10 +291,16 @@ def _ensure_customer(email: str, full_name: str, phone: str, user: str) -> str:
 			"customer_name": full_name or email,
 			"customer_type": "Individual",
 			"customer_group": settings.default_customer_group or "Individual",
-			"territory": frappe.db.get_value("Territory", {"is_group": 1, "parent_territory": ""}, "name")
-			or frappe.db.get_value("Territory", {}, "name"),
+			"territory": (
+				country
+				if country and frappe.db.exists("Territory", {"name": country, "is_group": 0})
+				else frappe.db.get_value("Territory", {"is_group": 1, "parent_territory": ""}, "name")
+				or frappe.db.get_value("Territory", {}, "name")
+			),
 		}
 	)
+	if frappe.get_meta("Customer").has_field("custom_country"):
+		doc.custom_country = country
 	doc.flags.ignore_permissions = True
 	doc.flags.ignore_mandatory = True
 	doc.insert(ignore_permissions=True)
@@ -276,8 +323,8 @@ def _ensure_customer(email: str, full_name: str, phone: str, user: str) -> str:
 def _ensure_address(customer: str, addr: dict, kind: str, full_name: str, phone: str, email: str) -> str:
 	existing = frappe.db.sql(
 		"""select a.name from tabAddress a join `tabDynamic Link` dl on dl.parent = a.name and dl.parenttype = 'Address'
-		where dl.link_doctype = 'Customer' and dl.link_name = %s and a.address_line1 = %s and a.pincode = %s and a.city = %s limit 1""",
-		(customer, addr["address_line1"], addr["postal_code"], addr["city"]),
+		where dl.link_doctype = 'Customer' and dl.link_name = %s and a.address_line1 = %s and a.pincode = %s and a.city = %s and a.country = %s limit 1""",
+		(customer, addr["address_line1"], addr["postal_code"], addr["city"], addr.get("country") or "Canada"),
 	)
 	if existing:
 		return existing[0][0]
@@ -291,7 +338,7 @@ def _ensure_address(customer: str, addr: dict, kind: str, full_name: str, phone:
 			"city": addr["city"],
 			"state": addr["province_name"],
 			"pincode": addr["postal_code"],
-			"country": "Canada",
+			"country": addr.get("country") or "Canada",
 			"phone": phone or None,
 			"email_id": email,
 			"links": [{"link_doctype": "Customer", "link_name": customer}],
@@ -300,6 +347,21 @@ def _ensure_address(customer: str, addr: dict, kind: str, full_name: str, phone:
 	doc.flags.ignore_permissions = True
 	doc.insert(ignore_permissions=True)
 	return doc.name
+
+
+def _record_customer_country(customer: str, country: str, address: str | None) -> None:
+	"""Keep the customer's country and primary address in step with addresses saved at checkout."""
+	updates = {}
+	if frappe.get_meta("Customer").has_field("custom_country"):
+		if not frappe.db.get_value("Customer", customer, "custom_country"):
+			updates["custom_country"] = country
+	if address and not frappe.db.get_value("Customer", customer, "customer_primary_address"):
+		from frappe.contacts.doctype.address.address import render_address
+
+		updates["customer_primary_address"] = address
+		updates["primary_address"] = render_address(address, check_permissions=False)
+	if updates:
+		frappe.db.set_value("Customer", customer, updates, update_modified=False)
 
 
 def _distance_shipping_enabled() -> bool:
@@ -328,7 +390,7 @@ def fulfillment_banner() -> str:
 		minimum = flt(setting("national_shipping_free_minimum") or 0)
 		parts.append(label if not minimum else f"Free {label.split('(')[0].strip()} ${ _money(minimum) }+")
 	if _distance_shipping_enabled():
-		parts.append("Shipping within Canada")
+		parts.append("Shipping across Canada and the United States")
 	return " · ".join(parts)
 
 
@@ -347,6 +409,7 @@ def checkout_context() -> dict:
 		"payment_methods": payment_methods(),
 		"loyalty": loyalty_offer(),
 		"provinces": PROVINCES,
+		"us_states": US_STATES,
 		"shipping_methods": shipping_methods(priced["subtotal"], None, None),
 		"fulfillment_banner": fulfillment_banner(),
 		"pickup_only": not cint(frappe.db.get_single_value("Retail Store Settings", "enable_local_delivery"))
@@ -356,15 +419,25 @@ def checkout_context() -> dict:
 
 
 @frappe.whitelist(allow_guest=True)
-def quote(shipping_method: str | None = None, province: str | None = None, postal_code: str | None = None):
+def quote(shipping_method: str | None = None, province: str | None = None, postal_code: str | None = None, country: str | None = None):
+	from retail_store.webshop.shipping import normalize_country
+
+	destination = normalize_country(country)
+	if not destination:
+		frappe.throw(_("Choose Canada or United States as the country."))
 	cart = cart_api.get_cart()
 	base = cart_api.priced_cart(cart) if cart else cart_api.priced_cart(None)
-	methods = shipping_methods(base["subtotal"], province, postal_code)
+	methods = shipping_methods(base["subtotal"], province, postal_code, country=destination)
 	if shipping_method == "shipping":
 		# Older pages sent "shipping"; use the cheapest available option.
 		shipping_method = next((m["id"] for m in methods if m.get("cheapest") and m["available"]), shipping_method)
 	chosen = next((m for m in methods if m["id"] == shipping_method and m["available"]), None)
-	priced = cart_api.priced_cart(cart, chosen["amount"] if chosen else 0.0) if cart else base
+	# Tax follows the delivery destination. Pickup in Canada keeps Canadian tax.
+	show_destination = bool(shipping_method) and shipping_method != "pickup"
+	if show_destination:
+		priced = cart_api.priced_cart(cart, chosen["amount"] if chosen else 0.0, country=destination)
+	else:
+		priced = cart_api.priced_cart(cart, chosen["amount"] if chosen else 0.0) if cart else base
 	return {"cart": priced, "shipping_methods": methods, "selected": chosen["id"] if chosen else None}
 
 
@@ -408,7 +481,10 @@ def place_order(details=None):
 		billing = validate_address(data.get("billing") or {}, _("Billing address"))
 
 	base = cart_api.priced_cart(cart)
-	methods = shipping_methods(base["subtotal"], (shipping or {}).get("province"), (shipping or {}).get("postal_code"))
+	methods = shipping_methods(
+		base["subtotal"], (shipping or {}).get("province"), (shipping or {}).get("postal_code"),
+		country=(shipping or {}).get("country"),
+	)
 	if method == "shipping":
 		method = next((m["id"] for m in methods if m.get("cheapest") and m["available"]), method)
 	chosen = next((m for m in methods if m["id"] == method), None)
@@ -416,7 +492,11 @@ def place_order(details=None):
 		frappe.throw(_("Choose an available shipping method."))
 	if chosen.get("pending"):
 		frappe.throw(_("Enter your postal code to see the shipping price."))
-	priced = cart_api.priced_cart(cart, chosen["amount"])
+	if shipping:
+		priced = cart_api.priced_cart(cart, chosen["amount"], country=shipping["country"])
+	else:
+		# The goods are handed over in the store in Canada.
+		priced = cart_api.priced_cart(cart, chosen["amount"])
 
 	pay = data.get("payment_method") or "Helcim"
 	pm = next((p for p in payment_methods() if p["id"] == pay), None)
@@ -435,11 +515,13 @@ def place_order(details=None):
 
 
 def _create_order(data, cart, email, full_name, phone, shipping, billing, chosen, priced, pm, user, method, pay):
-	customer = _ensure_customer(email, full_name, phone, user)
+	country = (shipping or billing or {}).get("country") or "Canada"
+	customer = _ensure_customer(email, full_name, phone, user, country=country)
 	if user and user != "Guest":
 		_link_portal_user(customer, user)
 	ship_addr = _ensure_address(customer, shipping, "Shipping", full_name, phone, email) if shipping else None
 	bill_addr = _ensure_address(customer, billing, "Billing", full_name, phone, email)
+	_record_customer_country(customer, country, ship_addr or bill_addr)
 
 	company = cart_api.company()
 	so = frappe.new_doc("Sales Order")

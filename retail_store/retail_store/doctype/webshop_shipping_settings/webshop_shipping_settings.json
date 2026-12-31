@@ -208,7 +208,7 @@
   {
    "fieldname": "example_note",
    "fieldtype": "HTML",
-   "options": "<p><b>Example zones and rates.</b> The zones and rates below were seeded as examples so shipping can be tested. They are not carrier prices. Edit them to the rates Crafted Goods wants to charge.</p><p>Each rate belongs to a zone and has a service name. Rate types: flat, order-amount bands, weight bands, distance bands, local delivery, and Canada Post live rates. Distance uses the centre of the shopper's postal code area (first 3 characters). Postal code areas: GeoNames (www.geonames.org), CC BY 4.0.</p>"
+   "options": "<p><b>Example prices.</b> Pickup at store is free. Local delivery in Calgary, Canada-wide shipping and USA-wide shipping were seeded with example prices in CAD. Edit the Shipping Price of each rate. Earlier zone rates are kept here and are disabled unless staff changed them.</p><p><b>Example zones and rates.</b> The zones and rates below were seeded as examples so shipping can be tested. They are not carrier prices. Edit them to the rates Crafted Goods wants to charge.</p><p>Each rate belongs to a zone and has a service name. Rate types: flat, order-amount bands, weight bands, distance bands, local delivery, and Canada Post live rates. Distance uses the centre of the shopper's postal code area (first 3 characters). Postal code areas: GeoNames (www.geonames.org), CC BY 4.0.</p>"
   },
   {
    "fieldname": "rates",
