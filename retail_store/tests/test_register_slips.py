@@ -259,7 +259,12 @@ class RegisterFeatureTest(unittest.TestCase):
 		self.commit()
 		self.assertEqual(self.f.enqueue.call_count, 2)
 		self.f.enqueue.assert_called_with(
-			"retail_store.pos.register_slip.send_discrepancy", queue="default", closing_name="CLOSE-1")
+			"retail_store.pos.register_slip.send_discrepancy",
+			queue="default",
+			closing_name="CLOSE-1",
+			job_id="register-discrepancy-CLOSE-1",
+			deduplicate=True,
+		)
 
 	def test_configured_threshold_and_zero(self):
 		self.threshold = 5

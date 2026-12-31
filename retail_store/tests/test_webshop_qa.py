@@ -284,6 +284,71 @@ class WebshopQATest(unittest.TestCase):
 		self.assertGreaterEqual(result["published_variants"], 1)
 		self.f.log_error.assert_called()
 
+	def _search_index_enqueue(self, method, *args, **kwargs):
+		self.enqueued.append((method, kwargs))
+
+	def test_setup_variants_enqueues_at_most_one_search_reindex(self):
+		items = []
+		prices = {}
+		variants = []
+		for i in range(40):
+			code = f"VAR-{i:02d}"
+			items.append({"name": f"WI-{code}", "item_code": code, "published": 0, "route": f"products/{code}"})
+			prices[code] = 10
+			variants.append(code)
+		self._variant_store(items, prices, variants)
+		self.enqueued = []
+		self.f.enqueue = self._search_index_enqueue
+		self.f.flags = self.f.local.flags
+		setup = importlib.import_module("retail_store.webshop.setup")
+
+		original_set = self.f.db.set_value.side_effect
+
+		def set_value_and_index(doctype, name, values, value=None):
+			original_set(doctype, name, values, value)
+			if doctype == "Website Item":
+				# A document save would enqueue one search-index job per Website Item.
+				self.f.enqueue("frappe.search.website_search.update_index_for_path", path=name)
+
+		self.f.db.set_value.side_effect = set_value_and_index
+		result = setup.setup_variants()
+		self.assertEqual(result["published_variants"], 40)
+		self.assertLessEqual(len(self.enqueued), 1)
+		self.assertEqual(len(self.enqueued), 1)
+		method, kwargs = self.enqueued[0]
+		self.assertIn("build_index_for_all_routes", str(method))
+		self.assertEqual(kwargs.get("job_id"), setup.SEARCH_INDEX_REINDEX_JOB_ID)
+		self.assertTrue(kwargs.get("deduplicate"))
+
+		self.enqueued.clear()
+		second = setup.setup_variants()
+		self.assertEqual(second["published_variants"], 0)
+		self.assertEqual(self.enqueued, [])
+
+	def test_setup_variants_survives_queue_overloaded_on_reindex(self):
+		self._variant_store(
+			[{"name": "WI-1", "item_code": "VAR-1", "published": 0, "route": "products/var-1"}],
+			{"VAR-1": 8},
+			["VAR-1"],
+		)
+		self.f.flags = self.f.local.flags
+		self.f.QueueOverloaded = type("QueueOverloaded", (Exception,), {})
+
+		def boom(*args, **kwargs):
+			raise self.f.QueueOverloaded("Too many queued background jobs (600)")
+
+		self.f.enqueue = boom
+		setup = importlib.import_module("retail_store.webshop.setup")
+		result = setup.setup_variants()
+		self.assertEqual(result["published_variants"], 1)
+		self.f.log_error.assert_called()
+
+	def test_setup_all_signature_stays_backward_compatible(self):
+		setup = importlib.import_module("retail_store.webshop.setup")
+		args = setup.setup_all.__code__.co_varnames[: setup.setup_all.__code__.co_argcount]
+		self.assertEqual(args, ("company", "preserve_credentials", "include_test_item"))
+		self.assertTrue(callable(setup.suppress_per_item_website_search_index))
+
 
 if __name__ == "__main__":
 	unittest.main()
