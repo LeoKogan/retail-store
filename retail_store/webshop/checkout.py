@@ -119,7 +119,10 @@ def _gateway_ready(kind: str) -> bool:
 		if kind == "Stripe":
 			if not frappe.db.exists("DocType", "Stripe Settings"):
 				return False
-			s = frappe.get_single("Stripe Settings")
+			name = frappe.db.get_value("Stripe Settings", {}, "name")
+			if not name:
+				return False
+			s = frappe.get_doc("Stripe Settings", name)
 			return bool(s.publishable_key and s.get_password("secret_key", raise_exception=False))
 	except Exception:
 		return False
@@ -129,7 +132,8 @@ def _gateway_ready(kind: str) -> bool:
 def payment_methods() -> list[dict]:
 	company = cart_api.company()
 	out = []
-	stripe_gateway = frappe.db.get_single_value("Stripe Settings", "gateway_name") if frappe.db.exists("DocType", "Stripe Settings") else None
+	stripe_settings = frappe.db.get_value("Stripe Settings", {}, "name") if frappe.db.exists("DocType", "Stripe Settings") else None
+	stripe_gateway = f"Stripe-{stripe_settings}" if stripe_settings else None
 	for kind, label, gateway in (
 		("Helcim", "Card (Helcim)", "Helcim"),
 		("PayPal", "PayPal", "PayPal"),
