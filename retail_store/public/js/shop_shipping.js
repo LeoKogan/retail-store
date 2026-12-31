@@ -78,6 +78,12 @@
 				callback: function (r) {
 					if (id !== sequence || !r.message) return;
 					render(r.message.shipping_methods);
+					if (api.shippingMethod() !== method) {
+						// The selection changed while rendering (for example the chosen option
+						// is not offered for the new postal code): price the option now selected.
+						refresh();
+						return;
+					}
 					var c = r.message.cart;
 					var ship = (r.message.shipping_methods || []).find(function (m) { return m.id === api.shippingMethod(); });
 					document.getElementById("rs-sum-subtotal").textContent = c.formatted_subtotal;
