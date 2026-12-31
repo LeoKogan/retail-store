@@ -635,8 +635,10 @@ def _ensure_test_item() -> str | None:
 		wi = doc.name
 		_mark_website_search_dirty()
 	else:
-		frappe.db.set_value("Website Item", wi, public)
-		_mark_website_search_dirty()
+		current = frappe.db.get_value("Website Item", wi, list(public), as_dict=True) or {}
+		if any(current.get(field) != value for field, value in public.items()):
+			frappe.db.set_value("Website Item", wi, public)
+			_mark_website_search_dirty()
 	return wi
 
 
