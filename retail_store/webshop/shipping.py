@@ -17,13 +17,8 @@ import re
 
 EARTH_RADIUS_KM = 6371.0088
 
-# Postal codes of the stores that can ship. Lake Bonavista uses the warehouse address.
-ORIGIN_POSTAL_CODES = {
-	"CFM West": "T3B 5X4",
-	"Lake Bonavista": "T2J 2K1",
-}
-
 POSTAL_RE = re.compile(r"^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z](?:[ ]?\d[ABCEGHJ-NPRSTV-Z]\d)?$", re.I)
+POSTAL_FIND_RE = re.compile(r"[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\s?\d[ABCEGHJ-NPRSTV-Z]\d", re.I)
 
 _centroids: dict | None = None
 
@@ -42,6 +37,18 @@ def fsa_of(postal_code: str | None) -> str | None:
 	if not code or not POSTAL_RE.match(code):
 		return None
 	return code[:3]
+
+
+def normalize_postal_code(postal_code: str | None) -> str:
+	code = re.sub(r"\s+", "", postal_code or "").upper()
+	if len(code) == 6 and fsa_of(code):
+		return f"{code[:3]} {code[3:]}"
+	return ""
+
+
+def postal_from_text(value: str | None) -> str:
+	match = POSTAL_FIND_RE.search(value or "")
+	return normalize_postal_code(match.group(0) if match else "")
 
 
 def centroid(postal_code: str | None, centroids: dict | None = None) -> tuple[float, float] | None:
@@ -360,7 +367,9 @@ def quote_shipping_options(postal_code: str | None, province: str | None, subtot
 			}
 		]
 
-	origin = s.origin_postal_code or ORIGIN_POSTAL_CODES.get(s.origin_store or "CFM West", "T3B 5X4")
+	from retail_store.webshop.shipping_setup import store_postal_code
+
+	origin = s.origin_postal_code or store_postal_code(s.origin_store)
 	distance = distance_km(origin, postal_code)
 	prov = province_from_postal(postal_code) or normalize_province(province)
 	zone = zone_for_province(prov)

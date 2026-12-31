@@ -42,5 +42,9 @@
    "footer_order": 1
   }
  ],
- "legacy_work_with_us_url": "erp.craftedgoods.ca/2024-may-sales-associate"
+ "legacy_work_with_us_url": "erp.craftedgoods.ca/2024-may-sales-associate",
+ "shipping_origin_postal_codes": {
+  "CFM West": "T3B 5X4",
+  "Lake Bonavista": "T2J 2K1"
+ }
 }

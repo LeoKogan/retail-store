@@ -344,7 +344,10 @@ def schedule_discrepancy(closing):
 			try:
 				frappe.enqueue(
 					"retail_store.pos.register_slip.send_discrepancy",
-					queue="default", closing_name=closing_name,
+					queue="default",
+					closing_name=closing_name,
+					job_id=f"register-discrepancy-{closing_name}",
+					deduplicate=True,
 				)
 			except Exception:
 				frappe.log_error(title="Register discrepancy queue failed", message=frappe.get_traceback())

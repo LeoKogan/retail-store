@@ -7,12 +7,14 @@ values staff have saved in Webshop Shipping Settings.
 
 from __future__ import annotations
 
+import json
+import os
 import re
 
 import frappe
 from frappe.utils import cint
 
-from retail_store.webshop.shipping import ORIGIN_POSTAL_CODES, fsa_of
+from retail_store.webshop.shipping import fsa_of, normalize_postal_code, postal_from_text
 
 SETTINGS = "Webshop Shipping Settings"
 
@@ -69,10 +71,45 @@ def ensure_shipping_income_account(company: str) -> str | None:
 	return None
 
 
+def _store_matches_location(store: str, location_name: str | None, location_code: str | None) -> bool:
+	store_l = (store or "").strip().lower()
+	name_l = (location_name or "").strip().lower()
+	code_l = (location_code or "").strip().lower()
+	if not store_l:
+		return False
+	if store_l in {name_l, code_l}:
+		return True
+	if name_l and name_l in store_l:
+		return True
+	return bool(code_l and code_l in store_l.replace(" ", ""))
+
+
+def _postal_from_address(address: str | None) -> str:
+	exists = getattr(getattr(frappe, "db", None), "exists", None)
+	if not address or not callable(exists) or not exists("Address", address):
+		return ""
+	return normalize_postal_code(frappe.db.get_value("Address", address, "pincode"))
+
+
+def _seed_shipping_origins() -> dict:
+	path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "migration_data", "branding.json")
+	try:
+		with open(path, encoding="utf-8") as handle:
+			return json.load(handle)
+	except Exception:
+		return {}
+
+
 def store_postal_code(store: str | None) -> str:
-	"""Postal code from the origin store's Address record, or the known store postal code."""
-	store = store or "CFM West"
-	if frappe.db.exists("DocType", "Store Outlets"):
+	"""Postal code from settings, the origin store address, or migration seed data."""
+	exists = getattr(getattr(frappe, "db", None), "exists", None)
+	get_single = getattr(getattr(frappe, "db", None), "get_single_value", None)
+	origin_store = get_single(SETTINGS, "origin_store") if callable(get_single) else None
+	store = store or origin_store or "CFM West"
+	configured = normalize_postal_code(get_single(SETTINGS, "origin_postal_code") if callable(get_single) else "")
+	if configured and store == (origin_store or store):
+		return configured
+	if store and callable(exists) and exists("DocType", "Store Outlets"):
 		meta = frappe.get_meta("Store Outlets")
 		outlets = frappe.get_all("Store Outlets", fields=["*"], order_by="name")
 		matches = [o for o in outlets if (o.get("name") or "").lower() == store.lower()]
@@ -80,12 +117,30 @@ def store_postal_code(store: str | None) -> str:
 		for outlet in matches:
 			for field in ("address", "outlet_address"):
 				address = outlet.get(field) if meta.has_field(field) else None
-				if not address or not frappe.db.exists("Address", address):
-					continue
-				code = re.sub(r"\s+", "", frappe.db.get_value("Address", address, "pincode") or "").upper()
-				if len(code) == 6 and fsa_of(code):
-					return f"{code[:3]} {code[3:]}"
-	return ORIGIN_POSTAL_CODES.get(store, "T3B 5X4")
+				code = _postal_from_address(address)
+				if code:
+					return code
+	if store and callable(exists) and exists("DocType", "Retail Store Location"):
+		for row in frappe.get_all(
+			"Retail Store Location",
+			fields=["location_name", "location_code", "address", "location_address"],
+			limit_page_length=0,
+		) or []:
+			if not _store_matches_location(store, row.get("location_name"), row.get("location_code")):
+				continue
+			code = _postal_from_address(row.get("address")) or postal_from_text(row.get("location_address"))
+			if code:
+				return code
+	seed = _seed_shipping_origins()
+	origins = seed.get("shipping_origin_postal_codes") or {}
+	if store and origins.get(store):
+		return normalize_postal_code(origins.get(store))
+	for location in seed.get("store_locations") or []:
+		if store and _store_matches_location(store, location.get("location_name"), location.get("location_code")):
+			code = postal_from_text(location.get("location_address") or location.get("street"))
+			if code:
+				return code
+	return configured or ""
 
 
 def setup_shipping(company: str | None = None) -> dict:

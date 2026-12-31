@@ -10,8 +10,14 @@ def execute():
 
 	try:
 		setup_variants()
-	except Exception:
-		frappe.log_error(title="Webshop variant setup")
+	except Exception as exc:
+		queue_overloaded = getattr(frappe, "QueueOverloaded", None) or getattr(
+			getattr(frappe, "exceptions", None), "QueueOverloaded", None
+		)
+		if isinstance(queue_overloaded, type) and isinstance(exc, queue_overloaded):
+			frappe.log_error(title="Webshop variant setup skipped: queue overloaded")
+		else:
+			frappe.log_error(title="Webshop variant setup")
 	try:
 		ensure_portal_permissions()
 	except Exception:

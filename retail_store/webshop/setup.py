@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+from contextlib import contextmanager
 
 import frappe
 from frappe.utils import cint, flt
@@ -62,6 +63,145 @@ CATEGORY_SOURCES = {
 }
 
 WORK_WITH_US_ROUTE = "/job_application/new"
+
+# Bulk Website Item writes must not enqueue one search-index job per row.
+SEARCH_INDEX_REINDEX_JOB_ID = "retail-store-website-search-reindex"
+VARIANT_SETUP_COMMIT_EVERY = 200
+_SEARCH_INDEX_MARKERS = (
+	"update_index_for_path",
+	"remove_document_from_index",
+	"build_index_for_all_routes",
+	"website_search",
+)
+_search_index_bulk = {"depth": 0, "dirty": False, "original_enqueue": None, "original_jobs_enqueue": None}
+_website_item_lookup = None
+_website_item_published = None
+
+
+def _flags():
+	flags = getattr(frappe, "flags", None)
+	if flags is None:
+		flags = getattr(getattr(frappe, "local", None), "flags", None)
+	return flags
+
+
+def _enqueue_method_name(method) -> str:
+	if callable(method):
+		return " ".join(
+			part
+			for part in (
+				getattr(method, "__module__", ""),
+				getattr(method, "__qualname__", ""),
+				getattr(method, "__name__", ""),
+			)
+			if part
+		)
+	return str(method or "")
+
+
+def _is_website_search_index_job(method) -> bool:
+	name = _enqueue_method_name(method).casefold()
+	return any(marker in name for marker in _SEARCH_INDEX_MARKERS)
+
+
+def _is_queue_overloaded(exc: BaseException) -> bool:
+	names = {type(exc).__name__}
+	for attr in (
+		getattr(frappe, "QueueOverloaded", None),
+		getattr(getattr(frappe, "exceptions", None), "QueueOverloaded", None),
+	):
+		if isinstance(attr, type) and isinstance(exc, attr):
+			return True
+	return "QueueOverloaded" in names or "too many queued background jobs" in str(exc).casefold()
+
+
+def _mark_website_search_dirty() -> None:
+	if _search_index_bulk["depth"]:
+		_search_index_bulk["dirty"] = True
+
+
+def _enqueue_without_per_item_search_index(method, *args, **kwargs):
+	if _search_index_bulk["depth"] and _is_website_search_index_job(method):
+		_mark_website_search_dirty()
+		return None
+	original = _search_index_bulk["original_enqueue"]
+	if original is None:
+		return None
+	return original(method, *args, **kwargs)
+
+
+def _commit() -> None:
+	commit = getattr(getattr(frappe, "db", None), "commit", None)
+	if callable(commit):
+		commit()
+
+
+def enqueue_website_search_reindex() -> None:
+	"""Queue at most one full website search rebuild. Never fail migrate if the queue is full."""
+	enqueue = getattr(frappe, "enqueue", None)
+	if not callable(enqueue):
+		return
+	try:
+		enqueue(
+			"frappe.search.website_search.build_index_for_all_routes",
+			queue="long",
+			timeout=3600,
+			job_id=SEARCH_INDEX_REINDEX_JOB_ID,
+			deduplicate=True,
+			enqueue_after_commit=True,
+		)
+	except Exception as exc:
+		if _is_queue_overloaded(exc):
+			frappe.log_error(title="Webshop search reindex skipped: queue overloaded")
+			return
+		frappe.log_error(title="Webshop search reindex could not be queued")
+
+
+@contextmanager
+def suppress_per_item_website_search_index():
+	"""Drop per-item website search-index jobs, then queue one deduplicated rebuild."""
+	state = _search_index_bulk
+	state["depth"] += 1
+	flags = _flags()
+	previous_skip = getattr(flags, "skip_website_search_index", False) if flags is not None else False
+	if state["depth"] == 1:
+		if flags is not None:
+			flags.skip_website_search_index = True
+		enqueue = getattr(frappe, "enqueue", None)
+		if callable(enqueue):
+			state["original_enqueue"] = enqueue
+			frappe.enqueue = _enqueue_without_per_item_search_index
+		try:
+			from frappe.utils import background_jobs
+
+			jobs_enqueue = getattr(background_jobs, "enqueue", None)
+			if callable(jobs_enqueue) and jobs_enqueue is not enqueue:
+				state["original_jobs_enqueue"] = jobs_enqueue
+				background_jobs.enqueue = _enqueue_without_per_item_search_index
+		except Exception:
+			state["original_jobs_enqueue"] = None
+	try:
+		yield
+	finally:
+		state["depth"] -= 1
+		if state["depth"] == 0:
+			if state["original_enqueue"] is not None:
+				frappe.enqueue = state["original_enqueue"]
+				state["original_enqueue"] = None
+			if state["original_jobs_enqueue"] is not None:
+				try:
+					from frappe.utils import background_jobs
+
+					background_jobs.enqueue = state["original_jobs_enqueue"]
+				except Exception:
+					pass
+				state["original_jobs_enqueue"] = None
+			if flags is not None:
+				flags.skip_website_search_index = previous_skip
+			dirty = state["dirty"]
+			state["dirty"] = False
+			if dirty:
+				enqueue_website_search_reindex()
 
 
 def _company() -> str | None:
@@ -283,6 +423,11 @@ def _load_category_map() -> dict:
 
 def setup_categories() -> dict:
 	"""Create storefront Item Groups, assign Website Items, publish catalog items, fix links."""
+	with suppress_per_item_website_search_index():
+		return _setup_categories()
+
+
+def _setup_categories() -> dict:
 	if not frappe.db.exists("DocType", "Website Item"):
 		return {}
 	data = _load_category_map()
@@ -343,6 +488,7 @@ def setup_categories() -> dict:
 			doc.append("website_item_groups", {"item_group": group})
 		doc.flags.ignore_permissions = True
 		doc.save(ignore_permissions=True)
+		_mark_website_search_dirty()
 		assigned += 1
 
 	# Publish catalog items that are in the Ecwid shop, except variants (their
@@ -359,6 +505,7 @@ def setup_categories() -> dict:
 			continue
 		frappe.db.set_value("Website Item", row.name, "published", 1)
 		frappe.db.set_value("Item", row.item_code, "published_in_website", 1)
+		_mark_website_search_dirty()
 		published += 1
 
 	_point_links_to_categories(groups)
@@ -425,6 +572,11 @@ def ensure_custom_fields() -> None:
 
 def ensure_test_item() -> str | None:
 	"""Create the $1 Helcim checkout test item, published but hidden from listings."""
+	with suppress_per_item_website_search_index():
+		return _ensure_test_item()
+
+
+def _ensure_test_item() -> str | None:
 	if not frappe.db.exists("DocType", "Website Item"):
 		return None
 	company = _company()
@@ -481,8 +633,12 @@ def ensure_test_item() -> str | None:
 		)
 		doc.insert(ignore_permissions=True)
 		wi = doc.name
+		_mark_website_search_dirty()
 	else:
-		frappe.db.set_value("Website Item", wi, public)
+		current = frappe.db.get_value("Website Item", wi, list(public), as_dict=True) or {}
+		if any(current.get(field) != value for field, value in public.items()):
+			frappe.db.set_value("Website Item", wi, public)
+			_mark_website_search_dirty()
 	return wi
 
 
@@ -501,6 +657,37 @@ def _has_selling_price(item_code: str, price_list: str) -> bool:
 	) > 0
 
 
+def _load_website_item_maps() -> tuple[dict, dict]:
+	"""Load Website Item name/code lookups once for a bulk run."""
+	global _website_item_lookup, _website_item_published
+	lookup = {}
+	published = {}
+	for row in frappe.get_all(
+		"Website Item",
+		fields=["name", "item_code", "published"],
+		limit_page_length=0,
+	) or []:
+		name = row.name
+		published[name] = cint(getattr(row, "published", 0))
+		lookup[str(name or "").strip().casefold()] = name
+		code = str(getattr(row, "item_code", "") or "").strip().casefold()
+		if code:
+			lookup.setdefault(code, name)
+	_website_item_lookup = lookup
+	_website_item_published = published
+	return lookup, published
+
+
+def _remember_website_item(name: str, item_code: str | None = None, published: int | None = None) -> None:
+	if _website_item_lookup is None or not name:
+		return
+	_website_item_lookup[str(name).strip().casefold()] = name
+	if item_code:
+		_website_item_lookup[str(item_code).strip().casefold()] = name
+	if published is not None and _website_item_published is not None:
+		_website_item_published[name] = cint(published)
+
+
 def find_website_item(item_code: str) -> str | None:
 	"""Find a Website Item for this Item, including unpublished rows and odd names or routes."""
 	if not item_code:
@@ -509,6 +696,11 @@ def find_website_item(item_code: str) -> str | None:
 	actual = frappe.db.get_value("Item", item_code, "item_code")
 	if actual and actual not in codes:
 		codes.append(actual)
+	if _website_item_lookup is not None:
+		for code in codes:
+			found = _website_item_lookup.get(str(code).strip().casefold())
+			if found:
+				return found
 	for code in codes:
 		name = frappe.db.get_value("Website Item", {"item_code": code}, "name")
 		if name:
@@ -537,6 +729,7 @@ def _ensure_variant_website_item(item_code: str) -> str | None:
 		from webshop.webshop.doctype.website_item.website_item import make_website_item
 
 		make_website_item(item, save=True)
+		_mark_website_search_dirty()
 	except Exception:
 		# make_website_item throws when a Website Item already exists, including
 		# unpublished rows and rows whose name or route does not match the Item.
@@ -557,12 +750,16 @@ def _ensure_variant_website_item(item_code: str) -> str | None:
 		doc.flags.ignore_permissions = True
 		try:
 			doc.insert(ignore_permissions=True)
+			_mark_website_search_dirty()
 		except Exception:
 			existing = find_website_item(item.item_code or item_code)
 			if existing:
 				return existing
 			raise
-	return find_website_item(item.item_code or item_code)
+	found = find_website_item(item.item_code or item_code)
+	if found:
+		_remember_website_item(found, item.item_code or item_code, published=0)
+	return found
 
 
 def ensure_portal_permissions() -> None:
@@ -592,12 +789,64 @@ def ensure_portal_permissions() -> None:
 				pass
 
 
+def _selling_price_map(price_list: str) -> dict[str, float]:
+	"""Latest selling rates for a price list, keyed by casefolded item code."""
+	prices = {}
+	rows = frappe.get_all(
+		"Item Price",
+		filters={"price_list": price_list, "selling": 1},
+		fields=["item_code", "price_list_rate", "valid_from"],
+		limit_page_length=0,
+	) or []
+	ordered = sorted(rows, key=lambda row: str(getattr(row, "valid_from", "") or ""))
+	for row in ordered:
+		code = str(getattr(row, "item_code", "") or "").strip()
+		if not code:
+			continue
+		prices[code.casefold()] = flt(getattr(row, "price_list_rate", 0))
+	return prices
+
+
+def _variants_by_template(template_names: list[str]) -> dict[str, list[str]]:
+	grouped = {name: [] for name in template_names}
+	if not template_names:
+		return grouped
+	for start in range(0, len(template_names), 500):
+		chunk = template_names[start : start + 500]
+		for row in frappe.get_all(
+			"Item",
+			filters={"variant_of": ["in", chunk], "disabled": 0},
+			fields=["name", "variant_of"],
+			limit_page_length=0,
+		) or []:
+			parent = getattr(row, "variant_of", None)
+			name = getattr(row, "name", None) or row
+			if parent in grouped and name:
+				grouped[parent].append(name)
+			elif isinstance(row, str):
+				# Older callers passed pluck="name" with a single template filter.
+				continue
+	return grouped
+
+
+def _published_flag(website_item: str) -> int:
+	if _website_item_published is not None and website_item in _website_item_published:
+		return cint(_website_item_published[website_item])
+	return cint(frappe.db.get_value("Website Item", website_item, "published"))
+
+
 def setup_variants() -> dict:
 	"""Enable variant selection and publish priced variants. Idempotent. Deletes nothing.
 
 	Templates stay on the listing (hide_variants). A template with no priced
 	variant is unpublished so it does not appear as an unsellable card.
 	"""
+	with suppress_per_item_website_search_index():
+		return _setup_variants()
+
+
+def _setup_variants() -> dict:
+	global _website_item_lookup, _website_item_published
 	if not frappe.db.exists("DocType", "Website Item"):
 		return {}
 	if frappe.db.exists("DocType", "Webshop Settings"):
@@ -617,47 +866,75 @@ def setup_variants() -> dict:
 	published_variants = 0
 	unpublished_templates = 0
 	kept_templates = 0
+	processed = 0
 
 	templates = frappe.get_all(
 		"Item",
 		filters={"has_variants": 1, "disabled": 0},
 		fields=["name", "item_name"],
-	)
+		limit_page_length=0,
+	) or []
+	template_names = [template.name for template in templates]
+	variants_by_template = _variants_by_template(template_names)
+	# Keep the older per-template lookup working when a stub ignores the batched filter.
+	if template_names and not any(variants_by_template.values()):
+		for template in templates:
+			variants_by_template[template.name] = list(
+				frappe.get_all(
+					"Item",
+					filters={"variant_of": template.name, "disabled": 0},
+					pluck="name",
+				) or []
+			)
+	prices = _selling_price_map(price_list)
+	_load_website_item_maps()
 	skipped = 0
-	for template in templates:
-		priced = []
-		for variant in frappe.get_all(
-			"Item",
-			filters={"variant_of": template.name, "disabled": 0},
-			pluck="name",
-		):
+	try:
+		for template in templates:
+			priced = []
+			for variant in variants_by_template.get(template.name) or []:
+				try:
+					rate = prices.get(str(variant).strip().casefold())
+					if rate is None:
+						if not _has_selling_price(variant, price_list):
+							continue
+					elif flt(rate) <= 0:
+						continue
+					wi = _ensure_variant_website_item(variant)
+					if not wi:
+						continue
+					if not _published_flag(wi):
+						frappe.db.set_value("Website Item", wi, "published", 1)
+						frappe.db.set_value("Item", variant, "published_in_website", 1)
+						_remember_website_item(wi, variant, published=1)
+						_mark_website_search_dirty()
+						published_variants += 1
+					priced.append(variant)
+				except Exception:
+					skipped += 1
+					frappe.log_error(title=f"Webshop variant setup skipped {variant}")
+				processed += 1
+				if processed % VARIANT_SETUP_COMMIT_EVERY == 0:
+					_commit()
 			try:
-				if not _has_selling_price(variant, price_list):
+				template_wi = find_website_item(template.name)
+				if not template_wi:
 					continue
-				wi = _ensure_variant_website_item(variant)
-				if not wi:
+				if priced:
+					kept_templates += 1
 					continue
-				if not cint(frappe.db.get_value("Website Item", wi, "published")):
-					frappe.db.set_value("Website Item", wi, "published", 1)
-					frappe.db.set_value("Item", variant, "published_in_website", 1)
-					published_variants += 1
-				priced.append(variant)
+				if _published_flag(template_wi):
+					frappe.db.set_value("Website Item", template_wi, "published", 0)
+					_remember_website_item(template_wi, template.name, published=0)
+					_mark_website_search_dirty()
+					unpublished_templates += 1
 			except Exception:
 				skipped += 1
-				frappe.log_error(title=f"Webshop variant setup skipped {variant}")
-		try:
-			template_wi = find_website_item(template.name)
-			if not template_wi:
-				continue
-			if priced:
-				kept_templates += 1
-				continue
-			if cint(frappe.db.get_value("Website Item", template_wi, "published")):
-				frappe.db.set_value("Website Item", template_wi, "published", 0)
-				unpublished_templates += 1
-		except Exception:
-			skipped += 1
-			frappe.log_error(title=f"Webshop template setup skipped {template.name}")
+				frappe.log_error(title=f"Webshop template setup skipped {template.name}")
+		_commit()
+	finally:
+		_website_item_lookup = None
+		_website_item_published = None
 
 	return {
 		"published_variants": published_variants,
@@ -699,15 +976,16 @@ def setup_all(company: str | None = None, preserve_credentials: bool = False, in
 	else:
 		company = _company()
 	gateways = setup_payment_gateways(company, preserve_credentials=preserve_credentials) if company else {}
-	setup_webshop_settings(gateways)
-	setup_categories()
-	setup_variants()
-	ensure_portal_permissions()
-	setup_navigation()
-	if include_test_item:
-		ensure_test_item()
-	# Online shop shipping: settings, example rates and the shipping income account.
-	from retail_store.webshop.shipping_setup import setup_shipping
+	with suppress_per_item_website_search_index():
+		setup_webshop_settings(gateways)
+		setup_categories()
+		setup_variants()
+		ensure_portal_permissions()
+		setup_navigation()
+		if include_test_item:
+			ensure_test_item()
+		# Online shop shipping: settings, example rates and the shipping income account.
+		from retail_store.webshop.shipping_setup import setup_shipping
 
-	setup_shipping(company)
+		setup_shipping(company)
 
