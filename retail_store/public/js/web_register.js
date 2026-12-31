@@ -2357,18 +2357,34 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     return closePaymentRows(ctx).reduce((n, m) => n + Math.round((Number(m.expected_amount) || 0) * 100), 0) / 100;
   }
 
+  function cardAcknowledgementView(r, t) {
+    if (!t || !t.key) return "";
+    if (t.acknowledged) {
+      return '<div>Acknowledged by ' + esc(t.acknowledged_by) + ': ' + esc(t.acknowledgement_note) + '</div>';
+    }
+    if (!r.can_acknowledge_cards) return '<div>A Store Manager must acknowledge this with a note before closing.</div>';
+    return '<div style="margin-top:6px"><input type="text" class="form-control" maxlength="1000" data-card-note="' + esc(t.key) +
+      '" aria-label="Manager acknowledgement note" placeholder="Manager note (required)"> ' +
+      '<button type="button" class="rs-btn" data-card-ack="' + esc(t.key) + '">Acknowledge</button></div>';
+  }
+
   function helcimReconciliationView(r) {
     if (!r || (!r.available && !Number(r.register_total))) return "";
     let html = "<h3>Helcim reconciliation</h3>";
+    const offline = (r.card_check_issues || []).filter((i) => i.kind === "unavailable");
+    for (const i of offline) {
+      html += '<div class="rs-banner" role="alert"><strong>' + esc(i.warning) + '</strong>' + cardAcknowledgementView(r, i) + '</div>';
+    }
     if (!r.available) html += '<div class="rs-banner" role="status">Helcim transaction records are not available. Check the card reader report.</div>';
     html += "<p>Helcim: " + esc(money(r.helcim_total)) + " · Register: " + esc(money(r.register_total)) + " · Matched: " + esc(r.matched_count || 0) + "</p>";
     let warnings = 0;
     let items = "";
     for (const t of r.unmatched_transactions || []) {
       warnings++;
-      const label = Number(t.amount) < 0 ? "Helcim refund with no matching register payment" : "Charged on Helcim but no matching submitted sale payment";
-      items += "<li>" + esc(label) + ": " + esc(money(t.amount)) + " · " + esc(t.transaction_id || t.transaction) +
-        (t.invoice ? " · " + esc(t.invoice) : "") + (t.time ? " · " + esc(formatRegisterTime(t.time)) : "") + "</li>";
+      const label = t.warning || (Number(t.amount) < 0 ? "Helcim refund with no matching register payment" : "Charged on Helcim but no matching submitted sale payment");
+      items += "<li>" + (t.warning ? "<strong>" + esc(label) + "</strong>" : esc(label)) + ": " + esc(money(t.amount)) + " · " + esc(t.transaction_id || t.transaction) +
+        (t.invoice ? " · " + esc(t.invoice) : "") + (t.time ? " · " + esc(formatRegisterTime(t.time)) : "") +
+        (t.key ? " · " + esc(t.status) + cardAcknowledgementView(r, t) : "") + "</li>";
     }
     for (const p of r.unmatched_payments || []) {
       warnings++;
@@ -2381,7 +2397,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         (t.invoice ? " · " + esc(t.invoice) : "") + ". Check the reader.</li>";
     }
     if (warnings) html += '<div class="rs-banner" role="status"><strong>Card reconciliation warnings: ' + warnings + '</strong><ul>' + items + "</ul></div>";
-    else if (r.available) html += "<p>All Helcim transactions match the register.</p>";
+    else if (r.available && !r.card_check_warning) html += "<p>All Helcim transactions match the register.</p>";
     const manual = r.manual_cancellations || [];
     if (manual.length) {
       html += '<div id="close-manual-cancellations"><h4>Manually cancelled card attempts</h4><ul>';
@@ -2490,8 +2506,25 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       ${openPriceCloseView(ctx)}
       <label>Note</label>
       <textarea id="close-note" placeholder="Type to add a register closure note">${esc(state.close.note)}</textarea>
-      <p><button class="rs-btn primary" id="do-close">Close register</button></p>`;
+      <p><button class="rs-btn primary" id="do-close"${ctx.helcim_reconciliation && ctx.helcim_reconciliation.card_close_blocked ? ' disabled' : ''}>Close register</button></p>`;
     bindDenom(ctx, "close");
+    box.querySelectorAll("[data-card-ack]").forEach((button) => {
+      button.onclick = async () => {
+        const key = button.dataset.cardAck;
+        const input = Array.from(box.querySelectorAll("[data-card-note]")).find((el) => el.dataset.cardNote === key);
+        const value = input ? input.value.trim() : "";
+        if (!value) { rsAlert("Enter a note to acknowledge this card warning."); return; }
+        button.disabled = true;
+        try {
+          await call("retail_store.pos.helcim_close_check.acknowledge_close_card", {
+            pos_opening_entry: ctx.pos_opening_entry, issue: key, note: value,
+          });
+          await loadOpenClose();
+        } finally {
+          button.disabled = false;
+        }
+      };
+    });
     const tmode = root.querySelector("#cash-total-mode"); if (tmode) tmode.onclick = () => { state.close.cashMode = "total"; loadOpenClose(); };
     const dmode = root.querySelector("#cash-denom-mode"); if (dmode) dmode.onclick = () => { state.close.cashMode = "denom"; loadOpenClose(); };
     const totalOnly = root.querySelector("#cash-total-only"); if (totalOnly) totalOnly.oninput = () => { state.close.cashTotal = totalOnly.value; loadOpenClose(); };
@@ -2508,9 +2541,15 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       if (cash) cash_amounts[cash.mode_of_payment] = cashCounted(ctx);
       const other = {};
       closePaymentRows(ctx).forEach((m) => { if (!m.is_cash) other[m.mode_of_payment] = m.system_tracked ? m.expected_amount : (state.close.counted[m.mode_of_payment] || m.expected_amount); });
-      await call("retail_store.pos.cash.close_register", {
-        pos_opening_entry: ctx.pos_opening_entry, cash_amounts, other_amounts: other, notes: state.close.note,
-      });
+      try {
+        await call("retail_store.pos.cash.close_register", {
+          pos_opening_entry: ctx.pos_opening_entry, cash_amounts, other_amounts: other, notes: state.close.note,
+        });
+      } catch (e) {
+        // The final check may have found a new approval or lost contact with Helcim.
+        if (ctx.helcim_reconciliation && ctx.helcim_reconciliation.available) await loadOpenClose();
+        throw e;
+      }
       writeParked([]); state.boot.shift = null; state.page = "open"; await boot();
     };
   }

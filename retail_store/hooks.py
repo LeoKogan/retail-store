@@ -246,6 +246,10 @@ doc_events = {
         "before_insert": "retail_store.sku_case.before_insert",
         "validate": "retail_store.sku_case.validate",
     },
+    "Comment": {
+        "validate": "retail_store.pos.helcim_close_check.protect_audit",
+        "on_trash": "retail_store.pos.helcim_close_check.protect_audit",
+    },
     "Helcim Transaction": {
         "before_save": "retail_store.pos.helcim.flag_discarded_sale_approval",
     },
@@ -299,6 +303,7 @@ doc_events = {
         "validate": "retail_store.store_credit.validate_payment_entry",
     },
     "POS Closing Entry": {
+        "before_submit": "retail_store.pos.helcim_close_check.before_closing_submit",
         "validate": [
             "retail_store.pos.till_cash.adjust_pos_closing_entry",
             "retail_store.pos.register_discounts.add_closing_discount_summary",

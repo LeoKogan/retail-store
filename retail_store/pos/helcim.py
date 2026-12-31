@@ -154,6 +154,13 @@ def detach_discarded_card_attempts(invoice_name, legacy=False) -> None:
 
 
 def flag_discarded_sale_approval(doc, method=None):
+	_flag_discarded_sale_approval(doc)
+	from retail_store.pos.helcim_close_check import record_approval
+
+	record_approval(doc)
+
+
+def _flag_discarded_sale_approval(doc):
 	"""A late approval for a discarded draft needs a manager; never lose that audit trail."""
 	if doc.get("status") != "Approved" or doc.get("invoice") or doc.get("invoice_doctype") != SALE:
 		return
@@ -165,7 +172,8 @@ def flag_discarded_sale_approval(doc, method=None):
 	if note:
 		doc.orphan_approval = 1
 		doc.reconciliation_status = "Needs Review"
-		doc.reconciliation_note = note.split("; by ", 1)[0].replace(DISCARDED_PREFIX, "Approved after discarding Sales Invoice ")[:140]
+		if "Approved – no sale." not in str(doc.get("reconciliation_note") or ""):
+			doc.reconciliation_note = note.split("; by ", 1)[0].replace(DISCARDED_PREFIX, "Approved after discarding Sales Invoice ")[:140]
 
 
 def assert_no_live_card_attempt(invoice_name) -> None:

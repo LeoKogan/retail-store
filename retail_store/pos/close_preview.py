@@ -15,7 +15,7 @@ from retail_store.pos.cash import _company_currency, _is_drawer_cash, _load_open
 from retail_store.pos.denominations import denominations_for_client
 from retail_store.pos.till_cash import get_deposits, get_submitted_movements, signed_amount
 from retail_store.pos.exchange import EXCHANGE_MODE
-from retail_store.pos.helcim_reconciliation import helcim_reconciliation
+from retail_store.pos.helcim_close_check import check_close
 from retail_store.pos.web_denominations import total_from_counts, web_denominations
 
 
@@ -65,7 +65,7 @@ def get_open_close_context(pos_profile: str | None = None) -> dict:
 		**exchange_clearing_summary(opening),
 		"discounts_by_cashier": discounts_by_cashier(opening),
 		"open_price_sales": open_price_sales_by_cashier(opening),
-		"helcim_reconciliation": helcim_reconciliation(opening),
+		"helcim_reconciliation": check_close(opening),
 		"expected_help": "Expected is the amount the system processed this session for each payment method: payments on submitted sales, minus change and refunds. Cash also includes the opening float, cash in/out, and cash taken for layaways and sales on account. Compare it with the till and the terminal totals.",
 		"parked_count": count_parked_for_shift(opening.name)["count"],
 		**shift_return_totals(opening),
