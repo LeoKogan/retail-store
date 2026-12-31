@@ -7,7 +7,7 @@ from retail_store.product_health import enabled_checks, find_issues
 
 
 def execute(filters=None):
-	filters = filters or {}
+	filters = frappe._dict(filters or {})
 	checks = enabled_checks(frappe.get_cached_doc("Retail Store Settings"))
 	if filters.get("check"):
 		checks = {filters["check"]}
@@ -18,4 +18,10 @@ def execute(filters=None):
 		{"label": _("Warehouse"), "fieldname": "warehouse", "fieldtype": "Link", "options": "Warehouse", "width": 180},
 		{"label": _("Detail"), "fieldname": "detail", "fieldtype": "Data", "width": 260},
 	]
-	return columns, find_issues(checks)
+	# Return plain dicts and drop empty rows so the report does not open with a blank line.
+	data = []
+	for issue in find_issues(checks):
+		row = {field: issue.get(field) or "" for field in ("check", "item", "item_name", "warehouse", "detail")}
+		if row["item"] or row["check"]:
+			data.append(row)
+	return columns, data

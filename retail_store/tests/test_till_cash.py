@@ -41,6 +41,7 @@ def make_frappe():
 	f.throw = throw
 	f.log_error = lambda *a, **k: f.errors.append((a, k))
 	f.get_roles = mock.Mock(return_value=["Store Manager"])
+	f.get_installed_apps = mock.Mock(return_value=["frappe", "erpnext", "hrms", "retail_store"])
 	f.get_cached_value = mock.Mock(return_value=None)
 	f.get_all = mock.Mock(return_value=[])
 	f.get_doc = mock.Mock()

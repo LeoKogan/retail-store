@@ -99,6 +99,31 @@ def money(amount):
 	return ("-$" if amount < 0 else "$") + f"{abs(amount):,.2f}"
 
 
+def format_posting_time(value):
+	"""HH:MM:SS without a trailing dot from fractional seconds or a one-digit hour."""
+	if value in (None, ""):
+		return ""
+	if isinstance(value, timedelta):
+		seconds = int(value.total_seconds()) % 86400
+		hours, rem = divmod(seconds, 3600)
+		minutes, secs = divmod(rem, 60)
+		return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+	if isinstance(value, time):
+		return value.strftime("%H:%M:%S")
+	if isinstance(value, datetime):
+		return value.strftime("%H:%M:%S")
+	text = str(value).strip()
+	if "." in text:
+		text = text.split(".", 1)[0]
+	parts = text.split(":")
+	if len(parts) >= 3:
+		try:
+			return f"{int(parts[0]):02d}:{int(parts[1]):02d}:{int(float(parts[2])):02d}"
+		except ValueError:
+			pass
+	return text.rstrip(".")
+
+
 # ---------------------------------------------------------------- settings
 
 
@@ -134,6 +159,7 @@ def _invoice_rows(doctype, from_date, to_date):
 			invoice.posting_time,
 			invoice.base_net_total,
 			invoice.base_grand_total,
+			invoice.change_amount,
 			invoice.set_warehouse,
 			invoice.owner,
 			invoice.is_return,
@@ -152,7 +178,12 @@ def _invoice_rows(doctype, from_date, to_date):
 		query = query.select(invoice[MARKER].as_("backfilled"))
 	else:
 		query = query.where(invoice.is_pos == 1)
-	return [dict(row, doctype=doctype) for row in query.run(as_dict=True)]
+	rows = []
+	for row in query.run(as_dict=True):
+		data = dict(row)
+		data["doctype"] = doctype
+		rows.append(frappe._dict(data))
+	return rows
 
 
 def get_sales(from_date, to_date):
@@ -187,6 +218,15 @@ def get_sales(from_date, to_date):
 		stamp = get_datetime(f"{row['posting_date']} {row['posting_time'] or '00:00:00'}")
 		outlet = outlet_by_warehouse.get(find_store_warehouse(row, outlet_by_warehouse))
 		seller = None if row.get("backfilled") else employees.get(row.get("sold_by") or row["owner"])
+		sale_payments = [
+			frappe._dict(
+				mode=p.mode_of_payment,
+				amount=flt(p.amount),
+				kind=payment_kind(p.mode_of_payment, mode_types.get(p.mode_of_payment)),
+			)
+			for p in payments.get((row["doctype"], row["name"]), [])
+		]
+		deduct_change(sale_payments, row.get("change_amount"))
 		sales.append(
 			frappe._dict(
 				name=row["name"],
@@ -199,17 +239,22 @@ def get_sales(from_date, to_date):
 				employee_label=(seller.preferred_name or seller.employee_name or seller.name) if seller else None,
 				net=flt(row["base_net_total"]),
 				grand=flt(row["base_grand_total"]),
-				payments=[
-					frappe._dict(
-						mode=p.mode_of_payment,
-						amount=flt(p.amount),
-						kind=payment_kind(p.mode_of_payment, mode_types.get(p.mode_of_payment)),
-					)
-					for p in payments.get((row["doctype"], row["name"]), [])
-				],
+				change_amount=flt(row.get("change_amount")),
+				payments=sale_payments,
 			)
 		)
 	return sales
+
+
+def deduct_change(payments, change_amount):
+	"""Take the invoice change off the cash tender, as POS Closing Entry does."""
+	change = flt(change_amount)
+	if not change:
+		return payments
+	cash_rows = [p for p in payments if p.kind == "cash"]
+	if cash_rows:
+		cash_rows[0].amount = flt(cash_rows[0].amount) - change
+	return payments
 
 
 def payment_kind(mode, mode_type):
@@ -246,6 +291,7 @@ def payments_by_kind(sales):
 
 
 def cash_of(sale):
+	"""Cash kept from the sale. get_sales already takes change off the cash tender."""
 	return sum(p.amount for p in sale.payments if p.kind == "cash")
 
 
@@ -420,7 +466,11 @@ def cash_count_line(counted, expected, threshold=1):
 	else:
 		text += ", even"
 	if abs(diff) > flt(threshold):
-		text += f" (over {money(threshold)} difference)"
+		direction = "short" if diff < 0 else "over"
+		text = (
+			f"Cash counted {money(counted)} vs expected {money(expected)}. "
+			f"Cash is {direction} by {money(abs(diff))} (more than the {money(threshold)} tolerance)."
+		)
 	return text
 
 
@@ -547,7 +597,7 @@ def get_problem_sales(day):
 					"invoice": row.name,
 					"type": doctype,
 					"problem": problem,
-					"time": str(row.posting_time or "")[:8],
+					"time": format_posting_time(row.posting_time),
 					"total": flt(row.grand_total, 2),
 					"register": row.pos_profile or "",
 					"user": row.owner or "",

@@ -92,6 +92,7 @@ class TestTillCashMigration(unittest.TestCase):
 			mock.patch("retail_store.patches.v0_6.allow_till_discounts_by_role.default_new_pos_profiles_to_allow_discounts"), \
 			mock.patch("retail_store.patches.v0_7.setup_web_pos.execute"), \
 			mock.patch("retail_store.patches.v0_7.seed_discount_limits_by_role.execute"), \
+			mock.patch("retail_store.patches.v0_8.seed_report_settings_defaults.execute"), \
 			mock.patch.object(sys.modules["retail_store.pos.permissions"], "hide_desk_pos_tiles", create=True), \
 			mock.patch.dict(sys.modules, {"retail_store.pos.exchange": SimpleNamespace(ensure_exchange_clearing=lambda c: None)}), \
 			mock.patch.object(importlib.import_module("retail_store.pos"), "exchange", SimpleNamespace(ensure_exchange_clearing=lambda c: None), create=True):

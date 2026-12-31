@@ -40,9 +40,20 @@ def sku_problem(sku):
 	return "SKU is not XXX-YYY-0001 or XXX-SUPPLIERSKU"
 
 
+ALL_CHECKS = {"negative", "disabled", "image", "price", "brand", "sku"}
+
+
 def find_issues(checks=None):
-	"""Rows {check, item, item_name, warehouse, detail}. checks limits which checks run."""
-	checks = set(checks) if checks else {"negative", "disabled", "image", "price", "brand", "sku"}
+	"""Rows {check, item, item_name, warehouse, detail}. checks limits which checks run.
+
+	None means every check. An empty list or set means no checks run.
+	"""
+	if checks is None:
+		checks = set(ALL_CHECKS)
+	else:
+		checks = set(checks)
+	if not checks:
+		return []
 	issues = []
 	items = {
 		i.name: i
@@ -137,8 +148,9 @@ def enabled_checks(settings):
 		("health_check_brand_supplier", "brand"),
 		("health_check_sku_format", "sku"),
 	):
-		# A site that has not saved the settings yet has no value: the check is on by default.
-		if settings.get(field) in (None, "") or cint(settings.get(field)):
+		# Unset (never stored) follows the DocType default of on. A stored 0 stays off.
+		value = settings.get(field)
+		if value in (None, "") or cint(value):
 			checks.add(check)
 	return checks
 
