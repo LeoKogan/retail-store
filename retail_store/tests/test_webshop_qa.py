@@ -164,8 +164,125 @@ class WebshopQATest(unittest.TestCase):
 		self.assertIn("missing_order", py)
 		self.assertNotIn("DoesNotExistError", py)
 
+	def test_listing_drops_the_empty_filter_column(self):
+		js = (APP / "public" / "js" / "shop_listing.js").read_text()
+		css = (APP / "public" / "css" / "shop_front.css").read_text()
+		self.assertIn("rs-listing-full", js)
+		self.assertIn("webshopFiltersPresent", js)
+		self.assertIn("col-md-12", js)
+		self.assertIn("rs-listing-full", css)
+		self.assertIn("max-width: none", css)
+
 	def test_variant_patch_is_registered(self):
 		self.assertIn("retail_store.patches.v0_8.setup_webshop_variants", (APP / "patches.txt").read_text())
+
+	def _variant_store(self, website_items, prices, variants, fail_on=None):
+		"""Minimal Website Item store for setup_variants."""
+		store = {row["name"]: dict(row) for row in website_items}
+		inserted = []
+
+		def get_value(doctype, filters=None, field=None, **kwargs):
+			if doctype == "Webshop Settings":
+				return {"price_list": "Standard Selling", "enable_variants": 1, "hide_variants": 1}.get(filters if isinstance(filters, str) else field)
+			if doctype == "Item Price":
+				code = filters.get("item_code") if isinstance(filters, dict) else None
+				return prices.get(code)
+			if doctype == "Item":
+				name = filters if isinstance(filters, str) else (filters or {}).get("name")
+				if field == "item_code":
+					return name
+				return None
+			if doctype == "Website Item":
+				if isinstance(filters, dict) and filters.get("item_code"):
+					for row in store.values():
+						if row.get("item_code") == filters["item_code"]:
+							return row["name"] if field == "name" else row.get(field)
+					return None
+				if isinstance(filters, str) and filters in store:
+					return store[filters].get(field) if field != "name" else filters
+			return None
+
+		def exists(doctype, name=None):
+			if doctype == "DocType":
+				return name in ("Website Item", "Webshop Settings")
+			if doctype == "Website Item":
+				return name in store
+			if doctype == "Item":
+				return True
+			return False
+
+		def get_all(doctype, filters=None, fields=None, pluck=None, **kwargs):
+			if doctype == "Item" and filters and filters.get("has_variants"):
+				return [types.SimpleNamespace(name="TMPL", item_name="Template")]
+			if doctype == "Item" and filters and filters.get("variant_of"):
+				return list(variants)
+			if doctype == "Website Item":
+				return [types.SimpleNamespace(**row) for row in store.values()]
+			return []
+
+		def set_value(doctype, name, values, value=None):
+			if doctype == "Website Item" and name in store:
+				if isinstance(values, dict):
+					store[name].update(values)
+				else:
+					store[name][values] = value
+
+		def get_doc(doc):
+			if isinstance(doc, str):
+				return types.SimpleNamespace(item_code=doc, item_name=doc, item_group="G", variant_of="TMPL", name=doc)
+			raise AssertionError("insert path should not build a new Website Item when one exists")
+
+		self.f.db.get_value.side_effect = get_value
+		self.f.db.exists.side_effect = exists
+		self.f.db.set_value.side_effect = set_value
+		self.f.db.get_single_value.side_effect = lambda dt, field: "Standard Selling" if field == "price_list" else 1
+		self.f.get_all.side_effect = get_all
+		self.f.get_doc = mock.Mock(side_effect=get_doc)
+		self.f.get_single = lambda dt: types.SimpleNamespace(
+			enable_variants=1, hide_variants=1, flags=types.SimpleNamespace(), save=lambda **k: None
+		)
+		self.f.log_error = mock.Mock()
+		self.inserted = inserted
+		self.store = store
+		self.fail_on = fail_on
+
+	def test_existing_unpublished_website_item_is_published_not_inserted(self):
+		self._variant_store(
+			[{"name": "WEB-ODD-ROUTE", "item_code": "DS-GB-02", "published": 0, "route": "old/path"}],
+			{"DS-GB-02": 12},
+			["DS-GB-02"],
+		)
+		setup = importlib.import_module("retail_store.webshop.setup")
+		result = setup.setup_variants()
+		self.assertEqual(self.store["WEB-ODD-ROUTE"]["published"], 1)
+		self.assertEqual(result["published_variants"], 1)
+		self.assertEqual(result["skipped"], 0)
+
+	def test_mixed_variant_set_skips_a_bad_item_and_continues(self):
+		self._variant_store(
+			[
+				{"name": "WI-OLD", "item_code": "ds-gb-02", "published": 0, "route": "x"},
+				{"name": "WI-OK", "item_code": "OK-1", "published": 1, "route": "products/ok"},
+			],
+			{"DS-GB-02": 12, "OK-1": 9, "BAD-1": 5},
+			["DS-GB-02", "OK-1", "BAD-1"],
+		)
+		setup = importlib.import_module("retail_store.webshop.setup")
+
+		original = setup._ensure_variant_website_item
+
+		def wrapped(item_code):
+			if item_code == "BAD-1":
+				raise RuntimeError("boom")
+			return original(item_code)
+
+		setup._ensure_variant_website_item = wrapped
+		result = setup.setup_variants()
+		self.assertEqual(self.store["WI-OLD"]["published"], 1)
+		self.assertEqual(self.store["WI-OK"]["published"], 1)
+		self.assertEqual(result["skipped"], 1)
+		self.assertGreaterEqual(result["published_variants"], 1)
+		self.f.log_error.assert_called()
 
 
 if __name__ == "__main__":

@@ -35,9 +35,40 @@
 		});
 	}
 
+	function webshopFiltersPresent(panel) {
+		if (!panel) return false;
+		return !!panel.querySelector(".product-filter, .field-filter, .attribute-filter, .filter-block, .filter-lookup-input");
+	}
+
+	function fitListingWidth() {
+		var listing = document.getElementById("product-listing");
+		var panel = document.getElementById("product-filters");
+		if (!listing) return;
+		var column = panel ? panel.closest(".col-md-3, .col-12") : null;
+		if (webshopFiltersPresent(panel)) {
+			document.body.classList.remove("rs-listing-full");
+			if (column) column.hidden = false;
+			listing.classList.remove("col-md-12");
+			if (!listing.classList.contains("col-md-9")) listing.classList.add("col-md-9");
+			return;
+		}
+		document.body.classList.add("rs-listing-full");
+		if (column) column.hidden = true;
+		listing.classList.remove("col-md-9");
+		listing.classList.add("col-md-12");
+	}
+
 	function ensureFilters() {
 		var panel = document.getElementById("product-filters");
+		fitListingWidth();
 		if (!panel || panel.querySelector(".rs-shop-filters")) return;
+		if (!webshopFiltersPresent(panel) && !document.body.classList.contains("rs-listing-full")) return;
+		if (document.body.classList.contains("rs-listing-full")) {
+			// Keep price and stock controls with the listing when the empty sidebar is gone.
+			var listing = document.getElementById("product-listing");
+			if (!listing || listing.querySelector(".rs-shop-filters")) return;
+			panel = listing;
+		}
 		var q = params();
 		var box = document.createElement("div");
 		box.className = "rs-shop-filters mb-4";
@@ -48,6 +79,7 @@
 			'<label class="d-block mb-3"><input type="checkbox" class="rs-in-stock"> In stock</label>' +
 			'<button type="button" class="btn btn-default btn-sm rs-apply-filters">Apply</button>';
 		panel.appendChild(box);
+		fitListingWidth();
 		box.querySelector(".rs-min-price").value = q.get("min_price") || "";
 		box.querySelector(".rs-max-price").value = q.get("max_price") || "";
 		box.querySelector(".rs-in-stock").checked = q.get("in_stock") === "1";
@@ -115,6 +147,7 @@
 		if (!document.getElementById("product-listing") && !document.getElementById("product-filters")) return;
 		ensureToolbar();
 		ensureFilters();
+		fitListingWidth();
 		patchFilterCall();
 	}
 

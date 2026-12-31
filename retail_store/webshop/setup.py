@@ -501,20 +501,52 @@ def _has_selling_price(item_code: str, price_list: str) -> bool:
 	) > 0
 
 
+def find_website_item(item_code: str) -> str | None:
+	"""Find a Website Item for this Item, including unpublished rows and odd names or routes."""
+	if not item_code:
+		return None
+	codes = [item_code]
+	actual = frappe.db.get_value("Item", item_code, "item_code")
+	if actual and actual not in codes:
+		codes.append(actual)
+	for code in codes:
+		name = frappe.db.get_value("Website Item", {"item_code": code}, "name")
+		if name:
+			return name
+		if frappe.db.exists("Website Item", code):
+			return code
+	wanted = {str(code).strip().casefold() for code in codes}
+	for row in frappe.get_all("Website Item", fields=["name", "item_code"], limit_page_length=0) or []:
+		if str(row.item_code or "").strip().casefold() in wanted:
+			return row.name
+		if str(row.name or "").strip().casefold() in wanted:
+			return row.name
+	return None
+
+
 def _ensure_variant_website_item(item_code: str) -> str | None:
-	existing = frappe.db.get_value("Website Item", {"item_code": item_code}, "name")
+	"""Return the Website Item for a variant, creating one only when none exists."""
+	existing = find_website_item(item_code)
 	if existing:
 		return existing
 	item = frappe.get_doc("Item", item_code)
+	existing = find_website_item(item.item_code or item_code)
+	if existing:
+		return existing
 	try:
 		from webshop.webshop.doctype.website_item.website_item import make_website_item
 
 		make_website_item(item, save=True)
 	except Exception:
+		# make_website_item throws when a Website Item already exists, including
+		# unpublished rows and rows whose name or route does not match the Item.
+		existing = find_website_item(item.item_code or item_code)
+		if existing:
+			return existing
 		doc = frappe.get_doc(
 			{
 				"doctype": "Website Item",
-				"item_code": item.item_code,
+				"item_code": item.item_code or item_code,
 				"web_item_name": item.item_name,
 				"item_name": item.item_name,
 				"item_group": item.item_group,
@@ -523,8 +555,14 @@ def _ensure_variant_website_item(item_code: str) -> str | None:
 			}
 		)
 		doc.flags.ignore_permissions = True
-		doc.insert(ignore_permissions=True)
-	return frappe.db.get_value("Website Item", {"item_code": item_code}, "name")
+		try:
+			doc.insert(ignore_permissions=True)
+		except Exception:
+			existing = find_website_item(item.item_code or item_code)
+			if existing:
+				return existing
+			raise
+	return find_website_item(item.item_code or item_code)
 
 
 def ensure_portal_permissions() -> None:
@@ -585,6 +623,7 @@ def setup_variants() -> dict:
 		filters={"has_variants": 1, "disabled": 0},
 		fields=["name", "item_name"],
 	)
+	skipped = 0
 	for template in templates:
 		priced = []
 		for variant in frappe.get_all(
@@ -592,30 +631,39 @@ def setup_variants() -> dict:
 			filters={"variant_of": template.name, "disabled": 0},
 			pluck="name",
 		):
-			if not _has_selling_price(variant, price_list):
+			try:
+				if not _has_selling_price(variant, price_list):
+					continue
+				wi = _ensure_variant_website_item(variant)
+				if not wi:
+					continue
+				if not cint(frappe.db.get_value("Website Item", wi, "published")):
+					frappe.db.set_value("Website Item", wi, "published", 1)
+					frappe.db.set_value("Item", variant, "published_in_website", 1)
+					published_variants += 1
+				priced.append(variant)
+			except Exception:
+				skipped += 1
+				frappe.log_error(title=f"Webshop variant setup skipped {variant}")
+		try:
+			template_wi = find_website_item(template.name)
+			if not template_wi:
 				continue
-			wi = _ensure_variant_website_item(variant)
-			if not wi:
+			if priced:
+				kept_templates += 1
 				continue
-			if not cint(frappe.db.get_value("Website Item", wi, "published")):
-				frappe.db.set_value("Website Item", wi, "published", 1)
-				frappe.db.set_value("Item", variant, "published_in_website", 1)
-				published_variants += 1
-			priced.append(variant)
-		template_wi = frappe.db.get_value("Website Item", {"item_code": template.name}, "name")
-		if not template_wi:
-			continue
-		if priced:
-			kept_templates += 1
-			continue
-		if cint(frappe.db.get_value("Website Item", template_wi, "published")):
-			frappe.db.set_value("Website Item", template_wi, "published", 0)
-			unpublished_templates += 1
+			if cint(frappe.db.get_value("Website Item", template_wi, "published")):
+				frappe.db.set_value("Website Item", template_wi, "published", 0)
+				unpublished_templates += 1
+		except Exception:
+			skipped += 1
+			frappe.log_error(title=f"Webshop template setup skipped {template.name}")
 
 	return {
 		"published_variants": published_variants,
 		"unpublished_templates": unpublished_templates,
 		"kept_templates": kept_templates,
+		"skipped": skipped,
 	}
 
 
