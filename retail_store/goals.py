@@ -182,14 +182,29 @@ def get_company_goal(date=None):
 	)
 
 
+def _row_field(row, name):
+	"""Read a field from a dict, frappe._dict, or any row that supports attributes."""
+	if row is None:
+		return None
+	if isinstance(row, dict):
+		return row.get(name)
+	getter = getattr(row, "get", None)
+	if callable(getter):
+		try:
+			return getter(name)
+		except TypeError:
+			return getter(name, None)
+	return getattr(row, name, None)
+
+
 def find_store_warehouse(row, store_warehouses):
 	"""The store of a till sale: its register's, or else the one on the invoice.
 
 	A backfilled sale can carry the register of whoever ran the import, so for those the
-	item rows count first.
+	item rows count first. Rows may be dicts or frappe._dict objects.
 	"""
-	places = [row.warehouse, row.set_warehouse, row.item_warehouse]
-	if row.get("backfilled"):
+	places = [_row_field(row, "warehouse"), _row_field(row, "set_warehouse"), _row_field(row, "item_warehouse")]
+	if _row_field(row, "backfilled"):
 		places.reverse()
 	return next((place for place in places if place in store_warehouses), None)
 

@@ -9,8 +9,21 @@ from unittest import mock
 
 
 class Row(types.SimpleNamespace):
+	def __init__(self, *args, **kwargs):
+		if args:
+			if len(args) != 1 or not isinstance(args[0], dict):
+				raise TypeError("Row takes a mapping and/or keyword fields")
+			kwargs = {**args[0], **kwargs}
+		super().__init__(**kwargs)
+
 	def get(self, key, default=None):
 		return getattr(self, key, default)
+
+	def __getitem__(self, key):
+		return getattr(self, key)
+
+	def __contains__(self, key):
+		return hasattr(self, key)
 
 
 def sale(**kw):
@@ -98,7 +111,10 @@ class SalesReportsTest(unittest.TestCase):
 		self.assertIn("West  $60.00", text)
 		self.assertIn("Monday deposit", text)
 		self.assertIn("Fri $10.00 + Sat $20.00", text)
-		self.assertIn("counted $95.00 vs expected $100.00, short $5.00 (over $1.00 difference)", text)
+		self.assertIn(
+			"Cash is short by $5.00 (more than the $1.00 tolerance).",
+			text,
+		)
 		self.assertIn("South 1: still open", text)
 
 	def test_payment_kind(self):
@@ -133,3 +149,133 @@ class SalesReportsTest(unittest.TestCase):
 		self.assertIsNotNone(p("ALI-jjd-001"))
 		self.assertIsNotNone(p("ALIJJD0001"))
 		self.assertIsNotNone(p("A-JJD-0001"))
+
+	def _invoice(self, **kw):
+		base = dict(
+			name="SINV-1",
+			doctype="Sales Invoice",
+			is_pos=1,
+			posting_date="2026-12-30",
+			posting_time="13:40:58.123456",
+			base_net_total=56.0,
+			base_grand_total=58.8,
+			change_amount=0,
+			set_warehouse=None,
+			owner="ana@example.com",
+			is_return=0,
+			sold_by=None,
+			item_warehouse="WH-W",
+			warehouse="WH-W",
+			backfilled=0,
+		)
+		base.update(kw)
+		return base
+
+	def _stub_sales_lookups(self, invoices, payments):
+		sr = self.sr
+		frappe = sys.modules["frappe"]
+
+		def invoice_rows(doctype, from_date, to_date):
+			return [row for row in invoices if row["doctype"] == doctype]
+
+		def get_all(doctype, filters=None, fields=None, **kw):
+			if doctype == "Store Outlets":
+				return [Row(name="West", warehouse="WH-W", outlet_name="West")]
+			if doctype == "Employee":
+				return [Row(name="E1", user_id="ana@example.com", employee_name="Ana", preferred_name="Ana")]
+			if doctype == "Sales Invoice Payment":
+				parents = set((filters or {}).get("parent", [None, []])[1])
+				parenttype = (filters or {}).get("parenttype")
+				return [
+					Row(parent=p["parent"], mode_of_payment=p["mode_of_payment"], amount=p["amount"])
+					for p in payments
+					if p["parent"] in parents and p["parenttype"] == parenttype
+				]
+			if doctype == "Mode of Payment":
+				return [Row(name="Cash", type="Cash"), Row(name="Helcim Card", type="Bank")]
+			return []
+
+		frappe.get_all = get_all
+		return mock.patch.object(sr, "_invoice_rows", side_effect=invoice_rows)
+
+	def test_get_sales_accepts_plain_dict_invoice_rows(self):
+		"""Regression: _invoice_rows used to return dicts, and find_store_warehouse read row.warehouse."""
+		from retail_store.goals import find_store_warehouse
+
+		plain = self._invoice()
+		self.assertEqual(find_store_warehouse(plain, {"WH-W": "West"}), "WH-W")
+		self.assertEqual(find_store_warehouse(Row(plain), {"WH-W": "West"}), "WH-W")
+		self.assertEqual(find_store_warehouse(dict(plain, warehouse=None, item_warehouse="WH-W"), {"WH-W": "West"}), "WH-W")
+
+		with self._stub_sales_lookups([plain], [{"parent": "SINV-1", "parenttype": "Sales Invoice", "mode_of_payment": "Cash", "amount": 56.0}]):
+			sales = self.sr.get_sales("2026-12-30", "2026-12-30")
+		self.assertEqual(len(sales), 1)
+		self.assertEqual(sales[0].outlet, "West")
+		self.assertTrue(sales[0].store)
+		self.assertEqual(sales[0].net, 56.0)
+
+	def test_cash_total_subtracts_change(self):
+		invoice = self._invoice(base_net_total=15.5, base_grand_total=15.5, change_amount=4.5)
+		payments = [{"parent": "SINV-1", "parenttype": "Sales Invoice", "mode_of_payment": "Cash", "amount": 20.0}]
+		with self._stub_sales_lookups([invoice], payments):
+			sales = self.sr.get_sales("2026-12-30", "2026-12-30")
+		self.assertEqual(self.sr.cash_of(sales[0]), 15.5)
+		self.assertEqual(self.sr.payments_by_kind(sales)["cash"], 15.5)
+
+		now = datetime.datetime(2026, 12, 30, 19, 5)
+		text = self.sr.build_eod_cash_section(now, sales, [], [], threshold=1)
+		self.assertIn("West  $15.50", text)
+		self.assertIn("Total      $15.50", text)
+
+	def test_problem_sale_time_has_no_trailing_dot(self):
+		self.assertEqual(self.sr.format_posting_time("9:40:58.123456"), "09:40:58")
+		self.assertEqual(self.sr.format_posting_time("9:40:58."), "09:40:58")
+		self.assertEqual(self.sr.format_posting_time(datetime.timedelta(hours=9, minutes=40, seconds=58)), "09:40:58")
+		frappe = sys.modules["frappe"]
+		frappe.get_all = lambda doctype, filters=None, fields=None, **kw: [
+			Row(
+				name="SINV-9",
+				docstatus=2,
+				posting_time="9:40:58.123456",
+				grand_total=10,
+				owner="ana",
+				pos_profile="West 1",
+				customer="Walk-in",
+				status="Cancelled",
+			)
+		] if doctype in ("Sales Invoice", "POS Invoice") else []
+		rows = self.sr.get_problem_sales(datetime.date(2026, 12, 30))
+		self.assertTrue(rows)
+		self.assertEqual(rows[0]["time"], "09:40:58")
+		self.assertFalse(rows[0]["time"].endswith("."))
+
+	def test_empty_health_checks_run_nothing(self):
+		self.assertEqual(self.ph.find_issues([]), [])
+		self.assertEqual(self.ph.find_issues(set()), [])
+		off = Row(
+			health_check_negative_stock=0,
+			health_check_disabled_stock=0,
+			health_check_missing_image=0,
+			health_check_missing_price=0,
+			health_check_brand_supplier=0,
+			health_check_sku_format=0,
+		)
+		self.assertEqual(self.ph.enabled_checks(off), set())
+		self.assertEqual(self.ph.find_issues(self.ph.enabled_checks(off)), [])
+
+	def test_product_health_filter_uses_human_labels(self):
+		from pathlib import Path
+
+		js = Path(__file__).resolve().parents[1] / "retail_store" / "report" / "product_health" / "product_health.js"
+		text = js.read_text()
+		self.assertIn('label: __("No picture")', text)
+		self.assertIn('label: __("SKU format (warning)")', text)
+		self.assertNotIn('options: ["", "negative", "disabled", "image", "price", "brand", "sku"]', text)
+
+	def test_eod_over_cash_wording(self):
+		now = datetime.datetime(2026, 12, 30, 19, 5)
+		week = [sale(stamp=datetime.datetime(2026, 12, 30, 12), payments=[pay("cash", 10)])]
+		closures = [{"register": "West 1", "closed_at": datetime.datetime(2026, 12, 30, 19, 10), "counted": 129.85, "expected": 100}]
+		text = self.sr.build_eod_cash_section(now, week, closures, [], threshold=1)
+		self.assertIn("Cash is over by $29.85 (more than the $1.00 tolerance).", text)
+		self.assertNotIn("over $1.00 difference", text)

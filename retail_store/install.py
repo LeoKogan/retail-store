@@ -62,6 +62,12 @@ def after_install():
 
     seed_discount_limits()
 
+    # Patches don't run on a fresh install. Store report defaults that a Single
+    # never saved, without turning any send switch on.
+    from retail_store.patches.v0_8.seed_report_settings_defaults import execute as seed_report_settings
+
+    seed_report_settings()
+
     from retail_store.till_cash_setup import setup_all_till_cash
 
     setup_all_till_cash()
@@ -193,6 +199,10 @@ def after_migrate():
     from retail_store.patches.v0_7.seed_discount_limits_by_role import execute as seed_discount_limits
 
     seed_discount_limits()
+
+    from retail_store.patches.v0_8.seed_report_settings_defaults import execute as seed_report_settings
+
+    seed_report_settings()
 
     # Online shop: checkout on, payment gateways, categories and navigation.
     if "webshop" in frappe.get_installed_apps():
