@@ -7,7 +7,7 @@ sitemap = 1
 
 def get_context(context):
 	if not is_enabled():
-		raise frappe.DoesNotExistError
+		raise frappe.PageDoesNotExistError
 	front = frappe.get_cached_doc("Shop Front")
 	context.front = front
 	context.title = frappe.db.get_single_value("Website Settings", "app_name") or front.hero_heading or "Shop"
