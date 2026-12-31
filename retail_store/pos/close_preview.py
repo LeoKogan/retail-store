@@ -49,7 +49,7 @@ def get_open_close_context(pos_profile: str | None = None) -> dict:
 		outlet = frappe.db.get_value("Store Outlets", {"warehouse": warehouse}, "name")
 	from retail_store.pos.register import count_parked_for_shift
 
-	return {
+	context = {
 		"mode": "close",
 		"pos_opening_entry": opening.name,
 		"pos_profile": opening.pos_profile,
@@ -71,6 +71,9 @@ def get_open_close_context(pos_profile: str | None = None) -> dict:
 		**shift_return_totals(opening),
 		"cash_movements": get_submitted_movements(opening.name),
 	}
+	from retail_store.pos.blind_cash import filter_preview, is_blind
+
+	return filter_preview(context) if is_blind() else context
 
 
 def _closing(opening):

@@ -2685,9 +2685,13 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       closeExpandedFor = ctx.pos_opening_entry;
     }
     const payments = closePaymentRows(ctx);
+    const blind = !!ctx.blind_cash_count;
     const paymentRows = payments.map((m) => {
             const counted = m.is_cash ? cashCounted(ctx) : (m.system_tracked ? m.expected_amount : (state.close.counted[m.mode_of_payment] ?? ""));
             const diff = m.system_tracked ? "-" : ((Number(counted) || 0) - Number(m.expected_amount)).toFixed(2);
+            if (blind) return '<tr><td>' + esc(m.mode_of_payment) + '</td><td>' +
+              (m.is_cash || m.system_tracked ? money(counted) : '<input data-count="' + esc(m.mode_of_payment) + '" value="' + esc(counted) + '">') +
+              '</td></tr>';
             return `<tr>
               <td>${esc(m.mode_of_payment)}</td>
               <td>${money(m.expected_amount)}</td>
@@ -2710,23 +2714,23 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
           </div>
           ${state.close.cashMode === "denom" ? denomTable(ctx.denominations) : '<p><input id="cash-total-only" type="number" inputmode="decimal" step="0.01" aria-label="Cash total" value="' + esc(state.close.cashTotal) + '"></p>'}
           <div class="rs-cash-running"><strong>1 - CASH TOTAL</strong><strong id="cash-run">${money(cashCounted(ctx))}</strong></div>
-          ${cashMode ? '<p class="rs-close-cash-compare">Expected <strong>' + money(cashMode.expected_amount) + '</strong> · Difference <strong id="cash-run-diff">' + ((Number(cashCounted(ctx)) || 0) - Number(cashMode.expected_amount)).toFixed(2) + '</strong></p>' : ""}
+          ${cashMode && !blind ? '<p class="rs-close-cash-compare">Expected <strong>' + money(cashMode.expected_amount) + '</strong> · Difference <strong id="cash-run-diff">' + ((Number(cashCounted(ctx)) || 0) - Number(cashMode.expected_amount)).toFixed(2) + '</strong></p>' : ""}
         </section>
         <section class="rs-close-summary">
           <div class="rs-close-section-head"><h3>Payments summary</h3>
             <span class="rs-cash-muted rs-close-help" title="${esc("Balance your register by entering the amount counted from the till and other payment terminals into the empty fields here. " + (ctx.expected_help || ""))}">Enter till and terminal amounts</span></div>
           <table class="rs-table rs-close-payments">
-            <thead><tr><th>Payment types</th><th>Expected ($)</th><th>Counted ($)</th><th>Differences ($)</th></tr></thead>
+            <thead><tr><th>Payment types</th>${blind ? "" : "<th>Expected ($)</th>"}<th>Counted ($)</th>${blind ? "" : "<th>Differences ($)</th>"}</tr></thead>
             <tbody>
               ${closeItems("payments", paymentRows, 4)}
-              <tr><td>Totals</td><td>${money(ctx.expected_total != null ? ctx.expected_total : totalExpected(ctx))}</td><td>${money(totalCounted(ctx))}</td><td></td></tr>
+              <tr><td>Totals</td>${blind ? "" : '<td>' + money(ctx.expected_total != null ? ctx.expected_total : totalExpected(ctx)) + '</td>'}<td>${money(totalCounted(ctx))}</td>${blind ? "" : "<td></td>"}</tr>
             </tbody>
           </table>
           ${closeMore("payments", paymentRows.length, 4)}
           ${ctx.exchange_clearing_warning ? '<div class="rs-banner" role="status">' + esc(ctx.exchange_clearing_warning) + '</div>' : ""}
           <div class="rs-close-inline"><strong>Returns and exchanges</strong>
-            <span>Returns: ${esc(ctx.returns_count || 0)} · ${money(ctx.returns_total || 0)}</span>
-            <span>Exchanges: ${esc(ctx.exchanges_count || 0)} · ${money(ctx.exchanges_total || 0)}</span></div>
+            <span>Returns: ${esc(ctx.returns_count || 0)}${blind ? "" : " · " + money(ctx.returns_total || 0)}</span>
+            <span>Exchanges: ${esc(ctx.exchanges_count || 0)}${blind ? "" : " · " + money(ctx.exchanges_total || 0)}</span></div>
           ${helcimReconciliationView(ctx.helcim_reconciliation)}
           <div class="rs-close-review">
             <h3>Closing summary</h3>
@@ -2783,7 +2787,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       const cash_amounts = {};
       if (cash) cash_amounts[cash.mode_of_payment] = cashCounted(ctx);
       const other = {};
-      closePaymentRows(ctx).forEach((m) => { if (!m.is_cash) other[m.mode_of_payment] = m.system_tracked ? m.expected_amount : (state.close.counted[m.mode_of_payment] || m.expected_amount); });
+      closePaymentRows(ctx).forEach((m) => { if (!m.is_cash) { const value = m.system_tracked ? m.expected_amount : (state.close.counted[m.mode_of_payment] || m.expected_amount); if (!blind || value != null) other[m.mode_of_payment] = value; } });
       let closed;
       try {
         closed = await call("retail_store.pos.cash.close_register", {
@@ -2797,13 +2801,27 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       }
       writeParked([]); state.boot.shift = null; state.page = "open";
       updateRegisterMenu(false);
+      const submittedCount = blind || (closed && closed.blind_cash_count) ? {
+        counted: closed && closed.counted_cash != null ? closed.counted_cash : (cash ? cash_amounts[cash.mode_of_payment] : 0)
+      } : null;
+      if (submittedCount) {
+        const dialog = box.querySelector(".rs-cash-popup-body");
+        if (dialog) dialog.innerHTML = countSubmittedView(submittedCount.counted);
+      }
       try {
         await boot();
       } finally {
+        if (submittedCount) {
+          const confirmation = document.createElement("div");
+          confirmation.innerHTML = countSubmittedView(submittedCount.counted);
+          const header = root.querySelector(":scope > .rs-register-head");
+          if (header) header.after(confirmation.firstElementChild);
+          else root.prepend(confirmation.firstElementChild);
+        }
         await showRegisterSlip({
           pos_profile: ctx.pos_profile || state.boot.pos_profile,
           ...(closed && closed.pos_closing_entry ? { kind: "Closing", entry: closed.pos_closing_entry } : {}),
-        });
+        }, submittedCount);
       }
     };
   }
@@ -2964,20 +2982,24 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     return { denomination_details: details };
   }
 
-  async function showRegisterSlip(args) {
+  function countSubmittedView(counted) {
+    return '<div class="rs-banner rs-count-submitted" role="status"><strong>Count submitted</strong> · Counted total: ' + esc(money(counted)) + '</div>';
+  }
+
+  async function showRegisterSlip(args, submittedCount) {
     try {
       const slip = await call("retail_store.pos.register_slip.get_slip", args);
       if (!slip) {
         rsAlert("There is no opening or closing slip to reprint for this register.");
         return;
       }
-      renderRegisterSlip(slip);
+      renderRegisterSlip(slip, submittedCount);
     } catch (e) {
       // call() already displays the error. Opening or closing itself is not undone.
     }
   }
 
-  function renderRegisterSlip(slip) {
+  function renderRegisterSlip(slip, submittedCount) {
     const old = document.getElementById("rs-register-slip-host");
     if (old) old.remove();
     const previousFocus = document.activeElement;
@@ -3006,6 +3028,13 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     }
     if (!closing) {
       body += line("Opening float", fmt(slip.counted), "rs-slip-total");
+    } else if (slip.blind_cash_count) {
+      body += line("Counted cash", fmt(slip.counted), "rs-slip-total") +
+        '<h3>Payments</h3>' +
+        '<table class="rs-slip-payments"><thead><tr><th>Method</th><th>Counted</th></tr></thead><tbody>' +
+        (slip.payments || []).map((p) => '<tr><td>' + esc(p.mode_of_payment) + '</td><td>' + esc(fmt(p.counted)) + '</td></tr>').join("") +
+        '</tbody></table>';
+      body += '<div class="rs-slip-signature">Cashier signature</div><div class="rs-slip-signature">Manager signature</div>';
     } else {
       const difference = Number(slip.difference) || 0;
       const diffText = difference === 0 ? fmt(0) : fmt(Math.abs(difference)) + (difference < 0 ? " short" : " over");
@@ -3027,6 +3056,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     host.className = "rs-slip-host rs-overlay";
     host.innerHTML = '<div class="rs-slip-dialog" role="dialog" aria-modal="true" aria-label="' +
       (closing ? "Register closing slip" : "Register opening slip") + '" tabindex="-1">' +
+      (submittedCount ? countSubmittedView(submittedCount.counted).replace('class="rs-banner', 'id="rs-count-submitted" class="rs-banner') : '') +
       '<div class="rs-slip-preview"><article class="rs-register-slip">' + body + '</article></div>' +
       '<div class="rs-slip-actions"><button type="button" class="rs-btn primary" id="rs-slip-print">Print</button>' +
       '<button type="button" class="rs-btn" id="rs-slip-close">Close</button></div></div>';
@@ -3189,7 +3219,9 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       }
       const s = ctx.summary || {};
       const line = (label, value, cls) => '<div class="rs-cash-summary-row ' + (cls || "") + '"><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>';
-      find("#cash-summary").innerHTML = '<div class="rs-cash-summary-head"><h2>Cash drawer</h2><a href="/register?view=open">Close register</a></div><dl>' +
+      const blind = !!ctx.blind_cash_count;
+      find("#cash-summary").innerHTML = blind ? '<div class="rs-cash-summary-head"><h2>Cash drawer</h2><a href="/register?view=open">Close register</a></div><dl>' +
+        line("Opening float", money(s.opening_float)) + '</dl>' : '<div class="rs-cash-summary-head"><h2>Cash drawer</h2><a href="/register?view=open">Close register</a></div><dl>' +
         line("Opening float", money(s.opening_float)) +
         line("Cash sales", money(s.cash_sales)) +
         (Number(s.deposits) ? line("Layaway and on-account cash", signedMoney(s.deposits)) : "") +
@@ -3211,7 +3243,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
           '</td><td class="rs-cash-number" data-label="Amount">' + esc(signedMoney(m.direction === "In" ? Math.abs(Number(m.amount)) : -Math.abs(Number(m.amount)))) +
           '</td><td data-label="Cashier">' + esc(m.cashier_name || m.posted_by) + '</td></tr>').join("") ||
           '<tr><td colspan="6" class="rs-cash-empty">No cash movements recorded during this shift.</td></tr>') +
-        '</tbody><tfoot><tr><th colspan="4">Net total</th><th class="rs-cash-number" id="cash-net">' + esc(signedMoney(ctx.net_movement)) + '</th><th></th></tr></tfoot></table></div>';
+        '</tbody>' + (blind ? "" : '<tfoot><tr><th colspan="4">Net total</th><th class="rs-cash-number" id="cash-net">' + esc(signedMoney(ctx.net_movement)) + '</th><th></th></tr></tfoot>') + '</table></div>';
       const showAll = find("#cash-show-all");
       if (showAll) showAll.onclick = () => { showAllMovements = !showAllMovements; drawDetails(); };
       box.querySelectorAll(".rs-cash-summary-head a").forEach((link) => bindCashCloseLink(link));

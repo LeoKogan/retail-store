@@ -359,7 +359,7 @@ def close_register(
 	except Exception:
 		frappe.log_error(title="Register discrepancy notification failed", message=frappe.get_traceback())
 
-	return {
+	result = {
 		"pos_closing_entry": closing.name,
 		"status": closing.status,
 		"currency": _company_currency(opening.company),
@@ -378,3 +378,7 @@ def close_register(
 			for row in closing.payment_reconciliation
 		],
 	}
+
+	from retail_store.pos.blind_cash import filter_closing, is_blind
+
+	return filter_closing(result) if is_blind() else result

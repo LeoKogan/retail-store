@@ -43,7 +43,7 @@
 		return `
 			<div class="small" style="margin-bottom: 10px;">
 				<div class="text-muted" style="margin-bottom: 4px;">
-					${__("Movements this shift (net {0})", [`<b>${netSign}${money(Math.abs(net), cur)}</b>`])}
+					${context.blind_cash_count ? __("Movements this shift") : __("Movements this shift (net {0})", [`<b>${netSign}${money(Math.abs(net), cur)}</b>`])}
 				</div>
 				<table class="table table-bordered table-condensed" style="margin-bottom: 0;">
 					<thead><tr>

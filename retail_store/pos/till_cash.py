@@ -518,7 +518,7 @@ def get_till_cash_context(pos_opening_entry: str) -> dict:
 	movements = get_submitted_movements(opening.name)
 	net = flt(sum(signed_amount(m) for m in movements), 2)
 
-	return {
+	context = {
 		"pos_opening_entry": opening.name,
 		"pos_profile": pos_profile,
 		"company": company,
@@ -529,6 +529,9 @@ def get_till_cash_context(pos_opening_entry: str) -> dict:
 		"movements": movements,
 		"net_movement": net,
 	}
+	from retail_store.pos.blind_cash import filter_cash_management, is_blind
+
+	return filter_cash_management(context) if is_blind() else context
 
 
 @frappe.whitelist()
@@ -592,7 +595,9 @@ def get_web_cash_management(pos_opening_entry: str) -> dict:
 			"summary": summary,
 		}
 	)
-	return context
+	from retail_store.pos.blind_cash import filter_cash_management, is_blind
+
+	return filter_cash_management(context) if is_blind() else context
 
 
 def decode_receipt(filename, content) -> tuple[str, bytes]:

@@ -1029,6 +1029,7 @@ body #rs-register #cash-box .rs-cash-popup .rs-cash-badge { padding: 0 6px; font
 #rs-register-slip-host .rs-slip-actions .rs-btn.primary {
   background: var(--crafted-slate, var(--primary)); border-color: var(--crafted-slate, var(--primary)); color: var(--white, white);
 }
+#rs-register-slip-host .rs-count-submitted { margin: 0 0 10px; padding: 8px; }
 @page rs-register-slip { size: 80mm auto; margin: 0; }
 @media print {
   body.rs-printing-register-slip > :not(#rs-register-slip-host) { display: none !important; }
@@ -1041,5 +1042,6 @@ body #rs-register #cash-box .rs-cash-popup .rs-cash-badge { padding: 0 6px; font
   }
   body.rs-printing-register-slip #rs-register-slip-host .rs-slip-preview { overflow: visible; }
   body.rs-printing-register-slip #rs-register-slip-host .rs-register-slip { width: 80mm; page: rs-register-slip; }
-  body.rs-printing-register-slip #rs-register-slip-host .rs-slip-actions { display: none !important; }
+  body.rs-printing-register-slip #rs-register-slip-host .rs-slip-actions,
+  body.rs-printing-register-slip #rs-register-slip-host .rs-count-submitted { display: none !important; }
 }

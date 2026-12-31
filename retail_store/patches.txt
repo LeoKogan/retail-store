@@ -29,3 +29,4 @@ retail_store.patches.v0_8.seed_branding
 retail_store.patches.v0_8.seed_report_settings_defaults
 retail_store.patches.v0_8.seed_register_discrepancy_notification
 retail_store.patches.v0_8.setup_webshop_variants
+retail_store.patches.v0_8.enable_blind_cash_count

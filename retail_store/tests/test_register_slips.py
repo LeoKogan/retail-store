@@ -66,6 +66,7 @@ class RegisterFeatureTest(unittest.TestCase):
 		f.whitelist = lambda *a, **k: a[0] if a and callable(a[0]) else (lambda fn: fn)
 		f.flags = SimpleNamespace(mute_messages=False)
 		f.session = SimpleNamespace(user="cashier@example.com")
+		f.get_roles = lambda user=None: ["Store Manager"]
 		f.parse_json = lambda value: json.loads(value) if isinstance(value, str) else value
 		f.get_traceback = lambda: "traceback"
 		f.log_error = lambda **kw: self.errors.append(kw)

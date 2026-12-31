@@ -28,6 +28,7 @@
   "hourly_report_hours_wed_sat",
   "hourly_report_hours_sun_tue",
   "cash_difference_alert",
+  "blind_cash_count",
   "sales_reports_column",
   "nightly_report_enabled",
   "nightly_report_hour",
@@ -226,6 +227,13 @@
    "label": "Cash Difference to Flag",
    "default": "1",
    "description": "A register close whose counted cash differs from expected by more than this is flagged."
+  },
+  {
+   "fieldname": "blind_cash_count",
+   "fieldtype": "Check",
+   "label": "Blind Cash Count",
+   "default": "1",
+   "description": "Hide expected cash, cash sales, cash movement totals and differences from staff who are not Store Managers or System Managers."
   },
   {
    "fieldname": "sales_reports_column",

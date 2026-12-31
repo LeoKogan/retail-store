@@ -216,8 +216,15 @@ def get_slip(pos_profile, kind=None, entry=None):
 	)
 	if not names:
 		# A register without a drawer cash method still has opening and closing entries.
-		return _slip_without_count(pos_profile, kind, entry)
-	return build_slip(names[0])
+		slip = _slip_without_count(pos_profile, kind, entry)
+	else:
+		slip = build_slip(names[0])
+	if slip and slip.get("kind") == "Closing":
+		from retail_store.pos.blind_cash import filter_slip, is_blind
+
+		if is_blind():
+			return filter_slip(slip)
+	return slip
 
 
 def _slip_without_count(pos_profile, kind, entry):
