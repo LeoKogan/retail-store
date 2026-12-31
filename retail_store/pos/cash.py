@@ -259,6 +259,10 @@ def close_register(
 	)
 
 	opening = _load_open_entry(pos_opening_entry)
+	from retail_store.pos.helcim_close_check import enforce_close
+
+	# Check before creating the closing entry: Helcim rechecks commit their audit records.
+	enforce_close(opening)
 	cash_counts = frappe.parse_json(cash_counts) or {}
 	cash_amounts = frappe.parse_json(cash_amounts) or {}
 	other_amounts = frappe.parse_json(other_amounts) or {}
@@ -316,6 +320,7 @@ def close_register(
 			row.closing_amount = row.expected_amount
 		row.difference = flt(row.closing_amount - row.expected_amount, 2)
 
+	closing.flags.retail_close_card_checked = True
 	closing.insert()
 
 	for name, (lines, amount) in counted_cash.items():

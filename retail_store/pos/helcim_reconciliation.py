@@ -101,7 +101,7 @@ def match_transactions(transactions: list, payments: list) -> dict:
 	}
 
 
-def helcim_reconciliation(opening) -> dict:
+def helcim_reconciliation(opening, collect: dict | None = None) -> dict:
 	from retail_store.pos.close_preview import payments_net_of_change, session_invoices
 
 	doctype = "Sales Invoice"
@@ -131,6 +131,8 @@ def helcim_reconciliation(opening) -> dict:
 		"name", "creation", "approved_at", "status", "transaction_type", "amount",
 		"transaction_id", "device_code", "pos_profile", "invoice", "invoice_doctype", "company",
 	]
+	if collect is not None:
+		txn_fields += ["invoice_number", "late_approval", "orphan_approval", "reconciliation_note", "reconciliation_status"]
 	start = opening.period_start_date
 	end = opening.get("period_end_date") or now_datetime()
 	devices = set()
@@ -179,6 +181,8 @@ def helcim_reconciliation(opening) -> dict:
 		):
 			transactions.setdefault(t.name, t)
 
+	if collect is not None:
+		collect.update(transactions=transactions, payments=payments, devices=devices)
 	result = match_transactions(list(transactions.values()), payments)
 	from retail_store.pos.helcim_manual_cancel import manual_cancellations
 

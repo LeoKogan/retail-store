@@ -24,7 +24,7 @@ def _load_transaction(transaction: str):
 	return txn
 
 
-def _lookup(transaction: str) -> dict:
+def _lookup(transaction: str, closing: bool = False) -> dict:
 	"""Ask Helcim again. Throws when Helcim can't be reached, so nothing is cancelled blindly."""
 	from helcim_integration.api.client import HelcimError
 	from helcim_integration.api.state import APPROVED, extract_transactions, map_helcim_status, pick_transaction
@@ -56,6 +56,9 @@ def _lookup(transaction: str) -> dict:
 				frappe.throw(
 					_("Helcim shows an approval that could not be recorded. Do not charge again; ask a manager to reconcile it.")
 				)
+	if closing:
+		# Closing records the approval for review and never applies a payment.
+		return status
 	result = _result(transaction, status)
 	result["manual_cancel_allowed"] = result.get("status") in OPEN_STATUSES
 	if result.get("status") == "Approved":
