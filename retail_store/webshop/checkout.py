@@ -299,6 +299,16 @@ def _ensure_address(customer: str, addr: dict, kind: str, full_name: str, phone:
 	return doc.name
 
 
+def _distance_shipping_enabled() -> bool:
+	try:
+		doctype = frappe.db.exists("DocType", "Webshop Shipping Settings")
+		if not isinstance(doctype, (str, int)) or not doctype:
+			return False
+		return frappe.db.get_single_value("Webshop Shipping Settings", "enable_shipping") in (1, "1")
+	except Exception:
+		return False
+
+
 def fulfillment_banner() -> str:
 	"""Checkout banner text from Retail Store Settings flags. Does not change shipping methods."""
 	from retail_store.site_branding import setting
@@ -314,6 +324,8 @@ def fulfillment_banner() -> str:
 		label = setting("national_shipping_label") or "Standard shipping"
 		minimum = flt(setting("national_shipping_free_minimum") or 0)
 		parts.append(label if not minimum else f"Free {label.split('(')[0].strip()} ${ _money(minimum) }+")
+	if _distance_shipping_enabled():
+		parts.append("Shipping within Canada")
 	return " · ".join(parts)
 
 
@@ -335,7 +347,8 @@ def checkout_context() -> dict:
 		"shipping_methods": shipping_methods(priced["subtotal"], None, None),
 		"fulfillment_banner": fulfillment_banner(),
 		"pickup_only": not cint(frappe.db.get_single_value("Retail Store Settings", "enable_local_delivery"))
-		and not cint(frappe.db.get_single_value("Retail Store Settings", "enable_national_shipping")),
+		and not cint(frappe.db.get_single_value("Retail Store Settings", "enable_national_shipping"))
+		and not _distance_shipping_enabled(),
 	}
 
 

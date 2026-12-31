@@ -78,7 +78,7 @@
 				<h5>Shipping method</h5>
 				<div id="rs-shipping-options">
 				{% for m in shipping_methods %}
-					<label class="d-block"><input type="radio" name="rs-shipping" value="{{ m.id }}" {% if m.id == 'pickup' %}checked{% endif %} {% if not m.available %}disabled{% endif %}> {{ m.label }}{% if m.id != 'pickup' and m.available and m.formatted_amount %} <span>{{ m.formatted_amount }}</span>{% endif %}{% if m.note %} <span class="text-muted small">({{ m.note }})</span>{% endif %}</label>
+					<label class="d-block"><input type="radio" name="rs-shipping" value="{{ m.id }}" {% if m.id == 'pickup' %}checked{% endif %} {% if not m.available and not m.get("pending") %}disabled{% endif %}> {{ m.label }}{% if m.id != 'pickup' and m.available and m.formatted_amount %} <span>{{ m.formatted_amount }}</span>{% endif %}{% if m.note %} <span class="text-muted small">({{ m.note }})</span>{% endif %}</label>
 				{% endfor %}
 				</div>
 			</section>
@@ -135,6 +135,7 @@
 	</div>
 	{% endif %}
 </div>
+<script src="{% if retail_asset %}{{ retail_asset('/assets/retail_store/js/shop_shipping.js') }}{% else %}/assets/retail_store/js/shop_shipping.js?v=1{% endif %}"></script>
 <script>
 (function () {
 	// This block is rendered before the jQuery bundle loads, so wait for it.
@@ -179,44 +180,17 @@
 		var same = sameBox.checked && shippingMethod() !== "pickup";
 		billFields.style.display = same ? "none" : "";
 	}
-	function esc(t) { var d = document.createElement("span"); d.textContent = t == null ? "" : String(t); return d.innerHTML; }
-	function renderShippingOptions(methods) {
-		var box = document.getElementById("rs-shipping-options");
-		if (!box || !methods) return;
-		var current = shippingMethod();
-		var html = "";
-		methods.forEach(function (m) {
-			var checked = m.id === current && m.available;
-			html += '<label class="d-block"><input type="radio" name="rs-shipping" value="' + esc(m.id) + '"' + (checked ? " checked" : "") + (m.available ? "" : " disabled") + "> " + esc(m.label);
-			if (m.id !== "pickup" && m.available && m.formatted_amount) html += " <span>" + esc(m.formatted_amount) + "</span>";
-			if (m.note) html += ' <span class="text-muted small">(' + esc(m.note) + "</span>";
-			html += "</label>";
-		});
-		box.innerHTML = html;
-		if (!box.querySelector("input[name=rs-shipping]:checked")) {
-			var pickup = box.querySelector("input[name=rs-shipping][value=pickup]");
-			if (pickup) pickup.checked = true;
-			toggleShippingFields();
+	function refreshQuote() {
+		if (window.rsRefreshShipping) {
+			window.rsRefreshShipping();
+			return;
 		}
 	}
-	function refreshQuote() {
-		frappe.call({
-			method: "retail_store.webshop.checkout.quote",
-			args: { shipping_method: shippingMethod(), province: val("rs-ship-province"), postal_code: val("rs-ship-postal") },
-			callback: function (r) {
-				if (!r.message) return;
-				renderShippingOptions(r.message.shipping_methods);
-				var c = r.message.cart;
-				document.getElementById("rs-sum-subtotal").textContent = c.formatted_subtotal;
-				document.getElementById("rs-sum-shipping").textContent = c.formatted_shipping;
-				document.getElementById("rs-sum-gst").textContent = c.formatted_gst;
-				document.getElementById("rs-sum-total").textContent = c.formatted_total;
-			}
-		});
-	}
 	$(function () {
+		if (window.rsInitShipping && document.getElementById("rs-shipping-fields")) {
+			window.rsInitShipping({ val: val, shippingMethod: shippingMethod, toggleShippingFields: toggleShippingFields, toggleBilling: toggleBilling });
+		}
 		$("#rs-shipping-options").on("change", "input[name=rs-shipping]", function () { toggleShippingFields(); refreshQuote(); });
-		$("#rs-ship-postal").on("input", function () { if (val("rs-ship-postal").replace(/\s/g, "").length >= 3) refreshQuote(); });
 		$("#rs-billing-same").on("change", toggleBilling);
 		$("#rs-ship-province, #rs-ship-postal").on("change", refreshQuote);
 		toggleShippingFields();

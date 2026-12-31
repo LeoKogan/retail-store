@@ -7,13 +7,14 @@ values staff have saved in Webshop Shipping Settings.
 
 from __future__ import annotations
 
+import re
+
 import frappe
 from frappe.utils import cint
 
-from retail_store.webshop.shipping import ORIGIN_POSTAL_CODES
+from retail_store.webshop.shipping import ORIGIN_POSTAL_CODES, fsa_of
 
 SETTINGS = "Webshop Shipping Settings"
-INCOME_ACCOUNT_NAME = "Shipping Income"
 
 # Example rates only, so shipping can be tested. Not carrier prices.
 EXAMPLE_RATES = [
@@ -29,7 +30,7 @@ def find_shipping_income_account(company: str) -> str | None:
 	"""Existing income account for shipping charges, or None. Never creates one."""
 	abbr = frappe.db.get_value("Company", company, "abbr")
 	candidates = [
-		f"{INCOME_ACCOUNT_NAME} - {abbr}",
+		f"Shipping Income - {abbr}",
 		f"Shipping and Delivery Income - {abbr}",
 		f"Shipping Revenue - {abbr}",
 		f"Freight Income - {abbr}",
@@ -52,31 +53,39 @@ def find_shipping_income_account(company: str) -> str | None:
 
 
 def ensure_shipping_income_account(company: str) -> str | None:
+	"""Use an existing income account. Never create or change chart of accounts entries.
+
+	Prefers a shipping, freight or delivery income account. Otherwise uses the
+	company's existing default income account, then Sales.
+	"""
 	existing = find_shipping_income_account(company)
 	if existing:
 		return existing
-	abbr = frappe.db.get_value("Company", company, "abbr")
-	parent = frappe.db.get_value("Account", {"company": company, "account_name": "Indirect Income", "is_group": 1}, "name")
-	if not parent:
-		parent = frappe.db.get_value("Account", {"company": company, "root_type": "Income", "is_group": 1, "parent_account": ["in", ["", None]]}, "name")
-	if not parent:
-		return None
-	name = f"{INCOME_ACCOUNT_NAME} - {abbr}"
-	if frappe.db.exists("Account", name):
-		return None
-	doc = frappe.get_doc(
-		{
-			"doctype": "Account",
-			"account_name": INCOME_ACCOUNT_NAME,
-			"company": company,
-			"parent_account": parent,
-			"root_type": "Income",
-			"is_group": 0,
-		}
-	)
-	doc.flags.ignore_permissions = True
-	doc.insert(ignore_permissions=True)
-	return doc.name
+	default = frappe.db.get_value("Company", company, "default_income_account")
+	sales = frappe.db.get_value("Account", {"company": company, "account_name": "Sales", "is_group": 0}, "name")
+	for name in (default, sales):
+		if name and frappe.db.exists("Account", {"name": name, "company": company, "is_group": 0, "root_type": "Income"}):
+			return name
+	return None
+
+
+def store_postal_code(store: str | None) -> str:
+	"""Postal code from the origin store's Address record, or the known store postal code."""
+	store = store or "CFM West"
+	if frappe.db.exists("DocType", "Store Outlets"):
+		meta = frappe.get_meta("Store Outlets")
+		outlets = frappe.get_all("Store Outlets", fields=["*"], order_by="name")
+		matches = [o for o in outlets if (o.get("name") or "").lower() == store.lower()]
+		matches += [o for o in outlets if o not in matches and (o.get("warehouse") or "").lower().startswith(store.lower())]
+		for outlet in matches:
+			for field in ("address", "outlet_address"):
+				address = outlet.get(field) if meta.has_field(field) else None
+				if not address or not frappe.db.exists("Address", address):
+					continue
+				code = re.sub(r"\s+", "", frappe.db.get_value("Address", address, "pincode") or "").upper()
+				if len(code) == 6 and fsa_of(code):
+					return f"{code[:3]} {code[3:]}"
+	return ORIGIN_POSTAL_CODES.get(store, "T3B 5X4")
 
 
 def setup_shipping(company: str | None = None) -> dict:
@@ -100,7 +109,7 @@ def setup_shipping(company: str | None = None) -> dict:
 		s.origin_store = "CFM West"
 		changed = True
 	if not s.origin_postal_code:
-		s.origin_postal_code = ORIGIN_POSTAL_CODES.get(s.origin_store, "T3B 5X4")
+		s.origin_postal_code = store_postal_code(s.origin_store)
 		changed = True
 	if not s.shipping_label:
 		s.shipping_label = "Shipping"
@@ -108,10 +117,20 @@ def setup_shipping(company: str | None = None) -> dict:
 	if not s.outside_area_action:
 		s.outside_area_action = "Use fallback rate"
 		changed = True
-	if company and not s.shipping_income_account:
-		account = ensure_shipping_income_account(company)
-		if account:
-			s.shipping_income_account = account
+	if company:
+		current = s.shipping_income_account
+		valid = current and frappe.db.exists("Account", {"name": current, "company": company, "is_group": 0})
+		dedicated = find_shipping_income_account(company)
+		if not valid:
+			account = ensure_shipping_income_account(company)
+			if account:
+				s.shipping_income_account = account
+				frappe.db.set_default("webshop_shipping_fallback_account", "" if dedicated else account)
+				changed = True
+		elif dedicated and current != dedicated and current == frappe.db.get_default("webshop_shipping_fallback_account"):
+			# Move an automatically chosen fallback to the shipping income account once it exists.
+			s.shipping_income_account = dedicated
+			frappe.db.set_default("webshop_shipping_fallback_account", "")
 			changed = True
 	if changed:
 		s.flags.ignore_permissions = True
@@ -122,6 +141,6 @@ def setup_shipping(company: str | None = None) -> dict:
 def shipping_income_account(company: str) -> str | None:
 	if frappe.db.exists("DocType", SETTINGS):
 		account = frappe.db.get_single_value(SETTINGS, "shipping_income_account")
-		if account and frappe.db.exists("Account", account):
+		if account and frappe.db.exists("Account", {"name": account, "company": company, "is_group": 0}):
 			return account
-	return find_shipping_income_account(company)
+	return ensure_shipping_income_account(company)

@@ -103,6 +103,10 @@ def _announcement_text(front):
 	try:
 		local_on = bool(cint(frappe.db.get_single_value("Retail Store Settings", "enable_local_delivery")))
 		national_on = bool(cint(frappe.db.get_single_value("Retail Store Settings", "enable_national_shipping")))
+		if not national_on:
+			from retail_store.webshop.checkout import _distance_shipping_enabled
+
+			national_on = _distance_shipping_enabled()
 	except Exception:
 		return text
 	if (not mentions_delivery or local_on) and (not mentions_shipping or national_on):
