@@ -154,6 +154,8 @@ def setup_payment_gateways(company: str) -> dict:
 	# (and PayPal in sandbox) until Leonardo enters credentials.
 	if frappe.db.exists("DocType", "PayPal Settings"):
 		paypal_account = ensure_clearing_account(company, "PayPal")
+		# The payments app creates the PayPal gateway only when PayPal Settings is saved.
+		_ensure_gateway("PayPal", "PayPal Settings")
 		result["PayPal"] = _ensure_gateway_account("PayPal", company, paypal_account)
 		if not cint(frappe.db.get_single_value("PayPal Settings", "paypal_sandbox")) and not frappe.db.get_single_value(
 			"PayPal Settings", "api_username"
