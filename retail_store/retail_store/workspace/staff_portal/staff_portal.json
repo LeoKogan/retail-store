@@ -19,7 +19,7 @@
  "hide_custom": 0,
  "public": 1,
  "is_hidden": 0,
- "content": "[{\"id\": \"8976524989\", \"type\": \"header\", \"data\": {\"text\": \"Staff Web Pages\", \"col\": 12}}, {\"id\": \"5adf4bd260\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Staff Home\", \"col\": 3}}, {\"id\": \"299cdce89f\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Manage Shifts\", \"col\": 3}}, {\"id\": \"76d062f4a0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"My Tasks\", \"col\": 3}}, {\"id\": \"25b012423d\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Clock In/Out\", \"col\": 3}}, {\"id\": \"5c56081a48\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Block Time Off\", \"col\": 3}}, {\"id\": \"b71b9ce22d\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Goals\", \"col\": 3}}]",
+ "content": "[{\"id\": \"8976524989\", \"type\": \"header\", \"data\": {\"text\": \"Staff Web Pages\", \"col\": 12}}, {\"id\": \"5adf4bd260\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Staff Home\", \"col\": 3}}, {\"id\": \"299cdce89f\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Manage Shifts\", \"col\": 3}}, {\"id\": \"76d062f4a0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"My Tasks\", \"col\": 3}}, {\"id\": \"25b012423d\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Clock In/Out\", \"col\": 3}}, {\"id\": \"5c56081a48\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Block Time Off\", \"col\": 3}}, {\"id\": \"b71b9ce22d\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Goals\", \"col\": 3}}, {\"id\": \"staffnotify1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Notification Settings\", \"col\": 3}}, {\"id\": \"staffnotify2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Staff Subscriptions\", \"col\": 3}}]",
  "doctype": "Workspace",
  "number_cards": [],
  "charts": [],
@@ -119,6 +119,38 @@
    "color": null,
    "format": null,
    "doctype": "Workspace Shortcut"
+  },
+  {
+   "idx": 7,
+   "type": "DocType",
+   "link_to": "Staff Notification Type",
+   "url": null,
+   "doc_view": "",
+   "kanban_board": null,
+   "label": "Notification Settings",
+   "icon": "bell",
+   "restrict_to_domain": null,
+   "report_ref_doctype": null,
+   "stats_filter": null,
+   "color": null,
+   "format": null,
+   "doctype": "Workspace Shortcut"
+  },
+  {
+   "idx": 8,
+   "type": "DocType",
+   "link_to": "Staff Notification Subscription",
+   "url": null,
+   "doc_view": "",
+   "kanban_board": null,
+   "label": "Staff Subscriptions",
+   "icon": "bell",
+   "restrict_to_domain": null,
+   "report_ref_doctype": null,
+   "stats_filter": null,
+   "color": null,
+   "format": null,
+   "doctype": "Workspace Shortcut"
   }
  ],
  "links": [],
@@ -126,5 +158,5 @@
  "custom_blocks": [],
  "roles": [],
  "standard": 1,
- "modified": "2026-12-28 12:00:00.000000"
+ "modified": "2026-12-31 10:30:00.000000"
 }

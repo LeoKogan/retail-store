@@ -173,9 +173,20 @@ def render_html(issues, limit=200):
 	return "".join(parts)
 
 
+def health_text(now, issues):
+	from retail_store.staff_notifications import join_text
+
+	if not issues:
+		return join_text([f"Crafted {now:%b} {now.day}: no product health issues."])
+	counts = summary(issues)
+	details = "; ".join(f"{check} {count}" for check, count in counts.items())
+	return join_text([f"Crafted {now:%b} {now.day}: {len(issues)} product issues", details])
+
+
 def run_hourly():
 	"""Scheduled hourly; sends once a day at the hour set in Retail Store Settings."""
-	from retail_store.sales_reports import parse_recipients, setting, store_now
+	from retail_store import staff_notifications as n
+	from retail_store.sales_reports import setting, store_now
 
 	settings = frappe.get_cached_doc(SETTINGS)
 	if not cint(settings.get("product_health_email_enabled")):
@@ -183,19 +194,22 @@ def run_hourly():
 	now = store_now()
 	if now.hour != cint(setting(settings, "product_health_hour", 10)):
 		return False
-	recipients = parse_recipients(settings.get("product_health_recipients"))
-	if not recipients:
-		return False
 	try:
+		subscribers = n.get_subscribers(n.PRODUCT_HEALTH, record_notes=True)
+		if not n.has_subscribers(subscribers):
+			return False
 		issues = find_issues(enabled_checks(settings))
 		if not issues and not cint(settings.get("product_health_send_when_clean")):
 			return False
-		frappe.sendmail(
-			recipients=recipients,
-			subject=f"{now:%Y/%m/%d} Product Health Report ({len(issues)} issues)",
-			message=render_html(issues),
+		return n.deliver(
+			n.PRODUCT_HEALTH,
+			subscribers,
+			lambda: {
+				"subject": f"{now:%Y/%m/%d} Product Health Report ({len(issues)} issues)",
+				"message": render_html(issues),
+			},
+			lambda: health_text(now, issues),
 		)
-		return True
 	except Exception:
 		frappe.log_error(title="Product health report failed", message=frappe.get_traceback())
 		return False

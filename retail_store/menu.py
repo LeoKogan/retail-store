@@ -124,6 +124,7 @@ def get_menu_items():
 			also=("/block-time-off",),
 		),
 		item("Staff", "Sales Goals", "/sales-goals", "Targets and commissions"),
+		item("Staff", "My Notifications", "/my-notifications", "Choose your email and text reports"),
 	]
 
 	if _can_open_till():
@@ -153,6 +154,8 @@ def get_menu_items():
 			("Timesheets", "Store Timesheets", "write", "Check and approve hours"),
 			("Time Off Requests", "Leave Application", "submit", "Approve days off"),
 			("Stores", "Store Outlets", "write", "Hours, goals and stock location"),
+			("Notification Settings", "Staff Notification Type", "write", "Who may receive each report"),
+			("Staff Subscriptions", "Staff Notification Subscription", "write", "Staff notification choices"),
 		):
 			if frappe.has_permission(doctype, right):
 				items.append(item("Manage", title, f"/desk/{frappe.scrub(doctype).replace('_', '-')}", hint))

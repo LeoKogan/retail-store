@@ -1,7 +1,7 @@
 [
  {
   "name": "Employee Side Bar",
-  "modified": "2026-12-29 14:58:42.580678",
+  "modified": "2026-12-31 10:30:00.000000",
   "title": "Employee Side Bar",
   "doctype": "Website Sidebar",
   "sidebar_items": [
@@ -39,6 +39,12 @@
     "idx": 6,
     "title": "Sales Goals",
     "route": "/sales-goals",
+    "doctype": "Website Sidebar Item"
+   },
+   {
+    "idx": 7,
+    "title": "My Notifications",
+    "route": "/my-notifications",
     "doctype": "Website Sidebar Item"
    }
   ]

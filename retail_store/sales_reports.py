@@ -14,8 +14,10 @@ Store Sales Targets, Store Sales By Employee, Store Timesheets, POS Opening and
 Closing Entries, and Consignor Ledger Entry when the consignor app is installed.
 Nothing is read from the External POS.
 
-Both emails are off until they are turned on in Retail Store Settings, and they
-go only to the recipients listed there. Times are America/Edmonton.
+Both reports are off until they are turned on in Retail Store Settings. They go to
+staff who subscribed on My Notifications and whose roles still allow it, by email or
+as a short SMS, and by email to the shared mailboxes of the Staff Notification Type.
+Times are America/Edmonton.
 """
 
 import csv
@@ -63,15 +65,6 @@ def parse_hours(text):
 		except ValueError:
 			continue
 	return sorted(hours)
-
-
-def parse_recipients(text):
-	found = []
-	for part in str(text or "").replace(";", ",").replace("\n", ",").split(","):
-		part = part.strip()
-		if part and "@" in part and part not in found:
-			found.append(part)
-	return found
 
 
 def hourly_hours_for(day, wed_sat, sun_tue):
@@ -609,23 +602,109 @@ def render_hourly_report(now, settings=None, end_of_day=None):
 	return body, has_sales, end_of_day
 
 
-def send_hourly_report(now, settings):
-	if not cint(settings.get("hourly_report_enabled")):
-		return False
-	recipients = parse_recipients(settings.get("hourly_report_recipients"))
+def short_money(amount):
+	amount = flt(amount, 2)
+	return ("-$" if amount < 0 else "$") + f"{abs(amount):,.0f}"
+
+
+def cash_difference_text(now, settings):
+	"""One line listing today's closed registers whose cash differs by more than the alert amount."""
+	threshold = flt(setting(settings, "cash_difference_alert", 1))
+	closures, _open = get_register_closes(now.date())
+	flagged = []
+	for row in closures:
+		if row.get("counted") is None or row.get("expected") is None:
+			continue
+		diff = flt(flt(row["counted"], 2) - flt(row["expected"], 2), 2)
+		if abs(diff) > threshold:
+			kind = "short" if diff < 0 else "over"
+			flagged.append(f"{row['register']} {kind} {money(abs(diff))}")
+	return "Cash difference: " + "; ".join(flagged) if flagged else ""
+
+
+def build_hourly_text(now, sales, targets, cash_line=""):
+	from retail_store.staff_notifications import join_text
+
+	today = now.date()
+	hour_ago = now - timedelta(hours=1)
+	store_sales = [x for x in sales if x.store and x.date == today]
+	day_total = sum(x.net for x in store_sales)
+	hour_total = sum(x.net for x in store_sales if x.stamp >= hour_ago)
+	goal = sum(flt(v) for v in targets.values())
+	first = f"Crafted {now:%H:%M}: today {short_money(day_total)}"
+	if goal:
+		first += f" / goal {short_money(goal)} ({round(day_total / goal * 100)}%)"
+	by_store = {}
+	labels = {}
+	for x in store_sales:
+		key = x.outlet or "Other"
+		by_store[key] = by_store.get(key, 0) + x.net
+		labels[key] = x.outlet_label or key
+	for outlet, target in targets.items():
+		if flt(target) and outlet not in by_store:
+			by_store[outlet] = 0
+			labels[outlet] = frappe.db.get_value("Store Outlets", outlet, "outlet_name") or outlet
+	stores = "; ".join(
+		f"{labels[key]} {short_money(by_store[key])}"
+		+ (f"/{short_money(targets[key])}" if flt(targets.get(key)) else "")
+		for key in sorted(by_store, key=lambda k: labels[k])
+	)
+	online = sum(x.net for x in sales if not x.store and x.date == today)
+	last = f"Last hour {short_money(hour_total)}"
+	if online:
+		last += f"; online today {short_money(online)}"
+	return join_text([first, stores, last], cash_line)
+
+
+def build_nightly_text(now, sales, cash_line=""):
+	from retail_store.staff_notifications import join_text
+
+	day = now.date()
+	daily = sum(x.net for x in sales if x.date == day)
+	monthly = sum(x.net for x in sales)
+	return join_text([f"Crafted {day:%b} {day.day}: day {money(daily)}", f"{day:%b} to date {money(monthly)}"], cash_line)
+
+
+def render_hourly_text(now, settings=None):
+	settings = settings or get_settings()
+	today = now.date()
+	sales = get_sales(today, today)
 	wed_sat = setting(settings, "hourly_report_hours_wed_sat", "10-19")
 	sun_tue = setting(settings, "hourly_report_hours_sun_tue", "10-17")
-	if not recipients or now.hour not in hourly_hours_for(now, wed_sat, sun_tue):
+	cash_line = cash_difference_text(now, settings) if is_last_hourly_of_day(now, wed_sat, sun_tue) else ""
+	return build_hourly_text(now, sales, get_targets(today), cash_line)
+
+
+def render_nightly_text(now, settings=None):
+	settings = settings or get_settings()
+	day = now.date()
+	return build_nightly_text(now, get_sales(day.replace(day=1), day), cash_difference_text(now, settings))
+
+
+def send_hourly_report(now, settings):
+	from retail_store import staff_notifications as n
+
+	if not cint(settings.get("hourly_report_enabled")):
+		return False
+	wed_sat = setting(settings, "hourly_report_hours_wed_sat", "10-19")
+	sun_tue = setting(settings, "hourly_report_hours_sun_tue", "10-17")
+	if now.hour not in hourly_hours_for(now, wed_sat, sun_tue):
+		return False
+	subscribers = n.get_subscribers(n.HOURLY, record_notes=True)
+	if not n.has_subscribers(subscribers):
 		return False
 	body, has_sales, end_of_day = render_hourly_report(now, settings)
 	if not (has_sales or end_of_day):
 		return False
-	frappe.sendmail(
-		recipients=recipients,
-		subject=f"Crafted Daily Sales Report at {now:%H}",
-		message="<pre>" + frappe.utils.escape_html(body) + "</pre>",
+	return n.deliver(
+		n.HOURLY,
+		subscribers,
+		lambda: {
+			"subject": f"Crafted Daily Sales Report at {now:%H}",
+			"message": "<pre>" + frappe.utils.escape_html(body) + "</pre>",
+		},
+		lambda: render_hourly_text(now, settings),
 	)
-	return True
 
 
 def render_nightly_report(now):
@@ -655,20 +734,25 @@ def render_nightly_report(now):
 
 
 def send_nightly_report(now, settings):
-	recipients = parse_recipients(settings.get("nightly_report_recipients"))
-	if not recipients:
+	from retail_store import staff_notifications as n
+
+	subscribers = n.get_subscribers(n.NIGHTLY, record_notes=True)
+	if not n.has_subscribers(subscribers):
 		return False
 	body, problems = render_nightly_report(now)
 	attachments = []
 	if problems:
 		attachments.append({"fname": f"{now:%Y-%m-%d}-problem-sales.csv", "fcontent": problem_sales_csv(problems)})
-	frappe.sendmail(
-		recipients=recipients,
-		subject="Crafted Daily Sales Report",
-		message="<pre>" + frappe.utils.escape_html(body) + "</pre>",
-		attachments=attachments,
+	return n.deliver(
+		n.NIGHTLY,
+		subscribers,
+		lambda: {
+			"subject": "Crafted Daily Sales Report",
+			"message": "<pre>" + frappe.utils.escape_html(body) + "</pre>",
+			"attachments": attachments,
+		},
+		lambda: render_nightly_text(now, settings),
 	)
-	return True
 
 
 @frappe.whitelist()
@@ -685,3 +769,33 @@ def preview_nightly_report():
 	frappe.only_for(["System Manager", "Store Manager"])
 	body, problems = render_nightly_report(store_now())
 	return {"body": body, "problem_sales": problems}
+
+
+def _text_preview(notification, message):
+	from retail_store.staff_notifications import get_subscribers
+
+	subscribers = get_subscribers(notification)
+	return {
+		"message": message,
+		"length": len(message),
+		"recipients": len(subscribers["SMS"]),
+		"skipped": subscribers["missing"],
+	}
+
+
+@frappe.whitelist()
+def preview_hourly_text():
+	"""The hourly text message as it would look now, without sending it."""
+	from retail_store.staff_notifications import HOURLY
+
+	frappe.only_for(["System Manager", "Store Manager"])
+	return _text_preview(HOURLY, render_hourly_text(store_now()))
+
+
+@frappe.whitelist()
+def preview_nightly_text():
+	"""The nightly text message as it would look now, without sending it."""
+	from retail_store.staff_notifications import NIGHTLY
+
+	frappe.only_for(["System Manager", "Store Manager"])
+	return _text_preview(NIGHTLY, render_nightly_text(store_now()))

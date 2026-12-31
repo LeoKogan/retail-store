@@ -25,17 +25,14 @@
   "default_till_cash_contra_accounts",
   "sales_reports_section",
   "hourly_report_enabled",
-  "hourly_report_recipients",
   "hourly_report_hours_wed_sat",
   "hourly_report_hours_sun_tue",
   "cash_difference_alert",
   "sales_reports_column",
   "nightly_report_enabled",
-  "nightly_report_recipients",
   "nightly_report_hour",
   "product_health_section",
   "product_health_email_enabled",
-  "product_health_recipients",
   "product_health_hour",
   "product_health_send_when_clean",
   "product_health_column",
@@ -169,21 +166,14 @@
   {
    "fieldname": "sales_reports_section",
    "fieldtype": "Section Break",
-   "label": "Sales Report Emails"
+   "label": "Sales Reports by Email and SMS"
   },
   {
    "fieldname": "hourly_report_enabled",
    "fieldtype": "Check",
-   "label": "Send Hourly Sales Email",
+   "label": "Send Hourly Sales Report",
    "default": "0",
-   "description": "Off: nothing is sent. The email shows sales in the last hour and today by store, against today's goal."
-  },
-  {
-   "fieldname": "hourly_report_recipients",
-   "fieldtype": "Small Text",
-   "label": "Hourly Sales Email Recipients",
-   "description": "Email addresses, separated by commas or lines.",
-   "depends_on": "hourly_report_enabled"
+   "description": "Off: nothing is sent. Staff choose email or SMS on /my-notifications. Roles and shared mailboxes are in Staff Notification Type."
   },
   {
    "fieldname": "hourly_report_hours_wed_sat",
@@ -215,13 +205,7 @@
    "fieldtype": "Check",
    "label": "Send Nightly Employee Sales Report",
    "default": "0",
-   "description": "Off: nothing is sent. Daily and monthly sales, payments by method, sales by employee, and a CSV of cancelled or unfinished sales."
-  },
-  {
-   "fieldname": "nightly_report_recipients",
-   "fieldtype": "Small Text",
-   "label": "Nightly Report Recipients",
-   "depends_on": "nightly_report_enabled"
+   "description": "Off: nothing is sent. Daily and monthly sales, sales by employee, and sales that need a look. Recipients are set through Staff Notification Type and My Notifications."
   },
   {
    "fieldname": "nightly_report_hour",
@@ -238,15 +222,9 @@
   {
    "fieldname": "product_health_email_enabled",
    "fieldtype": "Check",
-   "label": "Send Daily Product Health Email",
+   "label": "Send Daily Product Health Report",
    "default": "0",
-   "description": "Off: nothing is sent. The Product Health report can always be opened in the Desk."
-  },
-  {
-   "fieldname": "product_health_recipients",
-   "fieldtype": "Small Text",
-   "label": "Product Health Recipients",
-   "depends_on": "product_health_email_enabled"
+   "description": "Off: nothing is sent. The Product Health report can always be opened in the Desk. Recipients are set through Staff Notification Type and My Notifications."
   },
   {
    "fieldname": "product_health_hour",
@@ -304,7 +282,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-30 12:20:00.000000",
+ "modified": "2026-12-31 10:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Store",
  "name": "Retail Store Settings",

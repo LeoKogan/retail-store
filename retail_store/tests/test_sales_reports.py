@@ -50,7 +50,6 @@ class SalesReportsTest(unittest.TestCase):
 		sr = self.sr
 		self.assertEqual(sr.parse_hours("10-12, 15"), [10, 11, 12, 15])
 		self.assertEqual(sr.parse_hours("bad, 30"), [])
-		self.assertEqual(sr.parse_recipients("a@example.com, b@example.com\na@example.com; nope"), ["a@example.com", "b@example.com"])
 		wed = datetime.datetime(2026, 12, 30, 19)
 		sun = datetime.datetime(2026, 12, 27, 17)
 		self.assertTrue(sr.is_last_hourly_of_day(wed, "10-19", "10-17"))
