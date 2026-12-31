@@ -88,7 +88,13 @@ class Db:
 		return self.lookup(doctype, key) is not None
 
 	def get_single_value(self, doctype, field):
+		if doctype == "Retail Store Settings":
+			return self.branding.get(field)
+		if doctype == "Website Settings":
+			return None
 		return "https://sms.example.invalid" if self.gateway else None
+
+	branding = {"brand_short_name": "Crafted"}
 
 	gateway = True
 

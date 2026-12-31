@@ -3,7 +3,7 @@
 {% include "retail_store/templates/includes/crafted_fonts.html" %}
 <link rel="stylesheet" href="{{ retail_asset('css/web_register.css') }}">
 <link rel="stylesheet" href="{{ retail_asset('css/crafted_brand.css') }}">
-{% if retail_brand %}<header class="crafted-display-brand"><div class="crafted-display-logo"><img src="{{ retail_brand.logo }}" alt="{{ retail_brand.alt }}" width="280"></div><div class="crafted-display-rule" aria-hidden="true"></div></header>
+{% if retail_brand and retail_brand.logo %}<header class="crafted-display-brand"><div class="crafted-display-logo"><img src="{{ retail_brand.logo }}" alt="{{ retail_brand.alt }}" width="280"></div><div class="crafted-display-rule" aria-hidden="true"></div></header>
 {% endif %}
 <div id="rs-display" class="rs-web-pos rs-customer-display" data-csrf="{{ csrf_token }}"></div>
 <script src="{{ retail_asset('js/customer_display.js') }}"></script>

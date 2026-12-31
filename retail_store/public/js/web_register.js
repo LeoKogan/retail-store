@@ -1430,10 +1430,10 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       <p class="help">Add an email address to this profile so you can send your customer digital receipts and promotional emails.</p>` : ""}
       ${m.tab === "address" ? `<div class="rs-form-grid">
         <div><label>Street address</label><input id="c-street" placeholder="Start entering an address..."></div>
-        <div><label>City</label><input id="c-city" placeholder="Enter a city" value="Calgary"></div>
-        <div><label>Province</label><input id="c-state" placeholder="Select a province" value="AB"></div>
+        <div><label>City</label><input id="c-city" placeholder="Enter a city" value="${esc((state.boot.customer_address_defaults || {}).city || "")}"></div>
+        <div><label>Province</label><input id="c-state" placeholder="Select a province" value="${esc((state.boot.customer_address_defaults || {}).province || "")}"></div>
         <div><label>Postcode</label><input id="c-pin" placeholder="Enter a postcode"></div>
-        <div><label>Country</label><input id="c-country" value="Canada"></div>
+        <div><label>Country</label><input id="c-country" value="${esc((state.boot.customer_address_defaults || {}).country || "")}"></div>
       </div>` : ""}
       ${m.tab === "additional" ? `<div><label>Note</label><textarea id="c-note" placeholder="Enter a note for this customer"></textarea></div>` : ""}
       ${m.tab === "settings" ? `<p>Loyalty follows the customer's Loyalty Program in ERPNext after the customer is saved.</p>` : ""}

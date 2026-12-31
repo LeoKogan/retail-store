@@ -46,7 +46,12 @@ def receipt_logo(company: str | None) -> str:
 
 def receipt_legal_name(company: str | None) -> str:
 	"""Legal name printed under the logo."""
-	return "2624691 ALBERTA LTD"
+	from retail_store.site_branding import setting
+
+	legal = setting("legal_entity_name")
+	if legal:
+		return legal
+	return (frappe.db.get_value("Company", company, "company_name") or "") if company else ""
 
 
 def receipt_gst_number(company: str | None) -> str:
@@ -54,7 +59,9 @@ def receipt_gst_number(company: str | None) -> str:
 		tax_id = frappe.db.get_value("Company", company, "tax_id")
 		if tax_id:
 			return tax_id
-	return "728699950RC0001"
+	from retail_store.site_branding import setting
+
+	return setting("receipt_gst_number")
 
 
 def cashier_first_name(user: str | None) -> str:

@@ -25,3 +25,4 @@ retail_store.patches.v0_7.seed_discount_limits_by_role
 retail_store.patches.v0_7.add_register_line_fields
 retail_store.patches.v0_8.setup_till_cash_accounts
 retail_store.patches.v0_8.seed_staff_notification_types
+retail_store.patches.v0_8.seed_branding

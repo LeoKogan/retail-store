@@ -622,6 +622,12 @@ def cash_difference_text(now, settings):
 	return "Cash difference: " + "; ".join(flagged) if flagged else ""
 
 
+def report_prefix():
+	from retail_store.site_branding import prefixed
+
+	return prefixed("")
+
+
 def build_hourly_text(now, sales, targets, cash_line=""):
 	from retail_store.staff_notifications import join_text
 
@@ -631,7 +637,7 @@ def build_hourly_text(now, sales, targets, cash_line=""):
 	day_total = sum(x.net for x in store_sales)
 	hour_total = sum(x.net for x in store_sales if x.stamp >= hour_ago)
 	goal = sum(flt(v) for v in targets.values())
-	first = f"Crafted {now:%H:%M}: today {short_money(day_total)}"
+	first = f"{report_prefix()}{now:%H:%M}: today {short_money(day_total)}"
 	if goal:
 		first += f" / goal {short_money(goal)} ({round(day_total / goal * 100)}%)"
 	by_store = {}
@@ -662,7 +668,7 @@ def build_nightly_text(now, sales, cash_line=""):
 	day = now.date()
 	daily = sum(x.net for x in sales if x.date == day)
 	monthly = sum(x.net for x in sales)
-	return join_text([f"Crafted {day:%b} {day.day}: day {money(daily)}", f"{day:%b} to date {money(monthly)}"], cash_line)
+	return join_text([f"{report_prefix()}{day:%b} {day.day}: day {money(daily)}", f"{day:%b} to date {money(monthly)}"], cash_line)
 
 
 def render_hourly_text(now, settings=None):
@@ -700,7 +706,7 @@ def send_hourly_report(now, settings):
 		n.HOURLY,
 		subscribers,
 		lambda: {
-			"subject": f"Crafted Daily Sales Report at {now:%H}",
+			"subject": f"{report_prefix()}Daily Sales Report at {now:%H}",
 			"message": "<pre>" + frappe.utils.escape_html(body) + "</pre>",
 		},
 		lambda: render_hourly_text(now, settings),
@@ -747,7 +753,7 @@ def send_nightly_report(now, settings):
 		n.NIGHTLY,
 		subscribers,
 		lambda: {
-			"subject": "Crafted Daily Sales Report",
+			"subject": f"{report_prefix()}Daily Sales Report",
 			"message": "<pre>" + frappe.utils.escape_html(body) + "</pre>",
 			"attachments": attachments,
 		},

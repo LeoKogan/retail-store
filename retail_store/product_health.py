@@ -6,7 +6,7 @@ Report only: nothing is changed. The checks are:
 * Items without a picture;
 * Items with stock but no selling price;
 * Items whose Brand differs from their Supplier (consigned products are checked in the consignor app);
-* SKUs that are not in the Crafted format XXX-YYY-0001 or XXX-SUPPLIERSKU, in capitals.
+* SKUs that are not in the store format XXX-YYY-0001 or XXX-SUPPLIERSKU, in capitals.
   This is a warning only, until the SKU rules are decided.
 
 Consignor-specific checks (consignor rate, brand, disabled consignors) are in the
@@ -29,7 +29,7 @@ SKU_SUPPLIER = re.compile(r"^[A-Z0-9]{2,4}-[A-Z0-9][A-Z0-9.\-]*$")
 
 
 def sku_problem(sku):
-	"""Why a SKU is not in the Crafted format, or None."""
+	"""Why a SKU is not in the store format, or None."""
 	sku = (sku or "").strip()
 	if not sku:
 		return "SKU is empty"
@@ -175,12 +175,15 @@ def render_html(issues, limit=200):
 
 def health_text(now, issues):
 	from retail_store.staff_notifications import join_text
+	from retail_store.site_branding import prefixed
+
+	prefix = prefixed("")
 
 	if not issues:
-		return join_text([f"Crafted {now:%b} {now.day}: no product health issues."])
+		return join_text([f"{prefix}{now:%b} {now.day}: no product health issues."])
 	counts = summary(issues)
 	details = "; ".join(f"{check} {count}" for check, count in counts.items())
-	return join_text([f"Crafted {now:%b} {now.day}: {len(issues)} product issues", details])
+	return join_text([f"{prefix}{now:%b} {now.day}: {len(issues)} product issues", details])
 
 
 def run_hourly():

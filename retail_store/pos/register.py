@@ -17,6 +17,7 @@ from retail_store.pos.access import allow_add_product, check_profile, parse_json
 from retail_store.pos.cash import _profile_modes, list_pos_profiles
 from retail_store.pos.cash_rounding import apply_cash_rounding, rounding_preview
 from retail_store.pos.discounts import get_discount_limit, manager_can_give_larger_discount
+from retail_store.site_branding import customer_defaults
 from retail_store.pos.discounts import validate_invoice as validate_discount
 from retail_store.pos.gift_cards import get_expired_mode, get_mode_of_payment as gift_card_mode
 from retail_store.pos.exchange import EXCHANGE_MODE, clearing_of, check_returnable, quantities_left
@@ -472,6 +473,7 @@ def get_boot() -> dict:
 		"expired_gift_card_mode": get_expired_mode(),
 		"can_manage_cash": False,
 		"discount_limit": get_discount_limit(),
+		"customer_address_defaults": customer_defaults(pos_profile),
 		"discount_manager_override": manager_can_give_larger_discount(),
 		"date_format": frappe.db.get_single_value("System Settings", "date_format") or "yyyy-mm-dd",
 		"time_zone": frappe.utils.get_system_timezone(),

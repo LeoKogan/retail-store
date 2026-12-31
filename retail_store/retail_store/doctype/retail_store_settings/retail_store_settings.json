@@ -41,7 +41,28 @@
   "health_check_missing_image",
   "health_check_missing_price",
   "health_check_brand_supplier",
-  "health_check_sku_format"
+  "health_check_sku_format",
+  "branding_section",
+  "site_brand_name",
+  "brand_short_name",
+  "brand_tagline",
+  "brand_logo",
+  "brand_print_logo",
+  "branding_column",
+  "brand_website_url",
+  "brand_instagram",
+  "public_portal_url",
+  "store_locations_heading",
+  "store_locations",
+  "receipt_section",
+  "legal_entity_name",
+  "receipt_gst_number",
+  "receipt_return_policy",
+  "receipt_promotion",
+  "customer_defaults_section",
+  "default_customer_city",
+  "default_customer_province",
+  "default_customer_country"
  ],
  "fields": [
   {
@@ -277,12 +298,132 @@
    "fieldtype": "Check",
    "label": "SKU Format Warning (XXX-YYY-0001 or XXX-SUPPLIERSKU)",
    "default": "1"
+  },
+  {
+   "fieldname": "branding_section",
+   "label": "Branding",
+   "fieldtype": "Section Break",
+   "description": "Used in emails, printed documents and website pages. Empty elements are left out. Phone and email come from the Company."
+  },
+  {
+   "fieldname": "site_brand_name",
+   "label": "Brand Name",
+   "fieldtype": "Data",
+   "description": "Leave empty to use the app name in Website Settings."
+  },
+  {
+   "fieldname": "brand_short_name",
+   "label": "Short Brand Name",
+   "fieldtype": "Data",
+   "description": "Used for the wordmark (in capitals) and email signatures. Leave empty to use the Brand Name."
+  },
+  {
+   "fieldname": "brand_tagline",
+   "label": "Tagline",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "brand_logo",
+   "label": "Logo",
+   "fieldtype": "Attach Image",
+   "description": "Used when the Company, Navbar Settings and Website Settings have no logo."
+  },
+  {
+   "fieldname": "brand_print_logo",
+   "label": "Print Logo",
+   "fieldtype": "Attach Image",
+   "description": "PNG recommended for printed documents. Leave empty to use the Logo."
+  },
+  {
+   "fieldname": "branding_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "brand_website_url",
+   "label": "Website URL",
+   "fieldtype": "Data",
+   "description": "Leave empty to use the Company website.",
+   "options": "URL"
+  },
+  {
+   "fieldname": "brand_instagram",
+   "label": "Instagram Handle",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "public_portal_url",
+   "label": "Public Portal URL",
+   "fieldtype": "Data",
+   "description": "Public address of this site. Leave empty to use the site's configured host name.",
+   "options": "URL"
+  },
+  {
+   "fieldname": "store_locations_heading",
+   "label": "Store Locations Heading",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "store_locations",
+   "label": "Store Locations",
+   "fieldtype": "Table",
+   "description": "Leave empty to use the Address records linked to the Company.",
+   "options": "Retail Store Location"
+  },
+  {
+   "fieldname": "receipt_section",
+   "label": "Receipt Details",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "legal_entity_name",
+   "label": "Legal Entity Name",
+   "fieldtype": "Data",
+   "description": "Printed on receipts. Leave empty to use the Company name."
+  },
+  {
+   "fieldname": "receipt_gst_number",
+   "label": "Receipt GST/HST Number",
+   "fieldtype": "Data",
+   "description": "Leave empty to use the Company's Tax ID. The Company Tax ID takes priority."
+  },
+  {
+   "fieldname": "receipt_return_policy",
+   "label": "Receipt Return Policy",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "receipt_promotion",
+   "label": "Receipt Promotion",
+   "fieldtype": "Data",
+   "description": "Use {instagram} to insert the Instagram handle."
+  },
+  {
+   "fieldname": "customer_defaults_section",
+   "label": "Default Customer Address",
+   "fieldtype": "Section Break",
+   "description": "Empty values use the Company's Address records and country."
+  },
+  {
+   "fieldname": "default_customer_city",
+   "label": "Default City",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "default_customer_province",
+   "label": "Default Province",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "default_customer_country",
+   "label": "Default Country",
+   "fieldtype": "Data"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-31 10:30:00.000000",
+ "modified": "2026-12-31 10:45:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Store",
  "name": "Retail Store Settings",

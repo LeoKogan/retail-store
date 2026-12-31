@@ -2,7 +2,7 @@
 {#- Replaces Frappe's website sidebar on the pages that show the retail menu (retail_store/menu.py). -#}
 {%- if retail_menu -%}
 <nav class="rs-menu rs-acc" aria-label="{{ _('Menu') }}">
-{%- if retail_brand %}
+{%- if retail_brand and retail_brand.logo %}
 	<div class="crafted-sidebar-brand"><img src="{{ retail_brand.logo }}" alt="{{ retail_brand.alt }}" width="160"></div>
 {%- endif %}
 	<button type="button" class="rs-menu-toggle" aria-expanded="false" aria-controls="rs-menu-items">
