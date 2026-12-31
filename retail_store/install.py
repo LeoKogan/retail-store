@@ -38,6 +38,9 @@ def before_install():
 
 def after_install():
     grant_till_rights()
+    from retail_store.staff_notifications import seed_defaults
+
+    seed_defaults()
     grant_pay_rights()
     ensure_till_cash_reasons()
     # Patches don't run on a fresh install, so do the same setup here.

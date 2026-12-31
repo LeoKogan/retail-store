@@ -22,7 +22,26 @@
   "expired_gift_card_mode_of_payment",
   "quick_add_tiles",
   "till_cash_section",
-  "default_till_cash_contra_accounts"
+  "default_till_cash_contra_accounts",
+  "sales_reports_section",
+  "hourly_report_enabled",
+  "hourly_report_hours_wed_sat",
+  "hourly_report_hours_sun_tue",
+  "cash_difference_alert",
+  "sales_reports_column",
+  "nightly_report_enabled",
+  "nightly_report_hour",
+  "product_health_section",
+  "product_health_email_enabled",
+  "product_health_hour",
+  "product_health_send_when_clean",
+  "product_health_column",
+  "health_check_negative_stock",
+  "health_check_disabled_stock",
+  "health_check_missing_image",
+  "health_check_missing_price",
+  "health_check_brand_supplier",
+  "health_check_sku_format"
  ],
  "fields": [
   {
@@ -143,12 +162,127 @@
    "label": "Default till cash contra account",
    "options": "Till Cash Fallback Account",
    "description": "One fallback ledger account per company. Used automatically only for Other (In) and Other (Out) when those reasons have no default account. A manager can also choose an account for another movement."
+  },
+  {
+   "fieldname": "sales_reports_section",
+   "fieldtype": "Section Break",
+   "label": "Sales Reports by Email and SMS"
+  },
+  {
+   "fieldname": "hourly_report_enabled",
+   "fieldtype": "Check",
+   "label": "Send Hourly Sales Report",
+   "default": "0",
+   "description": "Off: nothing is sent. Staff choose email or SMS on /my-notifications. Roles and shared mailboxes are in Staff Notification Type."
+  },
+  {
+   "fieldname": "hourly_report_hours_wed_sat",
+   "fieldtype": "Data",
+   "label": "Hourly Email Hours, Wednesday to Saturday",
+   "default": "10-19",
+   "description": "Hours in Edmonton time, e.g. 10-19. The last hour of the day adds the end-of-day cash section."
+  },
+  {
+   "fieldname": "hourly_report_hours_sun_tue",
+   "fieldtype": "Data",
+   "label": "Hourly Email Hours, Sunday to Tuesday",
+   "default": "10-17",
+   "description": "Hours in Edmonton time, e.g. 10-17."
+  },
+  {
+   "fieldname": "cash_difference_alert",
+   "fieldtype": "Currency",
+   "label": "Cash Difference to Flag",
+   "default": "1",
+   "description": "A register close whose counted cash differs from expected by more than this is flagged."
+  },
+  {
+   "fieldname": "sales_reports_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "nightly_report_enabled",
+   "fieldtype": "Check",
+   "label": "Send Nightly Employee Sales Report",
+   "default": "0",
+   "description": "Off: nothing is sent. Daily and monthly sales, sales by employee, and sales that need a look. Recipients are set through Staff Notification Type and My Notifications."
+  },
+  {
+   "fieldname": "nightly_report_hour",
+   "fieldtype": "Int",
+   "label": "Nightly Report Hour",
+   "default": "23",
+   "description": "Hour in Edmonton time, 0-23."
+  },
+  {
+   "fieldname": "product_health_section",
+   "fieldtype": "Section Break",
+   "label": "Product Health"
+  },
+  {
+   "fieldname": "product_health_email_enabled",
+   "fieldtype": "Check",
+   "label": "Send Daily Product Health Report",
+   "default": "0",
+   "description": "Off: nothing is sent. The Product Health report can always be opened in the Desk. Recipients are set through Staff Notification Type and My Notifications."
+  },
+  {
+   "fieldname": "product_health_hour",
+   "fieldtype": "Int",
+   "label": "Product Health Hour",
+   "default": "10"
+  },
+  {
+   "fieldname": "product_health_send_when_clean",
+   "fieldtype": "Check",
+   "label": "Send Even When There Are No Issues",
+   "default": "0"
+  },
+  {
+   "fieldname": "product_health_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "health_check_negative_stock",
+   "fieldtype": "Check",
+   "label": "Negative Stock",
+   "default": "1"
+  },
+  {
+   "fieldname": "health_check_disabled_stock",
+   "fieldtype": "Check",
+   "label": "Disabled Items with Stock",
+   "default": "1"
+  },
+  {
+   "fieldname": "health_check_missing_image",
+   "fieldtype": "Check",
+   "label": "Items with Stock but No Picture",
+   "default": "1"
+  },
+  {
+   "fieldname": "health_check_missing_price",
+   "fieldtype": "Check",
+   "label": "Items with Stock but No Selling Price",
+   "default": "1"
+  },
+  {
+   "fieldname": "health_check_brand_supplier",
+   "fieldtype": "Check",
+   "label": "Brand Differs from Supplier",
+   "default": "1"
+  },
+  {
+   "fieldname": "health_check_sku_format",
+   "fieldtype": "Check",
+   "label": "SKU Format Warning (XXX-YYY-0001 or XXX-SUPPLIERSKU)",
+   "default": "1"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-30 12:20:00.000000",
+ "modified": "2026-12-31 10:30:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Store",
  "name": "Retail Store Settings",
