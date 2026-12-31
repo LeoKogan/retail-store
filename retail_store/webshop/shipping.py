@@ -345,7 +345,52 @@ def zone_for_province(province: str | None) -> str | None:
 	return sorted(enabled)[0] if enabled else None
 
 
-def quote_shipping_options(postal_code: str | None, province: str | None, subtotal: float, cart=None) -> list[dict]:
+US_ZIP_RE = re.compile(r"^[0-9]{5}(?:-[0-9]{4})?$")
+
+
+def normalize_country(country: str | None) -> str | None:
+	"""Canada when empty; otherwise Canada, United States, or None if unsupported."""
+	c = (country or "").strip().lower()
+	if c in ("", "canada", "ca", "can"):
+		return "Canada"
+	if c in ("united states", "united states of america", "us", "usa"):
+		return "United States"
+	return None
+
+
+def zone_countries(value: str | None) -> list[str]:
+	out = []
+	for part in re.split(r"[,;\n]+", value or ""):
+		part = part.strip()
+		if part:
+			out.append(normalize_country(part) or part.upper())
+	return out
+
+
+def zones_for_destination(province: str | None, country: str = "Canada") -> list[str]:
+	"""Every enabled zone covering the destination. Zones, such as a country-wide one, may overlap."""
+	import frappe
+
+	if not frappe.db.exists("DocType", "Webshop Shipping Zone"):
+		return []
+	zones = frappe.get_all("Webshop Shipping Zone", filters={"enabled": 1}, fields=["name", "countries"], order_by="name")
+	if country != "Canada":
+		return [z.name for z in zones if country in zone_countries(z.countries)]
+	if not province:
+		return []
+	parents = set(
+		frappe.get_all(
+			"Webshop Shipping Zone Province",
+			filters={"province": province, "parenttype": "Webshop Shipping Zone"},
+			pluck="parent",
+		)
+	)
+	return [z.name for z in zones if z.name in parents or "Canada" in zone_countries(z.countries)]
+
+
+def quote_shipping_options(
+	postal_code: str | None, province: str | None, subtotal: float, cart=None, country: str | None = None
+) -> list[dict]:
 	"""Every eligible shipping option for this destination, cheapest first. Empty when shipping is off."""
 	import frappe
 	from frappe.utils import cint, fmt_money
@@ -355,7 +400,18 @@ def quote_shipping_options(postal_code: str | None, province: str | None, subtot
 	s = frappe.get_cached_doc("Webshop Shipping Settings")
 	if not cint(s.enable_shipping):
 		return []
-	if not fsa_of(postal_code):
+	country = normalize_country(country)
+	if not country:
+		return []
+	is_us = country == "United States"
+	valid_code = bool(US_ZIP_RE.match((postal_code or "").strip())) if is_us else bool(fsa_of(postal_code))
+	if not valid_code:
+		note = "Enter your postal code to see the shipping options"
+		if is_us:
+			if (postal_code or "").strip():
+				note = "Enter a valid US ZIP code, like 98101 or 98101-1234"
+			else:
+				note = "Enter your ZIP code to see the shipping options"
 		return [
 			{
 				"id": "shipping",
@@ -363,16 +419,17 @@ def quote_shipping_options(postal_code: str | None, province: str | None, subtot
 				"amount": 0.0,
 				"available": False,
 				"pending": True,
-				"note": "Enter your postal code to see the shipping options",
+				"note": note,
 			}
 		]
 
 	from retail_store.webshop.shipping_setup import store_postal_code
 
 	origin = s.origin_postal_code or store_postal_code(s.origin_store)
-	distance = distance_km(origin, postal_code)
-	prov = province_from_postal(postal_code) or normalize_province(province)
-	zone = zone_for_province(prov)
+	distance = None if is_us else distance_km(origin, postal_code)
+	prov = province if is_us else (province_from_postal(postal_code) or normalize_province(province))
+	zones = zones_for_destination(prov, country)
+	zone = zones[0] if zones else None
 	subtotal = _flt(subtotal)
 	handling = _flt(s.handling_fee)
 	weight = None
@@ -381,7 +438,10 @@ def quote_shipping_options(postal_code: str | None, province: str | None, subtot
 	for row in s.rates or []:
 		if not cint(row.enabled):
 			continue
-		if row.get("zone") and row.get("zone") != zone:
+		if row.get("zone") and row.get("zone") not in zones:
+			continue
+		# Rates without a zone are Canadian rates.
+		if not row.get("zone") and country != "Canada":
 			continue
 		kind = row.get("rate_type") or "Distance bands"
 		if kind in ("Canada Post", "Weight bands") and weight is None:
@@ -397,6 +457,7 @@ def quote_shipping_options(postal_code: str | None, province: str | None, subtot
 		options.append(
 			{
 				"id": f"rate:{row.name}",
+				"rate_zone": row.get("zone"),
 				"label": row.get("service_name") or s.shipping_label or "Shipping",
 				"amount": amount,
 				"free": free,
@@ -406,7 +467,7 @@ def quote_shipping_options(postal_code: str | None, province: str | None, subtot
 		)
 
 	if not options:
-		if (s.outside_area_action or "Use fallback rate") == "Shipping not available":
+		if is_us or (s.outside_area_action or "Use fallback rate") == "Shipping not available":
 			return [
 				{
 					"id": "shipping",
@@ -436,7 +497,7 @@ def quote_shipping_options(postal_code: str | None, province: str | None, subtot
 		o["note"] = " · ".join(notes) or None
 		o["formatted_amount"] = fmt_money(o["amount"], currency="CAD")
 		o["distance_km"] = round(distance, 1) if distance is not None else None
-		o["zone"] = zone
+		o["zone"] = o.pop("rate_zone", None) or zone
 		o["cheapest"] = i == 0
 	return options
 

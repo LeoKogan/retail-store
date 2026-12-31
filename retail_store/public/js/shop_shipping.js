@@ -73,7 +73,8 @@
 				args: {
 					shipping_method: method,
 					province: api.val("rs-ship-province"),
-					postal_code: api.val("rs-ship-postal")
+					postal_code: api.val("rs-ship-postal"),
+					country: api.val("rs-ship-country") || "Canada"
 				},
 				callback: function (r) {
 					if (id !== sequence || !r.message) return;
@@ -90,6 +91,8 @@
 					document.getElementById("rs-sum-shipping").textContent =
 						ship && ship.id !== "pickup" && !ship.available ? "—" : c.formatted_shipping;
 					document.getElementById("rs-sum-gst").textContent = c.formatted_gst;
+					var gstLabel = document.getElementById("rs-sum-gst-label");
+					if (gstLabel) gstLabel.textContent = "GST (" + Number(c.gst_rate || 0) + "%)";
 					document.getElementById("rs-sum-total").textContent = c.formatted_total;
 				}
 			});
@@ -110,12 +113,16 @@
 		page.addEventListener("click", function (e) {
 			if (!e.target || e.target.id !== "rs-pay") return;
 			if (api.shippingMethod() === "pickup") return;
-			var code = api.val("rs-ship-postal").replace(/\s/g, "");
-			if (!/^[ABCEGHJ-NPRSTVXY][0-9][ABCEGHJ-NPRSTV-Z][0-9][ABCEGHJ-NPRSTV-Z][0-9]$/i.test(code)) {
+			var us = api.val("rs-ship-country") === "United States";
+			var code = us ? api.val("rs-ship-postal") : api.val("rs-ship-postal").replace(/\s/g, "");
+			var valid = us
+				? /^[0-9]{5}(-[0-9]{4})?$/.test(code)
+				: /^[ABCEGHJ-NPRSTVXY][0-9][ABCEGHJ-NPRSTV-Z][0-9][ABCEGHJ-NPRSTV-Z][0-9]$/i.test(code);
+			if (!valid) {
 				e.preventDefault();
 				e.stopImmediatePropagation();
 				var error = document.getElementById("rs-checkout-error");
-				error.textContent = "Enter a valid Canadian postal code, like T2P 1J9.";
+				error.textContent = us ? "Enter a valid US ZIP code, like 98101 or 98101-1234." : "Enter a valid Canadian postal code, like T2P 1J9.";
 				error.style.display = "";
 				error.scrollIntoView({ behavior: "smooth", block: "center" });
 			}

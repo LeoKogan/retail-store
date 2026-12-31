@@ -38,7 +38,7 @@
    "fieldname": "countries",
    "label": "Other Countries",
    "fieldtype": "Data",
-   "description": "Optional, for later. Country codes separated by commas, for example US. Leave empty for Canada."
+   "description": "Countries covered by this zone, separated by commas, for example US. Leave empty for a Canadian zone defined by provinces."
   },
   {
    "fieldname": "provinces_section",

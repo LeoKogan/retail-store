@@ -161,7 +161,7 @@ def validate_qty(item_code: str, qty: float) -> float:
 	return qty
 
 
-def priced_cart(cart, shipping_amount: float = 0.0) -> dict:
+def priced_cart(cart, shipping_amount: float = 0.0, country: str | None = None) -> dict:
 	currency = frappe.db.get_value("Company", company(), "default_currency") or "CAD"
 	lines = []
 	subtotal = 0.0
@@ -189,7 +189,12 @@ def priced_cart(cart, shipping_amount: float = 0.0) -> dict:
 				"formatted_amount": fmt_money(amount, currency=currency),
 			}
 		)
-	rate, template, account = gst_rate()
+	if country:
+		from retail_store.webshop.country_tax import country_tax
+
+		rate, template, account = country_tax(country)
+	else:
+		rate, template, account = gst_rate()
 	shipping_amount = flt(shipping_amount, 2)
 	gst = flt((subtotal + shipping_amount) * rate / 100.0, 2)
 	total = flt(subtotal + shipping_amount + gst, 2)
