@@ -55,6 +55,12 @@ business data.
   points and leave store credit alone, also when they are cancelled or returned
   later. Only a System Manager can set these fields.
 
+### Shop front
+
+- A public home page at `/shop` and one design for the public pages, for sites that sell through the Webshop app.
+- Off until **Use the Shop Front** is checked in *Shop Front*, which also holds the texts, pictures, colours and fonts. The menu and footer links are in *Website Settings*; stores and hours come from *Store Outlets*.
+- To make it the first page of the website, set *Website Settings > Home Page* to `shop`.
+
 ### Inventory counts
 - **`/inventory-count`**: count a store's stock on the web, in the **Store**
   section of the menu. A manager starts a count or plans it for later. A **full**

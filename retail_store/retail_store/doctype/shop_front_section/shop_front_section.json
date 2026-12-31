@@ -1,0 +1,52 @@
+{
+ "actions": [],
+ "creation": "2026-12-30 17:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "heading",
+  "anchor",
+  "image",
+  "content"
+ ],
+ "fields": [
+  {
+   "fieldname": "heading",
+   "fieldtype": "Data",
+   "label": "Heading",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "anchor",
+   "fieldtype": "Data",
+   "label": "Anchor",
+   "in_list_view": 1,
+   "description": "A short name for menu links. With \"our-story\" here, a menu entry can link to /shop#our-story"
+  },
+  {
+   "fieldname": "image",
+   "fieldtype": "Attach Image",
+   "label": "Picture"
+  },
+  {
+   "fieldname": "content",
+   "fieldtype": "Text Editor",
+   "label": "Text"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-30 17:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Store",
+ "name": "Shop Front Section",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

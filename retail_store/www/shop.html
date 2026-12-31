@@ -1,0 +1,86 @@
+{% extends "templates/web.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block breadcrumbs %}{% endblock %}
+
+{% block page_content %}
+<div class="rs-front">
+	<section class="rs-hero{% if front.hero_image %} has-image{% endif %}">
+		{% if front.hero_image %}<img class="rs-hero-image" src="{{ front.hero_image | e }}" alt="">{% endif %}
+		<div class="rs-hero-text">
+			<h1>{{ (front.hero_heading or title) | e }}</h1>
+			{% if front.hero_text %}<p>{{ front.hero_text | e }}</p>{% endif %}
+			{% if front.hero_button_label and front.hero_button_link %}
+			<a class="rs-button" href="{{ front.hero_button_link | e }}">{{ front.hero_button_label | e }}</a>
+			{% endif %}
+		</div>
+	</section>
+
+	{% if front.categories %}
+	<section class="rs-section" id="categories">
+		<h2>{{ (front.categories_heading or _("Shop by Categories")) | e }}</h2>
+		<div class="rs-categories">
+			{% for row in front.categories %}
+			<a class="rs-category{% if row.image %} has-image{% endif %}" href="{{ row.link | e }}">
+				{% if row.image %}<img src="{{ row.image | e }}" alt="" loading="lazy">{% endif %}
+				<span class="rs-label">{{ row.label | e }}</span>
+			</a>
+			{% endfor %}
+		</div>
+	</section>
+	{% endif %}
+
+	{% if arrivals %}
+	<section class="rs-section" id="new-arrivals">
+		<h2>{{ (front.arrivals_heading or _("New Arrivals")) | e }}</h2>
+		<div class="rs-products">
+			{% for item in arrivals %}
+			<a class="rs-product" href="/{{ item.route | e }}">
+				<span class="rs-picture">{% if item.website_image %}<img src="{{ item.website_image | e }}" alt="" loading="lazy">{% endif %}</span>
+				<span class="rs-label">{{ item.web_item_name | e }}</span>
+				{% if item.price %}<span class="rs-price">{{ item.price | e }}</span>{% endif %}
+				{% if can_buy and front.product_button_label %}<span class="rs-buy">{{ front.product_button_label | e }}</span>{% endif %}
+			</a>
+			{% endfor %}
+		</div>
+	</section>
+	{% endif %}
+
+	{% for store in stores %}
+	{% set more = store.details %}
+	<section class="rs-section rs-store{% if more.image %} has-image{% endif %}"{% if loop.first %} id="stores"{% endif %}>
+		{% if more.image %}<img src="{{ more.image | e }}" alt="" loading="lazy">{% endif %}
+		<div>
+			<h2>{{ store.name | e }}</h2>
+			{% if more.description %}<p>{{ more.description | e }}</p>{% endif %}
+			{% if store.address or more.directions_link %}
+			<h3>{{ _("Our Address") }}</h3>
+			{% if store.address %}<p>{{ store.address.address_line1 | e }}{% if store.address.address_line2 %}, {{ store.address.address_line2 | e }}{% endif %}, {{ store.address.city | e }}</p>{% endif %}
+			{% if more.directions_link %}<p><a href="{{ more.directions_link | e }}" target="_blank" rel="noopener">{{ _("Get directions") }}</a></p>{% endif %}
+			{% endif %}
+			{% if store.hours %}
+			<h3>{{ _("Hours of Operation") }}</h3>
+			{% for days, hours in store.hours %}<p>{{ days }}: {{ hours }}</p>{% endfor %}
+			{% endif %}
+			{% set phone = store.address.phone if store.address else "" %}
+			{% if phone or more.email or more.instagram_link %}
+			<h3>{{ _("Contact Info") }}</h3>
+			{% if phone %}<p><a href="tel:{{ phone | e }}">{{ phone | e }}</a></p>{% endif %}
+			{% if more.email %}<p><a href="mailto:{{ more.email | e }}">{{ more.email | e }}</a></p>{% endif %}
+			{% if more.instagram_link %}<p><a href="{{ more.instagram_link | e }}" target="_blank" rel="noopener">Instagram</a></p>{% endif %}
+			{% endif %}
+		</div>
+	</section>
+	{% endfor %}
+
+	{% for row in front.sections %}
+	<div class="rs-band" id="{{ row.anchor | e }}">
+		{% if row.image %}<img class="rs-band-image" src="{{ row.image | e }}" alt="" loading="lazy">{% endif %}
+		<section class="rs-section rs-story">
+			<h2>{{ row.heading | e }}</h2>
+			<div>{{ row.content or "" }}</div>
+		</section>
+	</div>
+	{% endfor %}
+</div>
+{% endblock %}

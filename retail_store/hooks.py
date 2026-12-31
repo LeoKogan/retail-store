@@ -1,6 +1,7 @@
 """Hooks for Retail Store, an open-source retail store operations app for ERPNext v16.
 
 * Menu: one menu for the web pages of the retail apps, by role.
+* Shop front: the public home page at /shop and the design of the public pages.
 * Staff portal: /staff landing, shift scheduling, tasks, sales goals, time clock,
   staff DocTypes, Staff Portal workspace/desktop icon, and optional clock SMS.
 * Inventory counts: full or partial counts of a store on the web, by several people at once.
@@ -402,17 +403,25 @@ web_include_css = [
     "/assets/retail_store/css/web_register.css",
     "/assets/retail_store/css/retail_menu.css",
     "/assets/retail_store/css/crafted_brand.css",
+    "/assets/retail_store/css/shop_front.css",
 ]
 
 web_include_js = [
     "/assets/retail_store/js/clock_login.js",
     "/assets/retail_store/js/web_desk_switch.js",
     "/assets/retail_store/js/retail_menu.js",
+    "/assets/retail_store/js/shop_front.js",
 ]
 
 # One menu for the web pages of the retail apps, by role. Other apps add entries with
 # the hook retail_menu_items. See retail_store/menu.py.
-update_website_context = ["retail_store.menu.update_website_context", "retail_store.assets.update_website_context", "retail_store.branding.update_website_context"]
+# The public shop's design and home page: retail_store/shop_front.py.
+update_website_context = [
+	"retail_store.menu.update_website_context",
+	"retail_store.assets.update_website_context",
+	"retail_store.branding.update_website_context",
+	"retail_store.shop_front.update_website_context",
+]
 
 standard_portal_menu_items = [
     {
