@@ -1,0 +1,227 @@
+{% extends "templates/web.html" %}
+{% block title %}Checkout{% endblock %}
+{% block page_content %}
+<div class="rs-checkout container py-4" id="rs-checkout-page">
+	<h1 class="mb-4">Checkout</h1>
+	{% if not cart.lines %}
+	<div class="frappe-card p-5 text-center">
+		<p>Your cart is empty.</p>
+		<a class="btn btn-primary" href="/all-products">Continue shopping</a>
+	</div>
+	{% else %}
+	<div class="row">
+		<div class="col-md-7">
+			<div id="rs-checkout-error" class="alert alert-danger" style="display:none"></div>
+
+			<section class="frappe-card p-4 mb-3" id="rs-contact">
+				<div class="d-flex justify-content-between align-items-center">
+					<h5 class="mb-0">Contact</h5>
+					{% if not logged_in %}<span class="small">Already have an account? <a href="/login?redirect-to=/checkout">Sign in</a></span>{% endif %}
+				</div>
+				{% if not logged_in %}
+				<div class="btn-group mt-3 mb-2" role="group" aria-label="Checkout options">
+					<button type="button" class="btn btn-primary" id="rs-continue-guest" aria-pressed="true">Continue as guest</button>
+					<a class="btn btn-default" href="/login?redirect-to=/checkout">Sign in</a>
+				</div>
+				<p class="small text-muted">No password needed. You can create an account after your order{% if loyalty %} and earn loyalty points{% endif %}.</p>
+				{% endif %}
+				<div class="form-group">
+					<label for="rs-email">Email</label>
+					<input class="form-control" id="rs-email" type="email" autocomplete="email" value="{{ prefill.get('email', '') | e }}" {% if logged_in %}readonly{% endif %}>
+				</div>
+			</section>
+
+			<section class="frappe-card p-4 mb-3" id="rs-delivery">
+				<h5>Delivery</h5>
+				<div class="form-group">
+					<label for="rs-name">Full name</label>
+					<input class="form-control" id="rs-name" autocomplete="name" value="{{ prefill.get('full_name', '') | e }}">
+				</div>
+				<div class="form-group">
+					<label for="rs-phone">Phone</label>
+					<input class="form-control" id="rs-phone" type="tel" autocomplete="tel">
+				</div>
+				<div id="rs-shipping-fields">
+					<div class="form-group">
+						<label for="rs-ship-line1">Street address</label>
+						<input class="form-control" id="rs-ship-line1" autocomplete="shipping address-line1">
+					</div>
+					<div class="form-group">
+						<label for="rs-ship-line2">Apartment, suite, etc. (optional)</label>
+						<input class="form-control" id="rs-ship-line2" autocomplete="shipping address-line2">
+					</div>
+					<div class="form-row">
+						<div class="form-group col-md-5">
+							<label for="rs-ship-city">City</label>
+							<input class="form-control" id="rs-ship-city" autocomplete="shipping address-level2">
+						</div>
+						<div class="form-group col-md-4">
+							<label for="rs-ship-province">Province</label>
+							<select class="form-control" id="rs-ship-province">
+								<option value="">Choose…</option>
+								{% for code, name in provinces.items() %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+							</select>
+						</div>
+						<div class="form-group col-md-3">
+							<label for="rs-ship-postal">Postal code</label>
+							<input class="form-control" id="rs-ship-postal" autocomplete="shipping postal-code" placeholder="T2P 1J9">
+						</div>
+					</div>
+					<div class="form-group"><label>Country</label><input class="form-control" value="Canada" readonly></div>
+				</div>
+			</section>
+
+			<section class="frappe-card p-4 mb-3" id="rs-shipping-method">
+				<h5>Shipping method</h5>
+				<div id="rs-shipping-options">
+				{% for m in shipping_methods %}
+					<label class="d-block"><input type="radio" name="rs-shipping" value="{{ m.id }}" {% if m.id == 'pickup' %}checked{% endif %} {% if not m.available %}disabled{% endif %}> {{ m.label }}{% if m.note %} <span class="text-muted small">({{ m.note }})</span>{% endif %}</label>
+				{% endfor %}
+				</div>
+			</section>
+
+			<section class="frappe-card p-4 mb-3" id="rs-billing">
+				<h5>Billing address</h5>
+				<label class="d-block"><input type="checkbox" id="rs-billing-same" checked> Same as shipping address</label>
+				<div id="rs-billing-fields" style="display:none">
+					<div class="form-group"><label for="rs-bill-line1">Street address</label><input class="form-control" id="rs-bill-line1"></div>
+					<div class="form-group"><label for="rs-bill-line2">Apartment, suite, etc. (optional)</label><input class="form-control" id="rs-bill-line2"></div>
+					<div class="form-row">
+						<div class="form-group col-md-5"><label for="rs-bill-city">City</label><input class="form-control" id="rs-bill-city"></div>
+						<div class="form-group col-md-4"><label for="rs-bill-province">Province</label>
+							<select class="form-control" id="rs-bill-province"><option value="">Choose…</option>{% for code, name in provinces.items() %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select>
+						</div>
+						<div class="form-group col-md-3"><label for="rs-bill-postal">Postal code</label><input class="form-control" id="rs-bill-postal"></div>
+					</div>
+				</div>
+			</section>
+
+			<section class="frappe-card p-4 mb-3" id="rs-payment">
+				<h5>Payment</h5>
+				<p class="small text-muted">All transactions are secure. Card details are entered on the payment provider's secure form.</p>
+				{% for p in payment_methods %}
+				<label class="d-block"><input type="radio" name="rs-payment" value="{{ p.id }}" {% if p.id == 'Helcim' %}checked{% endif %} {% if not p.available %}disabled{% endif %}> {{ p.label }}{% if not p.available %} <span class="text-muted small">(not available yet)</span>{% endif %}</label>
+				{% endfor %}
+			</section>
+
+			<button class="btn btn-primary btn-lg" id="rs-pay" type="button">Continue to payment</button>
+			<a href="/cart" class="btn btn-link">Return to cart</a>
+		</div>
+
+		<div class="col-md-5">
+			<div class="frappe-card p-4" id="rs-summary">
+				<h5>Order summary</h5>
+				{% for line in cart.lines %}
+				<div class="d-flex justify-content-between py-1"><span>{{ line.item_name | e }} × {{ line.qty | int }}</span><span>{{ line.formatted_amount }}</span></div>
+				{% endfor %}
+				<hr>
+				<div class="d-flex justify-content-between"><span>Subtotal</span><span id="rs-sum-subtotal">{{ cart.formatted_subtotal }}</span></div>
+				<div class="d-flex justify-content-between"><span>Shipping</span><span id="rs-sum-shipping">{{ cart.formatted_shipping }}</span></div>
+				<div class="d-flex justify-content-between"><span>GST ({{ cart.gst_rate | int }}%)</span><span id="rs-sum-gst">{{ cart.formatted_gst }}</span></div>
+				<hr>
+				<div class="d-flex justify-content-between font-weight-bold"><span>Total</span><span id="rs-sum-total">{{ cart.formatted_total }}</span></div>
+			</div>
+			{% if not logged_in %}
+			<div class="frappe-card p-4 mt-3 rs-account-offer">
+				<h6>Create an account</h6>
+				{% if loyalty %}<p class="small mb-2">{{ loyalty.text | e }}</p>{% endif %}
+				<p class="small text-muted mb-0">Optional. After your order you can turn your details into an account.</p>
+			</div>
+			{% endif %}
+		</div>
+	</div>
+	{% endif %}
+</div>
+<script>
+(function () {
+	var $ = window.jQuery;
+	if (!$) return;
+	function val(id) { var el = document.getElementById(id); return el ? el.value.trim() : ""; }
+	function address(prefix) {
+		return {
+			address_line1: val(prefix + "-line1"),
+			address_line2: val(prefix + "-line2"),
+			city: val(prefix + "-city"),
+			province: val(prefix + "-province"),
+			postal_code: val(prefix + "-postal")
+		};
+	}
+	function shippingMethod() { var el = document.querySelector("input[name=rs-shipping]:checked"); return el ? el.value : "pickup"; }
+	function paymentMethod() { var el = document.querySelector("input[name=rs-payment]:checked"); return el ? el.value : "Helcim"; }
+	function showError(msg) {
+		var box = document.getElementById("rs-checkout-error");
+		box.innerHTML = msg;
+		box.style.display = "";
+		box.scrollIntoView({ behavior: "smooth", block: "center" });
+	}
+	function toggleShippingFields() {
+		var pickup = shippingMethod() === "pickup";
+		document.getElementById("rs-shipping-fields").style.display = pickup ? "none" : "";
+		if (pickup) {
+			document.getElementById("rs-billing-same").checked = false;
+		}
+		toggleBilling();
+	}
+	function toggleBilling() {
+		var same = document.getElementById("rs-billing-same").checked && shippingMethod() !== "pickup";
+		document.getElementById("rs-billing-fields").style.display = same ? "none" : "";
+	}
+	function refreshQuote() {
+		frappe.call({
+			method: "retail_store.webshop.checkout.quote",
+			args: { shipping_method: shippingMethod(), province: val("rs-ship-province"), postal_code: val("rs-ship-postal") },
+			callback: function (r) {
+				if (!r.message) return;
+				var c = r.message.cart;
+				document.getElementById("rs-sum-subtotal").textContent = c.formatted_subtotal;
+				document.getElementById("rs-sum-shipping").textContent = c.formatted_shipping;
+				document.getElementById("rs-sum-gst").textContent = c.formatted_gst;
+				document.getElementById("rs-sum-total").textContent = c.formatted_total;
+			}
+		});
+	}
+	$(function () {
+		$("input[name=rs-shipping]").on("change", function () { toggleShippingFields(); refreshQuote(); });
+		$("#rs-billing-same").on("change", toggleBilling);
+		$("#rs-ship-province, #rs-ship-postal").on("change", refreshQuote);
+		toggleShippingFields();
+		$("#rs-pay").on("click", function () {
+			var btn = this;
+			btn.disabled = true;
+			var method = shippingMethod();
+			var same = document.getElementById("rs-billing-same").checked && method !== "pickup";
+			var details = {
+				email: val("rs-email"),
+				full_name: val("rs-name"),
+				phone: val("rs-phone"),
+				shipping_method: method,
+				shipping: method === "pickup" ? {} : address("rs-ship"),
+				billing_same: same ? 1 : 0,
+				billing: same ? null : address("rs-bill"),
+				payment_method: paymentMethod()
+			};
+			frappe.call({
+				method: "retail_store.webshop.checkout.place_order",
+				args: { details: details },
+				callback: function (r) {
+					if (r.message && r.message.redirect_to) {
+						window.location.href = r.message.redirect_to;
+					} else {
+						btn.disabled = false;
+					}
+				},
+				error: function (r) {
+					btn.disabled = false;
+					var msg = "Please check your details and try again.";
+					try {
+						var msgs = JSON.parse(r.responseJSON._server_messages || "[]").map(function (m) { return JSON.parse(m).message; });
+						if (msgs.length) msg = msgs.join("<br>");
+					} catch (e) {}
+					showError(msg);
+				}
+			});
+		});
+	});
+})();
+</script>
+{% endblock %}

@@ -190,3 +190,12 @@ def after_migrate():
     from retail_store.patches.v0_7.seed_discount_limits_by_role import execute as seed_discount_limits
 
     seed_discount_limits()
+
+    # Online shop: checkout on, payment gateways, categories and navigation.
+    if "webshop" in frappe.get_installed_apps():
+        from retail_store.webshop.setup import setup_all
+
+        try:
+            setup_all()
+        except Exception:
+            frappe.log_error(title="Webshop setup")
