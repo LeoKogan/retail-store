@@ -8,6 +8,15 @@ def execute():
 		return
 	from retail_store.webshop.setup import ensure_portal_permissions, ensure_test_item, setup_variants
 
-	setup_variants()
-	ensure_portal_permissions()
-	ensure_test_item()
+	try:
+		setup_variants()
+	except Exception:
+		frappe.log_error(title="Webshop variant setup")
+	try:
+		ensure_portal_permissions()
+	except Exception:
+		frappe.log_error(title="Webshop portal permissions")
+	try:
+		ensure_test_item()
+	except Exception:
+		frappe.log_error(title="Webshop test item setup")
