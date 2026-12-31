@@ -362,12 +362,12 @@ def place_order(details=None):
 	shopper = frappe.session.user
 	frappe.set_user("Administrator")
 	try:
-		return _create_order(data, cart, email, full_name, phone, shipping, billing, chosen, priced, pm, shopper)
+		return _create_order(data, cart, email, full_name, phone, shipping, billing, chosen, priced, pm, shopper, method)
 	finally:
 		frappe.set_user(shopper)
 
 
-def _create_order(data, cart, email, full_name, phone, shipping, billing, chosen, priced, pm, user):
+def _create_order(data, cart, email, full_name, phone, shipping, billing, chosen, priced, pm, user, method):
 	customer = _ensure_customer(email, full_name, phone, user)
 	ship_addr = _ensure_address(customer, shipping, "Shipping", full_name, phone, email) if shipping else None
 	bill_addr = _ensure_address(customer, billing, "Billing", full_name, phone, email)
