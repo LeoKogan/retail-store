@@ -134,8 +134,9 @@
 </div>
 <script>
 (function () {
+	// This block is rendered before the jQuery bundle loads, so wait for it.
+	function start() {
 	var $ = window.jQuery;
-	if (!$) return;
 	function val(id) { var el = document.getElementById(id); return el ? el.value.trim() : ""; }
 	function address(prefix) {
 		return {
@@ -222,6 +223,14 @@
 			});
 		});
 	});
+	}
+	if (window.jQuery) {
+		start();
+	} else if (window.frappe && frappe.ready) {
+		frappe.ready(start);
+	} else {
+		document.addEventListener("DOMContentLoaded", start);
+	}
 })();
 </script>
 {% endblock %}
