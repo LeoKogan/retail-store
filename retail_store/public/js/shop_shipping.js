@@ -17,6 +17,10 @@
 
 		function render(methods) {
 			var current = api.shippingMethod();
+			if (current === "shipping") {
+				var cheapest = (methods || []).find(function (m) { return m.cheapest && m.available; });
+				if (cheapest) current = cheapest.id;
+			}
 			var wasShipping = shipFields.style.display !== "none";
 			box.textContent = "";
 			(methods || []).forEach(function (m) {
@@ -33,7 +37,7 @@
 				input.checked = m.id === current;
 				row.appendChild(input);
 				row.appendChild(document.createTextNode(" " + (m.label || "")));
-				if (m.id !== "pickup" && m.available && Number(m.amount) > 0 && m.formatted_amount) {
+				if (m.id !== "pickup" && m.available && m.formatted_amount) {
 					row.appendChild(document.createTextNode(" "));
 					row.appendChild(label("span", m.formatted_amount));
 				}
@@ -46,8 +50,16 @@
 				box.appendChild(row);
 			});
 			if (!box.querySelector("input[name=rs-shipping]:checked")) {
-				var pickup = box.querySelector("input[name=rs-shipping][value=pickup]");
-				if (pickup) pickup.checked = true;
+				var fallback = null;
+				if (current && current !== "pickup") {
+					// The chosen option is gone for this address: use the cheapest available shipping option.
+					var candidates = Array.prototype.filter.call(box.querySelectorAll("input[name=rs-shipping]"), function (el) {
+						return el.value !== "pickup" && !el.disabled;
+					});
+					fallback = candidates.length ? candidates[0] : null;
+				}
+				if (!fallback) fallback = box.querySelector("input[name=rs-shipping][value=pickup]");
+				if (fallback) fallback.checked = true;
 			}
 			if (!wasShipping || api.shippingMethod() === "pickup") api.toggleShippingFields();
 		}
@@ -91,7 +103,7 @@
 
 		page.addEventListener("click", function (e) {
 			if (!e.target || e.target.id !== "rs-pay") return;
-			if (api.shippingMethod() !== "shipping") return;
+			if (api.shippingMethod() === "pickup") return;
 			var code = api.val("rs-ship-postal").replace(/\s/g, "");
 			if (!/^[ABCEGHJ-NPRSTVXY][0-9][ABCEGHJ-NPRSTV-Z][0-9][ABCEGHJ-NPRSTV-Z][0-9]$/i.test(code)) {
 				e.preventDefault();

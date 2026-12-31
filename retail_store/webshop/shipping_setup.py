@@ -135,7 +135,8 @@ def setup_shipping(company: str | None = None) -> dict:
 	if changed:
 		s.flags.ignore_permissions = True
 		s.save(ignore_permissions=True)
-	return {"changed": changed, "seeded": seeded, "account": s.shipping_income_account}
+	zones = setup_zones()
+	return {"changed": changed, "seeded": seeded, "account": s.shipping_income_account, "zones": zones}
 
 
 def shipping_income_account(company: str) -> str | None:
@@ -144,3 +145,114 @@ def shipping_income_account(company: str) -> str | None:
 		if account and frappe.db.exists("Account", {"name": account, "company": company, "is_group": 0}):
 			return account
 	return ensure_shipping_income_account(company)
+
+
+# Example zones and rates, labelled as examples. Not carrier prices.
+ALBERTA_ZONE = "Alberta / local"
+EXAMPLE_ZONES = [
+	(ALBERTA_ZONE, ["AB"], "Example zone. The earlier distance bands were moved here."),
+	("Rest of Western Canada", ["BC", "SK", "MB"], "Example zone."),
+	("Ontario / Quebec", ["ON", "QC"], "Example zone."),
+	("Atlantic", ["NB", "NS", "PE", "NL"], "Example zone."),
+	("Territories", ["YT", "NT", "NU"], "Example zone."),
+]
+EXAMPLE_ZONE_RATES = {
+	ALBERTA_ZONE: [
+		{"service_name": "Express", "rate_type": "Flat", "rate": 15, "free_over": 150, "transit_time": "1 to 2 business days"},
+		{"service_name": "Local delivery", "rate_type": "Local delivery", "rate": 6, "free_over": 50, "minimum_order": 25,
+		 "local_radius_km": 25, "local_postal_codes": "T2, T3", "transit_time": "1 to 2 business days", "enabled": 0},
+	],
+	"Rest of Western Canada": [
+		{"service_name": "Standard", "rate_type": "Flat", "rate": 14, "free_over": 100, "transit_time": "3 to 6 business days"},
+		{"service_name": "Express", "rate_type": "Flat", "rate": 24, "free_over": 200, "transit_time": "1 to 3 business days"},
+	],
+	"Ontario / Quebec": [
+		{"service_name": "Standard", "rate_type": "Flat", "rate": 18, "free_over": 150, "transit_time": "4 to 8 business days"},
+		{"service_name": "Express", "rate_type": "Flat", "rate": 30, "free_over": 250, "transit_time": "2 to 3 business days"},
+	],
+	"Atlantic": [
+		{"service_name": "Standard", "rate_type": "Flat", "rate": 20, "free_over": 150, "transit_time": "5 to 9 business days"},
+		{"service_name": "Express", "rate_type": "Flat", "rate": 34, "free_over": 250, "transit_time": "2 to 4 business days"},
+	],
+	"Territories": [
+		{"service_name": "Standard", "rate_type": "Flat", "rate": 28, "free_over": 250, "transit_time": "6 to 10 business days"},
+		{"service_name": "Express", "rate_type": "Flat", "rate": 45, "free_over": 0, "transit_time": "2 to 5 business days"},
+	],
+}
+
+
+def setup_zones() -> dict:
+	"""Create example zones once, move existing distance bands into Alberta / local, add example rates once."""
+	if not frappe.db.exists("DocType", "Webshop Shipping Zone") or not frappe.db.exists("DocType", SETTINGS):
+		return {"skipped": "DocType missing"}
+	created = []
+	if not cint(frappe.db.get_default("webshop_shipping_zones_seeded")):
+		for name, provinces, note in EXAMPLE_ZONES:
+			if not frappe.db.exists("Webshop Shipping Zone", name):
+				doc = frappe.get_doc(
+					{
+						"doctype": "Webshop Shipping Zone",
+						"zone_name": name,
+						"enabled": 1,
+						"note": note,
+						"provinces": [{"province": p} for p in provinces],
+					}
+				)
+				doc.flags.ignore_permissions = True
+				doc.insert(ignore_permissions=True)
+				created.append(name)
+		frappe.db.set_default("webshop_shipping_zones_seeded", "1")
+
+	s = frappe.get_single(SETTINGS)
+	changed = False
+	# Existing distance bands (created before zones) move into Alberta / local and keep their prices.
+	move_old_bands = not cint(frappe.db.get_default("webshop_shipping_bands_moved_to_zone"))
+	if move_old_bands and frappe.db.exists("Webshop Shipping Zone", ALBERTA_ZONE):
+		for row in s.rates or []:
+			if not row.get("zone") and not row.get("service_name"):
+				row.zone = ALBERTA_ZONE
+				row.service_name = "Standard"
+				row.rate_type = row.get("rate_type") or "Distance bands"
+				if not row.get("transit_time"):
+					row.transit_time = "2 to 5 business days"
+				changed = True
+	if move_old_bands and frappe.db.exists("Webshop Shipping Zone", ALBERTA_ZONE):
+		frappe.db.set_default("webshop_shipping_bands_moved_to_zone", "1")
+	if not cint(frappe.db.get_default("webshop_shipping_zone_rates_seeded")):
+		for zone, rows in EXAMPLE_ZONE_RATES.items():
+			if not frappe.db.exists("Webshop Shipping Zone", zone):
+				continue
+			for row in rows:
+				s.append("rates", {"enabled": 1, "zone": zone, "note": "Example", **row})
+		# Canada Post example rows, disabled until credentials are entered and staff enable them.
+		for zone, _p, _n in EXAMPLE_ZONES:
+			if frappe.db.exists("Webshop Shipping Zone", zone):
+				s.append(
+					"rates",
+					{
+						"enabled": 0,
+						"zone": zone,
+						"service_name": "Canada Post",
+						"rate_type": "Canada Post",
+						"note": "Example: enable after Canada Post API keys are entered",
+					},
+				)
+		frappe.db.set_default("webshop_shipping_zone_rates_seeded", "1")
+		changed = True
+	if not s.get("default_item_weight_kg"):
+		s.default_item_weight_kg = 0.5
+		changed = True
+	if not s.get("default_package_weight_kg"):
+		s.default_package_weight_kg = 0.1
+		changed = True
+	for field, value in (("box_length_cm", 30), ("box_width_cm", 20), ("box_height_cm", 15)):
+		if not s.get(field):
+			s.set(field, value)
+			changed = True
+	if not s.get("canada_post_environment"):
+		s.canada_post_environment = "Development"
+		changed = True
+	if changed:
+		s.flags.ignore_permissions = True
+		s.save(ignore_permissions=True)
+	return {"created_zones": created, "changed": changed}
