@@ -346,6 +346,18 @@ def place_order(details=None):
 	if not pm or not pm["available"]:
 		frappe.throw(_("That payment method is not available yet. Choose Card (Helcim)."))
 
+	# Guests and website users cannot read Item, Account and pricing data that
+	# ERPNext checks while it builds the Sales Order. Do the record creation as
+	# Administrator, then put the shopper's session user back.
+	shopper = frappe.session.user
+	frappe.set_user("Administrator")
+	try:
+		return _create_order(data, cart, email, full_name, phone, shipping, billing, chosen, priced, pm, shopper)
+	finally:
+		frappe.set_user(shopper)
+
+
+def _create_order(data, cart, email, full_name, phone, shipping, billing, chosen, priced, pm, user):
 	customer = _ensure_customer(email, full_name, phone, user)
 	ship_addr = _ensure_address(customer, shipping, "Shipping", full_name, phone, email) if shipping else None
 	bill_addr = _ensure_address(customer, billing, "Billing", full_name, phone, email)
