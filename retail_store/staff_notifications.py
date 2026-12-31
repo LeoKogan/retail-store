@@ -18,7 +18,6 @@ HOURLY = "Hourly Sales"
 NIGHTLY = "Nightly Sales Report"
 PRODUCT_HEALTH = "Product Health"
 METHODS = ("Email", "SMS")
-DEFAULT_EMAIL = "shop@craftedgoods.ca"
 
 # Two concatenated GSM-7 SMS segments hold 153 characters each.
 MAX_TEXT = 300
@@ -248,7 +247,6 @@ def seed_defaults():
 				"doctype": TYPE,
 				"notification_name": name,
 				"description": description,
-				"also_send_to": DEFAULT_EMAIL,
 				"allowed_roles": [{"role": role, "allow_email": 1, "allow_sms": 1} for role in existing],
 			}
 		).insert(ignore_permissions=True)

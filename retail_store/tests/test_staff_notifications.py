@@ -173,6 +173,10 @@ class NotificationTest(unittest.TestCase):
 		self.n = importlib.import_module("retail_store.staff_notifications")
 		# The new documents record themselves when inserted.
 		self.n.seed_defaults()
+		# No mailbox is built in: a manager sets "Also send to" on each site.
+		for t in self.db.data["Staff Notification Type"].values():
+			self.assertFalse(t.also_send_to)
+			t.also_send_to = "shop@example.com"
 		self.sr = importlib.import_module("retail_store.sales_reports")
 		self.ph = importlib.import_module("retail_store.product_health")
 
@@ -197,8 +201,6 @@ class NotificationTest(unittest.TestCase):
 		self.assertEqual([r["role"] for r in types_[n.HOURLY].allowed_roles], ["Employee", "Store Manager"])
 		for name in (n.NIGHTLY, n.PRODUCT_HEALTH):
 			self.assertEqual([r["role"] for r in types_[name].allowed_roles], ["Store Manager"])
-		for t in types_.values():
-			self.assertEqual(t.also_send_to, "shop@craftedgoods.ca")
 		types_[n.HOURLY].also_send_to = ""
 		n.seed_defaults()
 		self.assertEqual(types_[n.HOURLY].also_send_to, "")
@@ -246,11 +248,11 @@ class NotificationTest(unittest.TestCase):
 		n = self.n
 		n.save_my_notifications({n.HOURLY: ["Email", "SMS"]})
 		subs = n.get_subscribers(n.HOURLY)
-		self.assertEqual(subs["Email"], ["shop@craftedgoods.ca", "ana@example.com"])
+		self.assertEqual(subs["Email"], ["shop@example.com", "ana@example.com"])
 		self.assertEqual(subs["SMS"], ["+14035550101"])
 		self.roles["ana@example.com"] = []
 		subs = n.get_subscribers(n.HOURLY)
-		self.assertEqual(subs["Email"], ["shop@craftedgoods.ca"])
+		self.assertEqual(subs["Email"], ["shop@example.com"])
 		self.assertEqual(subs["SMS"], [])
 		self.roles["ana@example.com"] = ["Employee"]
 		self.db.data["User"]["ana@example.com"].enabled = 0
@@ -299,7 +301,7 @@ class NotificationTest(unittest.TestCase):
 		with mock.patch.object(self.sr, "store_now", return_value=now.replace(hour=10)), \
 			mock.patch.object(self.ph, "find_issues", return_value=[issue]):
 			self.assertTrue(self.ph.run_hourly())
-		self.assertEqual(self.f.sendmail.call_args.kwargs["recipients"], ["shop@craftedgoods.ca"])
+		self.assertEqual(self.f.sendmail.call_args.kwargs["recipients"], ["shop@example.com"])
 		self.assertIn("Negative stock 1", self.sms.call_args.args[1])
 
 	def test_global_switch_off_sends_nothing(self):

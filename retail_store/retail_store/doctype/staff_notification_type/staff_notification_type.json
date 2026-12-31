@@ -36,7 +36,6 @@
    "fieldname": "also_send_to",
    "fieldtype": "Small Text",
    "label": "Also send to",
-   "default": "shop@craftedgoods.ca",
    "description": "Shared mailboxes that also receive this report by email. Separate addresses with commas or lines."
   }
  ],
