@@ -17,6 +17,7 @@ SUBSCRIPTION = "Staff Notification Subscription"
 HOURLY = "Hourly Sales"
 NIGHTLY = "Nightly Sales Report"
 PRODUCT_HEALTH = "Product Health"
+REGISTER_DISCREPANCY = "Register Discrepancy"
 METHODS = ("Email", "SMS")
 
 # Two concatenated GSM-7 SMS segments hold 153 characters each.
@@ -26,6 +27,7 @@ DEFAULT_TYPES = {
 	HOURLY: ("Sales today and in the last hour, compared with today's goal. The last one of the day includes cash.", ["Employee", "Store Manager"]),
 	NIGHTLY: ("The day's and the month's sales, sales by employee, and sales that need a look.", ["Store Manager"]),
 	PRODUCT_HEALTH: ("Daily list of products with stock, picture, price, brand or SKU problems.", ["Store Manager"]),
+	REGISTER_DISCREPANCY: ("Sent when a register closes and the counted cash differs from the expected cash by more than the amount set in Retail Store Settings.", ["Store Manager"]),
 }
 
 

@@ -40,6 +40,17 @@ def update_website_context(context):
 	if not (context.get("retail_menu_page") or context.get("website_sidebar") == SIDEBAR):
 		return
 	menu = get_menu()
+	if menu:
+		for section in menu["sections"]:
+			for row in section["items"]:
+				if section["title"] == "Point of Sale" and row["title"] == "Sell" and row["route"] == "/register?view=sell":
+					try:
+						from retail_store.pos.opening_status import menu_register_is_open
+
+						row["register_status"] = "open" if menu_register_is_open() else "closed"
+					except Exception:
+						frappe.log_error(title="Staff menu register status failed", message=frappe.get_traceback())
+						row["register_status"] = "closed"
 	# The menu is personal, so the page must never come from the shared page cache.
 	return {"retail_menu": menu, "show_sidebar": 1 if menu else 0, "no_cache": 1}
 
@@ -131,7 +142,7 @@ def get_menu_items():
 		items.append(item("Point of Sale", "Sell", "/register?view=sell", "Sell in the browser"))
 		items.append(item("Point of Sale", "Open/Close", "/register?view=open"))
 		items.append(item("Point of Sale", "Sales history", "/register?view=history"))
-		items.append(item("Point of Sale", "Cash management", "/register?view=cash"))
+		items.append(item("Point of Sale", "Cash management", "/register?view=cash", also=("/cash-management",)))
 		items.append(item("Point of Sale", "Customer display", "/register-display"))
 		items[-1]["blank"] = 1
 		items.append(item("Catalog", "Catalog", "/catalog?page=products", "Products, promotions and gift cards"))

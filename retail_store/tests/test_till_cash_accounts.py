@@ -353,7 +353,7 @@ class TestCashWording(unittest.TestCase):
 	def test_cash_screen_uses_cash_in_and_cash_out(self):
 		with open(os.path.join(base.APP, "public", "js", "web_register.js"), encoding="utf-8") as fh:
 			script = fh.read()
-		start = script.index("async function loadCash()")
+		start = script.index("async function loadCash(")
 		end = script.index("function val(sel)", start)
 		cash = script[start:end]
 		import re

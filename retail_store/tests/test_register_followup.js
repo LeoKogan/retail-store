@@ -39,7 +39,7 @@ vm.runInContext(
   extract("  function savingsLine", "  function displayedCartLine") +
   extract("  function discountLimitMessage", "  function zeroPriceLine") +
   extract("  async function applyDiscount", "  async function saveNewCustomer") +
-  extract("  function openPriceCloseView", "  function denomTable") +
+  "const closeExpanded = {};\n" + extract("  function openPriceCloseView", "  function denomTable") +
   "\nObject.assign(this,{call,price,discountLine,savingsLine,discountLimitMessage,applyDiscount,openPriceCloseView});",
   c
 );

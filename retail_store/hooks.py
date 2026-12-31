@@ -224,6 +224,7 @@ website_route_rules = [
     {"from_route": "/checkout", "to_route": "checkout"},
     {"from_route": "/checkout-thanks", "to_route": "checkout_thanks"},
     {"from_route": "/staff", "to_route": "staff"},
+    {"from_route": "/cash-management", "to_route": "register"},
     {"from_route": "/register-display", "to_route": "register-display"},
     {"from_route": "/register/display", "to_route": "register-display"},
     {"from_route": "/register_display", "to_route": "register-display"},

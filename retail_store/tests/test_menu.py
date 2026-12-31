@@ -80,12 +80,37 @@ class MenuTest(unittest.TestCase):
 	def test_only_pages_that_ask_for_it(self):
 		self.roles("Sales Associate")
 		self.assertIsNone(self.menu.update_website_context({}))
-		values = self.menu.update_website_context({"website_sidebar": "Employee Side Bar"})
+		status = types.ModuleType("retail_store.pos.opening_status")
+		status.menu_register_is_open = lambda: False
+		with mock.patch.dict(sys.modules, {"retail_store.pos.opening_status": status}):
+			values = self.menu.update_website_context({"website_sidebar": "Employee Side Bar"})
 		self.assertEqual((values["show_sidebar"], values["no_cache"]), (1, 1))
 		self.f.session.user = "Guest"
 		values = self.menu.update_website_context({"retail_menu_page": True})
 		self.assertEqual((values["show_sidebar"], values["no_cache"]), (0, 1))
 
+
+	def test_sell_menu_shows_open_or_closed_register(self):
+		self.roles("Sales Associate")
+		status = types.ModuleType("retail_store.pos.opening_status")
+		for opened, expected in ((True, "open"), (False, "closed")):
+			status.menu_register_is_open = lambda opened=opened: opened
+			with mock.patch.dict(sys.modules, {"retail_store.pos.opening_status": status}):
+				menu = self.menu.update_website_context({"website_sidebar": "Employee Side Bar"})["retail_menu"]
+			sell = next(i for sec in menu["sections"] for i in sec["items"] if i["title"] == "Sell")
+			self.assertEqual(sell["register_status"], expected)
+
+	def test_sell_menu_defaults_to_closed_on_lookup_error(self):
+		self.roles("Sales Associate")
+		status = types.ModuleType("retail_store.pos.opening_status")
+		status.menu_register_is_open = mock.Mock(side_effect=RuntimeError("lookup failed"))
+		self.f.log_error = mock.Mock()
+		self.f.get_traceback = lambda: "traceback"
+		with mock.patch.dict(sys.modules, {"retail_store.pos.opening_status": status}):
+			menu = self.menu.update_website_context({"website_sidebar": "Employee Side Bar"})["retail_menu"]
+		sell = next(i for sec in menu["sections"] for i in sec["items"] if i["title"] == "Sell")
+		self.assertEqual(sell["register_status"], "closed")
+		self.f.log_error.assert_called_once()
 
 if __name__ == "__main__":
 	unittest.main()

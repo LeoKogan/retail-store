@@ -156,7 +156,7 @@ def get_register_context(pos_profile: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def open_register(pos_profile: str, company: str, cash_counts=None, cash_amounts=None) -> dict:
+def open_register(pos_profile: str, company: str, cash_counts=None, cash_amounts=None, denomination_details=None) -> dict:
 	"""Count the float and submit a standard POS Opening Entry.
 
 	cash_counts:  {mode_of_payment: {denomination_key: count}} for counted cash.
@@ -195,6 +195,10 @@ def open_register(pos_profile: str, company: str, cash_counts=None, cash_amounts
 	opening_doc = frappe._dict(opening)
 
 	for name, (lines, amount) in counted.items():
+		if lines is None and denomination_details is not None:
+			from retail_store.pos.register_slip import supplemental_details
+
+			lines = supplemental_details(denomination_details, amount)
 		_record_count(
 			count_type="Opening",
 			opening=opening_doc,
@@ -246,7 +250,7 @@ def get_closing_context(pos_opening_entry: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def close_register(
-	pos_opening_entry: str, cash_counts=None, cash_amounts=None, other_amounts=None, notes=None
+	pos_opening_entry: str, cash_counts=None, cash_amounts=None, other_amounts=None, notes=None, denomination_details=None
 ) -> dict:
 	"""Build, fill and submit the standard POS Closing Entry from the counts.
 
@@ -325,6 +329,10 @@ def close_register(
 
 	for name, (lines, amount) in counted_cash.items():
 		row = rows[name]
+		if lines is None and denomination_details is not None:
+			from retail_store.pos.register_slip import supplemental_details
+
+			lines = supplemental_details(denomination_details, amount)
 		_record_count(
 			count_type="Closing",
 			opening=opening,
@@ -343,6 +351,13 @@ def close_register(
 
 	if notes:
 		closing.add_comment("Comment", _("Cashier note: {0}").format(frappe.utils.escape_html(notes)))
+
+	try:
+		from retail_store.pos.register_slip import schedule_discrepancy
+
+		schedule_discrepancy(closing)
+	except Exception:
+		frappe.log_error(title="Register discrepancy notification failed", message=frappe.get_traceback())
 
 	return {
 		"pos_closing_entry": closing.name,

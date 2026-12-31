@@ -203,9 +203,9 @@ class NotificationTest(unittest.TestCase):
 	def test_seed_defaults_and_keep_manager_changes(self):
 		n = self.n
 		types_ = self.db.data["Staff Notification Type"]
-		self.assertEqual(set(types_), {n.HOURLY, n.NIGHTLY, n.PRODUCT_HEALTH})
+		self.assertEqual(set(types_), {n.HOURLY, n.NIGHTLY, n.PRODUCT_HEALTH, n.REGISTER_DISCREPANCY})
 		self.assertEqual([r["role"] for r in types_[n.HOURLY].allowed_roles], ["Employee", "Store Manager"])
-		for name in (n.NIGHTLY, n.PRODUCT_HEALTH):
+		for name in (n.NIGHTLY, n.PRODUCT_HEALTH, n.REGISTER_DISCREPANCY):
 			self.assertEqual([r["role"] for r in types_[name].allowed_roles], ["Store Manager"])
 		types_[n.HOURLY].also_send_to = ""
 		n.seed_defaults()
@@ -223,7 +223,7 @@ class NotificationTest(unittest.TestCase):
 		self.assertEqual(mine["email"], "ana@example.com")
 		self.assertEqual(mine["mobile"], "403-555-0101")
 		self.f.session.user = "boss@example.com"
-		self.assertEqual(len(n.get_my_notifications()["notifications"]), 3)
+		self.assertEqual(len(n.get_my_notifications()["notifications"]), 4)
 		for user in ("Guest", "other@example.com"):
 			self.f.session.user = user
 			with self.assertRaises(PermissionError):
