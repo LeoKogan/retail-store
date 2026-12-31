@@ -122,6 +122,11 @@ body.rs-shop .item-card-group-section .product-category { display: none; }
 body.rs-shop .item-card-group-section .btn { border: 1px solid var(--rs-shop-ink); border-radius: 6px; background: transparent; color: var(--rs-shop-ink); box-shadow: none; }
 body.rs-shop .item-card-group-section .btn:hover { background: var(--rs-shop-ink); color: var(--rs-shop-page); }
 body.rs-shop .product-container { border: 0; border-radius: 0; background: transparent !important; box-shadow: none; }
+.rs-cart-price, .rs-cart .text-right { white-space: nowrap; }
+.rs-qty-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.rs-qty-wrap .rs-product-qty { width: 72px; display: inline-block; }
+.rs-listing-tools { gap: 8px; }
+.rs-product-count { font-size: 14px; }
 
 body.rs-shop .web-footer { flex-shrink: 0; height: auto; min-height: 0; margin: 0; padding: 28px 0; background: var(--rs-shop-header); border: 0; color: var(--rs-shop-on-header); font-size: 14px; }
 body.rs-shop:has(.rs-front) .web-footer { margin-top: 0; }

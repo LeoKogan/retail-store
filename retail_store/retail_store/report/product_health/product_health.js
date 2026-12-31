@@ -1,4 +1,5 @@
 frappe.query_reports["Product Health"] = {
+	inlineFilters: false,
 	filters: [
 		{
 			fieldname: "check",

@@ -21,7 +21,7 @@ class ShopFrontTest(unittest.TestCase):
 		u.get_time = lambda v: datetime.datetime.strptime(v, "%H:%M").time()
 		u.escape_html = escape
 		f.utils = u
-		self.values = {"enabled": 1, "announcement": "Free <b>delivery</b>"}
+		self.values = {"enabled": 1, "announcement": "Free <b>pickup</b>"}
 
 		class Doc(dict):
 			__getattr__ = dict.get
@@ -42,7 +42,7 @@ class ShopFrontTest(unittest.TestCase):
 	def test_public_page_gets_the_design_and_an_escaped_bar(self):
 		values = self.front.update_website_context({"body_class": "product-page", "banner_html": "<i>old</i>"})
 		self.assertEqual(values["body_class"], "product-page rs-shop")
-		self.assertIn("Free &lt;b&gt;delivery", values["banner_html"])
+		self.assertIn("Free &lt;b&gt;pickup", values["banner_html"])
 		self.assertTrue(values["banner_html"].endswith("<i>old</i>"))
 
 	def test_fonts_and_colours_come_from_the_settings(self):

@@ -48,8 +48,15 @@
       if (li) li.classList.remove("hidden");
     });
     if (!isSystemUser()) {
-      document.querySelectorAll(".rs-switch, a[href='/app'], a[href^='/app/'], a[href='/desk'], a[href^='/desk/']").forEach(function (a) {
-        if (a.closest(".navbar, .web-footer, footer, .page-header-actions-block")) a.remove();
+      document.querySelectorAll(".rs-switch, a[href='/app'], a[href^='/app/'], a[href='/desk'], a[href^='/desk/'], a[href='/third_party_apps']").forEach(function (a) {
+        a.remove();
+      });
+      document.querySelectorAll(".dropdown-item, .nav-link, .item-link-text").forEach(function (el) {
+        var text = (el.textContent || "").trim();
+        if (text === "Apps" || text === "Desktop" || text === "Manage 3rd party apps") {
+          var row = el.closest("a, li, .portal-section") || el;
+          row.remove();
+        }
       });
     }
     // Quote wording must never show in the shopper flow.
@@ -77,12 +84,23 @@
 
   // Webshop's own cart script sends guests to /login before any server call,
   // and hides the cart count for guests. Use the shop cart for everyone.
+  function cartError(r) {
+    var msg = "Please check the quantity and try again.";
+    try {
+      var msgs = JSON.parse((r && r.responseJSON && r.responseJSON._server_messages) || "[]").map(function (m) { return JSON.parse(m).message; });
+      if (msgs.length) msg = msgs.join(" ");
+    } catch (e) {}
+    if (window.frappe && frappe.msgprint) frappe.msgprint(msg);
+    else window.alert(msg);
+  }
+
   function guestCartCall(item_code, qty, done) {
     return frappe.call({
       type: "POST",
       method: "retail_store.webshop.cart.update_cart",
       args: { item_code: item_code, qty: qty },
-      callback: function (r) { if (done) done(r); }
+      callback: function (r) { if (done) done(r); },
+      error: cartError
     });
   }
 
@@ -92,8 +110,43 @@
       var n = parseInt(r.message || 0, 10);
       document.cookie = "cart_count=" + n + "; path=/";
       document.querySelectorAll("#cart-count").forEach(function (el) { el.textContent = n; });
-      document.querySelectorAll(".shopping-cart").forEach(function (el) { if (n) el.classList.remove("hidden"); });
+      document.querySelectorAll(".shopping-cart").forEach(function (el) {
+        el.classList.remove("hidden");
+        el.style.display = "";
+      });
+      document.querySelectorAll(".cart-icon").forEach(function (el) {
+        el.style.display = n ? "inline" : "";
+      });
     }});
+  }
+
+  function selectedQty() {
+    var input = document.querySelector(".rs-product-qty");
+    var qty = input ? parseInt(input.value || "1", 10) : 1;
+    return qty > 0 ? qty : 1;
+  }
+
+  function addQtySelector() {
+    if (document.querySelector(".rs-product-qty")) return;
+    var btn = document.querySelector(".btn-add-to-cart, .btn-configure");
+    if (!btn || !btn.parentNode) return;
+    var wrap = document.createElement("label");
+    wrap.className = "rs-qty-wrap mr-2 mb-0";
+    wrap.innerHTML = 'Qty <input type="number" min="1" value="1" class="form-control rs-product-qty" aria-label="Quantity">';
+    btn.parentNode.insertBefore(wrap, btn);
+  }
+
+  function patchFileUploader() {
+    if (!window.frappe || !frappe.require || frappe.require.__rsAbs) return;
+    var original = frappe.require;
+    frappe.require = function (path) {
+      if (typeof path === "string" && path.indexOf("/") === -1 && /\.bundle\.js$/.test(path)) {
+        var mapped = (frappe.bundled_assets && frappe.bundled_assets[path]) || ("/assets/frappe/dist/js/" + path);
+        path = mapped;
+      }
+      return original.call(this, path);
+    };
+    frappe.require.__rsAbs = true;
   }
 
   function patchGuestCart() {
@@ -104,7 +157,8 @@
     sc.update_cart = function (opts) {
       opts = opts || {};
       if (sc.freeze) sc.freeze();
-      return guestCartCall(opts.item_code, opts.qty, function (r) {
+      var qty = document.querySelector(".rs-product-qty") ? selectedQty() : (opts.qty || 1);
+      return guestCartCall(opts.item_code, qty, function (r) {
         if (sc.unfreeze) sc.unfreeze();
         refreshCount();
         if (opts.callback) opts.callback(r);
@@ -137,6 +191,8 @@
 
   function start() {
     patchCalls();
+    patchFileUploader();
+    addQtySelector();
     if (!patchGuestCart()) {
       var tries = 0;
       var timer = setInterval(function () { if (patchGuestCart() || ++tries > 40) clearInterval(timer); }, 250);
@@ -146,7 +202,7 @@
     // Listings render product cards after load.
     var target = document.body;
     if (target && window.MutationObserver) {
-      new MutationObserver(function () { tidyNavbar(); relabelButtons(); }).observe(target, { childList: true, subtree: true });
+      new MutationObserver(function () { tidyNavbar(); relabelButtons(); addQtySelector(); }).observe(target, { childList: true, subtree: true });
     }
   }
 

@@ -90,14 +90,37 @@ def readable_on(color):
 	return "#000000" if light > 0.179 else "#ffffff"
 
 
+def _announcement_text(front):
+	"""Keep the saved announcement, but drop delivery or shipping claims that settings turn off."""
+	text = front.announcement or ""
+	if not text:
+		return ""
+	lower = text.lower()
+	mentions_delivery = "delivery" in lower
+	mentions_shipping = "shipping" in lower
+	if not mentions_delivery and not mentions_shipping:
+		return text
+	try:
+		local_on = bool(cint(frappe.db.get_single_value("Retail Store Settings", "enable_local_delivery")))
+		national_on = bool(cint(frappe.db.get_single_value("Retail Store Settings", "enable_national_shipping")))
+	except Exception:
+		return text
+	if (not mentions_delivery or local_on) and (not mentions_shipping or national_on):
+		return text
+	from retail_store.webshop.checkout import fulfillment_banner
+
+	return fulfillment_banner()
+
+
 def get_announcement(front):
-	if not front.announcement:
+	text = _announcement_text(front)
+	if not text:
 		return ""
 	escape = frappe.utils.escape_html
 	button = ""
 	if front.announcement_button_label and front.announcement_button_link:
 		button = f' <a href="{escape(front.announcement_button_link)}">{escape(front.announcement_button_label)}</a>'
-	return f'<div class="rs-shop-bar">{escape(front.announcement)}{button}</div>'
+	return f'<div class="rs-shop-bar">{escape(text)}{button}</div>'
 
 
 def get_new_arrivals(count):
