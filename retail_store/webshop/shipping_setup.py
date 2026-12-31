@@ -206,7 +206,8 @@ def setup_zones() -> dict:
 	s = frappe.get_single(SETTINGS)
 	changed = False
 	# Existing distance bands (created before zones) move into Alberta / local and keep their prices.
-	if frappe.db.exists("Webshop Shipping Zone", ALBERTA_ZONE):
+	move_old_bands = not cint(frappe.db.get_default("webshop_shipping_bands_moved_to_zone"))
+	if move_old_bands and frappe.db.exists("Webshop Shipping Zone", ALBERTA_ZONE):
 		for row in s.rates or []:
 			if not row.get("zone") and not row.get("service_name"):
 				row.zone = ALBERTA_ZONE
@@ -215,6 +216,8 @@ def setup_zones() -> dict:
 				if not row.get("transit_time"):
 					row.transit_time = "2 to 5 business days"
 				changed = True
+	if move_old_bands and frappe.db.exists("Webshop Shipping Zone", ALBERTA_ZONE):
+		frappe.db.set_default("webshop_shipping_bands_moved_to_zone", "1")
 	if not cint(frappe.db.get_default("webshop_shipping_zone_rates_seeded")):
 		for zone, rows in EXAMPLE_ZONE_RATES.items():
 			if not frappe.db.exists("Webshop Shipping Zone", zone):
