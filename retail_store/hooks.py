@@ -437,6 +437,7 @@ update_website_context = [
 	"retail_store.assets.update_website_context",
 	"retail_store.branding.update_website_context",
 	"retail_store.shop_front.update_website_context",
+	"retail_store.webshop.portal.update_website_context",
 ]
 
 standard_portal_menu_items = [
@@ -500,3 +501,6 @@ scheduler_events = {
 jinja = {
     "methods": ["retail_store.site_branding.retail_branding", "retail_store.assets.retail_asset", "retail_store.goals.get_company_goal", "retail_store.pos.receipt.code128_svg", "retail_store.branding.resolve_logo", "retail_store.pos.receipt.receipt_logo", "retail_store.pos.receipt.receipt_tax_label", "retail_store.pos.receipt.receipt_legal_name", "retail_store.pos.receipt.receipt_gst_number", "retail_store.pos.receipt.cashier_first_name", "retail_store.pos.receipt.receipt_datetime", "retail_store.pos.receipt.payment_datetime", "retail_store.pos.receipt.is_gift_receipt"],
 }
+
+# Guests opening / see the shop home. Logged-in users keep their own home page.
+before_request = ["retail_store.webshop.portal.set_guest_home"]
