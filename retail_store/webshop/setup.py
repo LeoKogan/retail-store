@@ -165,11 +165,24 @@ def setup_payment_gateways(company: str) -> dict:
 		stripe_account = f"Stripe Clearing - {abbr}"
 		if not frappe.db.exists("Account", stripe_account):
 			stripe_account = ensure_clearing_account(company, "Stripe")
-		gateway = frappe.db.get_single_value("Stripe Settings", "gateway_name")
-		if not gateway:
-			gateway = "Stripe"
-			frappe.db.set_single_value("Stripe Settings", "gateway_name", gateway)
-		_ensure_gateway(gateway, "Stripe Settings")
+		# Stripe Settings is not a single: each record is named by its gateway name,
+		# and the payments app registers the gateway as "Stripe-<gateway name>".
+		stripe_settings = frappe.db.get_value("Stripe Settings", {}, "name")
+		if not stripe_settings:
+			doc = frappe.get_doc({"doctype": "Stripe Settings", "gateway_name": "Stripe"})
+			doc.flags.ignore_mandatory = True
+			doc.insert(ignore_permissions=True)
+			stripe_settings = doc.name
+		gateway = f"Stripe-{stripe_settings}"
+		if not frappe.db.exists("Payment Gateway", gateway):
+			frappe.get_doc(
+				{
+					"doctype": "Payment Gateway",
+					"gateway": gateway,
+					"gateway_settings": "Stripe Settings",
+					"gateway_controller": stripe_settings,
+				}
+			).insert(ignore_permissions=True)
 		result["Stripe"] = _ensure_gateway_account(gateway, company, stripe_account)
 	return result
 
