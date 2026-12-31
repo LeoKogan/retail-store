@@ -182,7 +182,21 @@ def setup_payment_gateways(company: str) -> dict:
 					"gateway_controller": stripe_settings,
 				}
 			).insert(ignore_permissions=True)
-		result["Stripe"] = _ensure_gateway_account(gateway, company, stripe_account)
+		stripe_pga = _ensure_gateway_account(gateway, company, stripe_account)
+		# An earlier setup let the gateway account point at an account named after
+		# the gateway. Move it to Stripe Clearing and drop that unused account.
+		if stripe_pga and stripe_account and frappe.db.exists("Account", stripe_account):
+			current = frappe.db.get_value("Payment Gateway Account", stripe_pga, "payment_account")
+			wrong = f"{gateway} - {abbr}"
+			if current != stripe_account:
+				frappe.db.set_value("Payment Gateway Account", stripe_pga, "payment_account", stripe_account)
+			if current == wrong and frappe.db.exists("Account", wrong) and not frappe.db.exists("GL Entry", {"account": wrong}):
+				frappe.delete_doc("Account", wrong, ignore_permissions=True, force=True)
+		result["Stripe"] = stripe_pga
+		helcim_pga = frappe.db.get_value("Payment Gateway Account", {"payment_gateway": "Helcim", "company": company}, "name")
+		if helcim_pga and not cint(frappe.db.get_value("Payment Gateway Account", helcim_pga, "is_default")):
+			frappe.db.set_value("Payment Gateway Account", {"company": company, "is_default": 1}, "is_default", 0)
+			frappe.db.set_value("Payment Gateway Account", helcim_pga, "is_default", 1)
 	return result
 
 
