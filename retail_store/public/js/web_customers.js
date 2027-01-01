@@ -129,7 +129,7 @@
         last_purchase: esc(r.last_purchase),
         created: esc(r.created),
       };
-      return "<tr>" + visible.map(([key]) => '<td' + (key === "phone" ? ' class="rs-cust-nowrap"' : "") + ">" + cells[key] + "</td>").join("") + "</tr>";
+      return "<tr>" + visible.map(([key]) => '<td' + (["phone", "last_purchase", "created"].includes(key) ? ' class="rs-cust-nowrap"' : "") + ">" + cells[key] + "</td>").join("") + "</tr>";
     }).join("");
 
     const total = Number(data.total) || 0;
