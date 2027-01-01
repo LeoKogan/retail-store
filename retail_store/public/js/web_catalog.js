@@ -53,7 +53,7 @@
     else if (page === "promotions") body = await promotionsPage();
     else if (page === "pricebooks") body = await priceBooksPage();
     else if (page === "brands") body = await simpleList("Brands", "retail_store.pos.catalog.list_brands", "brand", "save_brand");
-    else if (page === "suppliers") body = await simpleList("Suppliers", "retail_store.pos.catalog.list_suppliers", "supplier_name", "save_supplier");
+    else if (page === "suppliers") body = await suppliersPage();
     else if (page === "tags") body = await tagsPage();
     else if (page === "categories") body = await simpleList("Product categories", "retail_store.pos.catalog.list_categories", "item_group_name", "save_category");
     else if (page === "giftcards") body = await giftCardsPage();
@@ -141,6 +141,201 @@
       <tbody>${rows.map((r) => `<tr><td>${esc(r[field] || r.name)}</td><td>${esc(r.description || "")}</td><td>${r.product_count || 0}</td></tr>`).join("")}</tbody></table>`;
   }
 
+  // Supplier filters, sorting and paging are handled by the server.
+  const supplierState = {
+    filters: {}, start: 0, limit: 50, sort_by: "supplier_name", sort_order: "asc",
+    data: null, timer: null, request: 0,
+  };
+
+  function supplierEsc(v) {
+    return esc(v).replace(/'/g, "&#39;");
+  }
+
+  async function fetchSuppliers() {
+    const s = supplierState;
+    return call("retail_store.pos.catalog_suppliers.search_suppliers", {
+      filters: s.filters, start: s.start, limit: s.limit,
+      sort_by: s.sort_by, sort_order: s.sort_order,
+    });
+  }
+
+  function supplierOptions(values, selected) {
+    return values.map(([value, label]) =>
+      `<option value="${supplierEsc(value)}" ${value === (selected || "") ? "selected" : ""}>${supplierEsc(label)}</option>`
+    ).join("");
+  }
+
+  function supplierResults() {
+    const s = supplierState;
+    const d = s.data;
+    const rows = d.rows || [];
+    const columns = [
+      ["supplier_name", "Name"], ["contact_name", "Contact"], ["email", "Email"],
+      ["phone", "Phone"], ["supplier_group", "Supplier group"],
+      ["product_count", "Number of products"], ["disabled", "Status"],
+    ];
+    const header = columns.map(([key, label]) => {
+      const active = s.sort_by === key;
+      const aria = active ? (s.sort_order === "asc" ? "ascending" : "descending") : "none";
+      const arrow = active ? (s.sort_order === "asc" ? " ▲" : " ▼") : "";
+      return `<th scope="col" aria-sort="${aria}"><button type="button" class="supplier-sort" data-supplier-sort="${key}">${label}${arrow}</button></th>`;
+    }).join("");
+    const lines = (values, scheme) => (values || []).length
+      ? values.map((v) => {
+          const href = scheme === "tel" ? String(v).replace(/[^0-9+*#]/g, "") : encodeURIComponent(v).replace(/%40/g, "@");
+          return `<div><a href="${scheme}:${supplierEsc(href)}">${supplierEsc(v)}</a></div>`;
+        }).join("")
+      : "—";
+    const body = rows.map((r) => `<tr>
+      <td><strong>${supplierEsc(r.supplier_name || r.name)}</strong>
+        ${r.description ? `<div class="supplier-description">${supplierEsc(r.description)}</div>` : ""}</td>
+      <td>${supplierEsc(r.contact_name || "—")}</td>
+      <td>${lines(r.emails, "mailto")}</td>
+      <td>${lines(r.phones, "tel")}</td>
+      <td>${supplierEsc(r.supplier_group || "—")}</td>
+      <td>${Number(r.product_count) || 0}</td>
+      <td>${Number(r.disabled) ? "Disabled" : "Enabled"}</td>
+    </tr>`).join("");
+    const first = d.total ? d.start + 1 : 0;
+    const last = d.start + rows.length;
+    return `
+      <div class="supplier-table"><table><thead><tr>${header}</tr></thead>
+      <tbody>${body || '<tr><td colspan="7">No suppliers match these filters.</td></tr>'}</tbody></table></div>
+      <div class="supplier-pagination">
+        <span role="status">${d.total ? `Showing ${first}–${last} of ${d.total} suppliers` : "0 suppliers"}</span>
+        <div class="row-actions">
+          <label for="sup-limit" class="supplier-inline-label">Rows per page</label>
+          <select id="sup-limit">${supplierOptions([["25","25"],["50","50"],["100","100"]], String(s.limit))}</select>
+          <button type="button" class="btn" id="sup-prev" ${d.start <= 0 ? "disabled" : ""}>Previous</button>
+          <button type="button" class="btn" id="sup-next" ${last >= d.total ? "disabled" : ""}>Next</button>
+        </div>
+      </div>`;
+  }
+
+  async function suppliersPage() {
+    clearTimeout(supplierState.timer);
+    supplierState.request++;
+    supplierState.data = await fetchSuppliers();
+    supplierState.start = supplierState.data.start;
+    const f = supplierState.filters;
+    const options = supplierState.data.options || {};
+    const select = (id, key, label, values) =>
+      `<div><label for="${id}">${label}</label><select id="${id}" data-supplier-filter="${key}">${supplierOptions(values, f[key])}</select></div>`;
+    const presence = (noun) => [["", "All"], ["yes", "Has " + noun], ["no", "No " + noun]];
+    return `<div class="banner rs-page-head"><div><h1>Suppliers</h1><p class="rs-page-desc">View and manage your suppliers.</p></div>
+        <button class="btn primary" id="open-simple" data-method="save_supplier" data-field="supplier_name">Add supplier</button></div>
+      <form id="supplier-filters" aria-label="Filter suppliers">
+        <div class="filters">
+          <div><label for="sup-search">Search</label><input id="sup-search" type="search" data-supplier-filter="search"
+            placeholder="Supplier, contact, email or phone" value="${supplierEsc(f.search || "")}"></div>
+          ${select("sup-email", "has_email", "Email", presence("email"))}
+          ${select("sup-phone", "has_phone", "Phone", presence("phone"))}
+          ${select("sup-status", "status", "Status", [["", "All"], ["enabled", "Enabled"], ["disabled", "Disabled"]])}
+          ${select("sup-group", "supplier_group", "Supplier group", [["", "All groups"], ...(options.supplier_groups || []).map((v) => [v, v])])}
+          ${select("sup-type", "supplier_type", "Supplier type", [["", "All types"], ...(options.supplier_types || []).map((v) => [v, v])])}
+          ${select("sup-contact", "has_contact", "Contact name", presence("contact name"))}
+          ${select("sup-products", "has_products", "Products", presence("products"))}
+          <div class="supplier-filter-actions"><button type="submit" class="btn primary">Search</button>
+            <button type="button" class="btn" id="sup-clear">Clear filters</button></div>
+        </div>
+      </form>
+      <p id="sup-error" role="alert" hidden></p>
+      ${supplierState.data.contacts_visible ? "" : '<p class="rs-page-desc">Your role does not have access to supplier contact details.</p>'}
+      <div id="sup-results" aria-live="polite">${supplierResults()}</div>`;
+  }
+
+  function bindSuppliers() {
+    const form = root.querySelector("#supplier-filters");
+    if (!form) return;
+    const s = supplierState;
+    const results = root.querySelector("#sup-results");
+    const error = root.querySelector("#sup-error");
+
+    function readFilters() {
+      const filters = {};
+      form.querySelectorAll("[data-supplier-filter]").forEach((el) => {
+        const value = el.value.trim();
+        if (value) filters[el.dataset.supplierFilter] = value;
+      });
+      s.filters = filters;
+    }
+
+    async function refresh() {
+      clearTimeout(s.timer);
+      const request = ++s.request;
+      const previous = { ...s };
+      results.setAttribute("aria-busy", "true");
+      error.hidden = true;
+      try {
+        const data = await fetchSuppliers();
+        // Ignore responses from earlier requests or from a page that was replaced.
+        if (request !== s.request || !form.isConnected) return;
+        s.data = data;
+        s.start = data.start;
+        const focused = document.activeElement && results.contains(document.activeElement) ? document.activeElement : null;
+        const focusSort = focused && focused.dataset.supplierSort;
+        const focusId = focused && focused.id;
+        results.innerHTML = supplierResults();
+        bindResults();
+        if (focusSort) results.querySelector(`[data-supplier-sort="${focusSort}"]`)?.focus();
+        else if (focusId) {
+          const el = results.querySelector("#" + focusId);
+          if (el && !el.disabled) el.focus();
+        }
+      } catch (e) {
+        if (request !== s.request || !form.isConnected) return;
+        s.start = s.data.start;
+        s.sort_by = previous.displayedSort || s.sort_by;
+        s.sort_order = previous.displayedOrder || s.sort_order;
+        s.limit = s.data.limit;
+        error.textContent = e.message || "Could not load suppliers.";
+        error.hidden = false;
+      } finally {
+        if (request === s.request) {
+          results.removeAttribute("aria-busy");
+          s.displayedSort = s.sort_by;
+          s.displayedOrder = s.sort_order;
+        }
+      }
+    }
+
+    function bindResults() {
+      results.querySelectorAll("[data-supplier-sort]").forEach((btn) => btn.onclick = () => {
+        const key = btn.dataset.supplierSort;
+        s.sort_order = s.sort_by === key && s.sort_order === "asc" ? "desc" : "asc";
+        s.sort_by = key;
+        readFilters();
+        s.start = 0;
+        refresh();
+      });
+      const prev = results.querySelector("#sup-prev");
+      const next = results.querySelector("#sup-next");
+      if (prev) prev.onclick = () => { readFilters(); s.start = Math.max(0, s.start - s.limit); refresh(); };
+      if (next) next.onclick = () => { readFilters(); s.start = s.start + s.limit; refresh(); };
+      const limit = results.querySelector("#sup-limit");
+      if (limit) limit.onchange = () => { readFilters(); s.limit = Number(limit.value); s.start = 0; refresh(); };
+    }
+
+    s.displayedSort = s.sort_by;
+    s.displayedOrder = s.sort_order;
+    form.onsubmit = (e) => { e.preventDefault(); readFilters(); s.start = 0; refresh(); };
+    form.querySelectorAll("select[data-supplier-filter]").forEach((el) => el.onchange = () => {
+      readFilters(); s.start = 0; refresh();
+    });
+    form.querySelector("#sup-search").oninput = () => {
+      clearTimeout(s.timer);
+      s.timer = setTimeout(() => {
+        if (!form.isConnected) return;
+        readFilters(); s.start = 0; refresh();
+      }, 300);
+    };
+    form.querySelector("#sup-clear").onclick = () => {
+      form.querySelectorAll("[data-supplier-filter]").forEach((el) => { el.value = ""; });
+      s.filters = {}; s.start = 0; refresh();
+    };
+    bindResults();
+  }
+
   async function tagsPage() {
     const rows = await call("retail_store.pos.catalog.list_tags");
     return `<div class="rs-page-head"><div><h1>Product tags</h1><p class="rs-page-desc">A list of all of your product tags.</p></div><button class="btn primary" id="open-tag">Add tag</button></div>
@@ -161,6 +356,7 @@
   }
 
   function bind() {
+    bindSuppliers();
     root.querySelectorAll("[data-page]").forEach((btn) => btn.onclick = () => { state.page = btn.dataset.page; render(); });
     const search = root.querySelector("#search-btn");
     if (search) search.onclick = () => {
