@@ -197,14 +197,20 @@ def read_selection(selection):
 def _products_sql(doc, columns):
 	"""The products a count covers.
 
-	Full: every product the store's warehouse has a stock record of, also at or below zero.
-	Partial: those of the chosen suppliers, brands and item groups, and every product named one by one.
+	Full: every product that keeps stock, also one the store's warehouse has no stock record of
+	(its expected quantity is then 0). A product that never moved in this warehouse has no Bin,
+	and it still has to be counted: it may be on the shelf, or it may be missing.
+	A disabled product is left out, unless this warehouse has a stock record of it (it may still
+	be in stock, and completing the count would otherwise never look at it), or unless the count
+	includes inactive products.
+	Partial: the products of the chosen suppliers, brands and item groups that this warehouse has a
+	stock record of, and every product named one by one.
 	Batch and serial numbers are counted per number in the Desk, so those products are left out.
 	"""
 	in_store = "exists (select 1 from `tabBin` bin where bin.item_code = item.name and bin.warehouse = %(warehouse)s)"
 	values = {"warehouse": doc.warehouse}
 	if doc.count_type == "Full":
-		covered = in_store
+		covered = "1 = 1" if cint(doc.include_inactive) else f"(item.disabled = 0 or {in_store})"
 	else:
 		selection, parts = read_selection(doc.selection), []
 		if selection.get("suppliers"):
@@ -222,7 +228,8 @@ def _products_sql(doc, columns):
 		if selection.get("items"):
 			covered = f"({covered} or item.name in %(items)s)"
 			values["items"] = selection["items"]
-	active = "" if cint(doc.include_inactive) else "and item.disabled = 0"
+	# A full count decides about disabled products above. A partial count leaves them out unless asked.
+	active = "" if doc.count_type == "Full" or cint(doc.include_inactive) else "and item.disabled = 0"
 	return frappe.db.sql(
 		f"""select {columns} from `tabItem` item
 		where item.is_stock_item = 1 and item.has_variants = 0 {active} and {covered}""",
@@ -290,14 +297,17 @@ def start_count(name):
 	if not rows and doc.count_type == "Partial":
 		frappe.throw(_("None of the chosen products are in this store."))
 	now = now_datetime()
-	frappe.db.bulk_insert(
-		LINE,
-		["name", "creation", "modified", "owner", "modified_by", "inventory_count", "item_code", "item_name"],
-		[
-			(frappe.generate_hash(length=16), now, now, frappe.session.user, frappe.session.user, name, row.name, row.item_name)
-			for row in rows
-		],
-	)
+	# One insert per chunk, not one save per product: a full count can have about 19,000 products.
+	fields = ["name", "creation", "modified", "owner", "modified_by", "inventory_count", "item_code", "item_name"]
+	for start in range(0, len(rows), 1000):
+		frappe.db.bulk_insert(
+			LINE,
+			fields,
+			[
+				(frappe.generate_hash(length=16), now, now, frappe.session.user, frappe.session.user, name, row.name, row.item_name)
+				for row in rows[start : start + 1000]
+			],
+		)
 	frappe.db.set_value(COUNT, name, {"status": "Counting", "start_at": min(now, get_datetime(doc.start_at))})
 
 
@@ -317,8 +327,11 @@ def get_count(name):
 	doc = get_doc(name)
 	manager = can_manage()
 	total = frappe.db.sql(
-		f"""select count(*) as products, coalesce(sum(counted), 0) as counted, coalesce(sum(counted_qty), 0) as pieces
-		from `tab{LINE}` where inventory_count = %s""",
+		f"""select count(*) as products, coalesce(sum(line.counted), 0) as counted, coalesce(sum(line.counted_qty), 0) as pieces,
+			coalesce(sum(item.disabled = 1), 0) as inactive,
+			coalesce(sum(item.disabled = 1 and line.counted = 1), 0) as inactive_counted
+		from `tab{LINE}` line left join `tabItem` item on item.name = line.item_code
+		where line.inventory_count = %s""",
 		name,
 		as_dict=True,
 	)[0]
@@ -341,6 +354,9 @@ def get_count(name):
 		"products": cint(total.products),
 		"counted": cint(total.counted),
 		"pieces": flt(total.pieces),
+		# So the counting page can show how many products its "Show inactive products" box hides.
+		"inactive": cint(total.inactive),
+		"inactive_counted": cint(total.inactive_counted),
 	}
 
 
@@ -675,7 +691,13 @@ def _select_lines(doc, condition="", order="line.item_name, line.item_code", lim
 
 
 @frappe.whitelist()
-def list_lines(name, view="all", search=None, start=0):
+def list_lines(name, view="all", search=None, start=0, show_inactive=1):
+	"""One page of the counting list.
+
+	show_inactive only changes what this list shows. A hidden inactive product stays in the
+	count: it can be scanned, and the review and completing the count still include it.
+	The default shows everything, so callers that don't ask keep the old list.
+	"""
 	require_counter()
 	doc = get_doc(name)
 	condition = {"all": "", "counted": "and line.counted = 1", "uncounted": "and line.counted = 0"}.get(view)
@@ -686,6 +708,8 @@ def list_lines(name, view="all", search=None, start=0):
 	if (search or "").strip():
 		condition += " and (line.item_name like %(search)s or line.item_code like %(search)s)"
 		values["search"] = _like(search.strip())
+	if not cint(show_inactive):
+		condition += " and coalesce(item.disabled, 0) = 0"
 	rows = _select_lines(doc, condition, order, limit=PAGE + 1, start=cint(start), **values)
 	return {"rows": rows[:PAGE], "more": len(rows) > PAGE}
 
@@ -769,6 +793,10 @@ def get_review(name, tab="unmatched", search=None, start=0):
 		"counted": sum(1 for row in everything if row.counted),
 		# Of the products nobody counted, those whose stock changes.
 		"to_zero": sum(1 for row in everything if TABS["uncounted"](row) and row.difference and not row.posted),
+		# Of those, the inactive ones. The counting page may hide them, but completing sets them to 0 too.
+		"inactive_to_zero": sum(
+			1 for row in everything if TABS["uncounted"](row) and row.difference and not row.posted and row.inactive
+		),
 		"moved": sum(1 for row in everything if row.stock_moved and not row.excluded and not row.posted),
 		"tracked": count_tracked(doc) if doc.status == "Counting" else 0,
 		"blocked": get_blocked(doc) if doc.status == "Counting" else [],

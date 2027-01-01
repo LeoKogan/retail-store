@@ -141,7 +141,7 @@
       '<label class="ic-check"><input type="checkbox" id="ic-hide"> Hide the expected quantities from staff while they count</label></section>' +
       '<section class="ic-card"><h2>Products to count</h2><div class="ic-types" role="radiogroup" aria-label="Partial or full">' +
       '<button type="button" role="radio" data-type="Partial"><strong>Partial count</strong><span>Choose the products to count.</span></button>' +
-      '<button type="button" role="radio" data-type="Full"><strong>Full count</strong><span>Every product in the store\'s warehouse.</span></button></div>' +
+      '<button type="button" role="radio" data-type="Full"><strong>Full count</strong><span>Every product that keeps stock, also those with no stock in this store.</span></button></div>' +
       '<label class="ic-check"><input type="checkbox" id="ic-inactive"> Include inactive products. They aren\'t for sale but may still be in stock.</label>' +
       '<div id="ic-pick"><label for="ic-add">Add suppliers, brands, item groups or products. You can paste up to 250 SKUs.</label><div class="ic-search"><input id="ic-add" autocomplete="off" placeholder="Search, or paste SKUs"><div class="ic-drop" hidden></div></div><div class="ic-chips"></div></div>' +
       '<p id="ic-preview" class="ic-preview" aria-live="polite"></p></section></main>';
@@ -240,7 +240,8 @@
     if (mine !== view) return;
     if (count.status === "Scheduled") return plannedPage(count);
     if (count.status !== "Counting" || (review && count.can_manage)) return reviewPage(count, mine);
-    const state = { tab: count.products ? "all" : "counted", search: "", rows: [], more: false, picked: null };
+    // showInactive only filters this list. Every time the count is opened it starts unchecked.
+    const state = { tab: count.products ? "all" : "counted", search: "", rows: [], more: false, picked: null, showInactive: false };
 
     root.innerHTML = '<main class="main"><button class="ic-back" data-go="">← Inventory counts</button><div class="rs-page-head"><div><h1>' + esc(count.title) + "</h1>" + detailsHtml(count) + "</div>" +
       '<div class="ic-actions"><span id="ic-saved" aria-live="polite"></span><button class="btn" data-go="">Pause</button>' + (count.can_manage ? '<button class="btn primary" data-go="count=' + encodeURIComponent(name) + '&review=1">Review</button>' : "") + "</div></div>" +
@@ -248,7 +249,7 @@
       '<div class="ic-count"><div class="ic-left"><form class="ic-scan"><div class="ic-search"><label for="ic-code">Scan or search products</label><input id="ic-code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Barcode, SKU or name"><div class="ic-drop" hidden></div></div>' +
       '<div class="ic-qty"><label for="ic-qty">Quantity</label><input id="ic-qty" inputmode="decimal" value="1"></div><button class="btn primary" type="submit">Count</button>' +
       '<label class="ic-check"><input type="checkbox" id="ic-quick"' + (isQuick() ? " checked" : "") + '> Quick scan: count as soon as it is scanned</label></form>' +
-      '<div id="ic-problems" role="alert"></div><div id="ic-tabs"></div><div class="ic-listsearch"><input id="ic-filter" type="search" placeholder="Find in this list" aria-label="Find in this list"></div><div id="ic-list"></div></div>' +
+      '<div id="ic-problems" role="alert"></div><div id="ic-tabs"></div><label class="ic-check"><input type="checkbox" id="ic-show-inactive"' + (state.showInactive ? " checked" : "") + '> Show inactive products</label><p class="ic-empty" id="ic-hidden-inactive"></p><div class="ic-listsearch"><input id="ic-filter" type="search" placeholder="Find in this list" aria-label="Find in this list"></div><div id="ic-list"></div></div>' +
       '<aside class="ic-card ic-last"><h2>Your last counted items</h2><div id="ic-mine"></div></aside></div></main>';
 
     const code = $("#ic-code");
@@ -259,7 +260,14 @@
 
     /* what the page shows */
     function paintTabs() {
-      $("#ic-tabs").innerHTML = tabsHtml([["all", "All", count.products], ["counted", "Counted", count.counted], ["uncounted", "Uncounted", count.products - count.counted]], state.tab);
+      // The tab numbers follow the list. The review and completing always use every product.
+      const hide = !state.showInactive;
+      const inactive = hide ? count.inactive || 0 : 0;
+      const inactiveCounted = hide ? count.inactive_counted || 0 : 0;
+      const products = count.products - inactive, counted = count.counted - inactiveCounted;
+      $("#ic-tabs").innerHTML = tabsHtml([["all", "All", products], ["counted", "Counted", counted], ["uncounted", "Uncounted", products - counted]], state.tab);
+      const note = $("#ic-hidden-inactive");
+      if (note) note.textContent = inactive ? many(inactive, "inactive product") + (inactive === 1 ? " is" : " are") + " hidden. They are still in this count, and the review includes them." : "";
     }
     function lineHtml(r) {
       const change = count.show_expected && r.counted && r.difference ? ' <em class="' + (r.difference < 0 ? "minus" : "plus") + '">' + signed(r.difference) + "</em>" : "";
@@ -277,7 +285,7 @@
     let listAsked = 0;
     async function loadList(more, quiet) {
       const asked = ++listAsked;
-      const data = await call("list_lines", { name, view: state.tab, search: state.search, start: more ? state.rows.length : 0 });
+      const data = await call("list_lines", { name, view: state.tab, search: state.search, start: more ? state.rows.length : 0, show_inactive: state.showInactive ? 1 : 0 });
       if (!alive() || asked !== listAsked) return;
       // Don't paint over a number that somebody is typing.
       if (quiet && root.querySelector(".ic-counted:focus")) return;
@@ -307,7 +315,9 @@
     function showLine(line) {
       if (!line) return;
       const i = state.rows.findIndex((r) => r.item_code === line.item_code);
-      if (i >= 0) state.rows[i] = line; else if (state.tab !== "uncounted") state.rows.unshift(line);
+      if (i >= 0) state.rows[i] = line;
+      // A scanned inactive product stays out of the list while inactive products are hidden.
+      else if (state.tab !== "uncounted" && (state.showInactive || !line.inactive)) state.rows.unshift(line);
       if (!root.querySelector(".ic-counted:focus")) {
         paintList();
         const row = [...root.querySelectorAll("tr[data-item]")].find((tr) => tr.dataset.item === line.item_code);
@@ -440,6 +450,11 @@
 
     /* the list */
     $("#ic-tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { state.tab = b.dataset.tab; paintTabs(); loadList().catch(fail); } };
+    $("#ic-show-inactive").onchange = (e) => {
+      state.showInactive = e.target.checked;
+      paintTabs();
+      loadList().catch(fail);
+    };
     let filtering;
     $("#ic-filter").oninput = (e) => { state.search = e.target.value; clearTimeout(filtering); filtering = setTimeout(() => loadList().catch(fail), 300); };
     $("#ic-list").addEventListener("change", (e) => {
@@ -585,7 +600,9 @@
       if (queue.length) throw new Error("Some scans aren't saved yet. Wait a moment.");
       await load(); // other people may have counted since the page was opened
       const d = state.data;
-      const zero = d.to_zero ? num(d.to_zero) + (d.to_zero === 1 ? " product that nobody counted will be set to 0. " : " products that nobody counted will be set to 0. ") : "";
+      let zero = d.to_zero ? num(d.to_zero) + (d.to_zero === 1 ? " product that nobody counted will be set to 0. " : " products that nobody counted will be set to 0. ") : "";
+      // Inactive products can be hidden while counting, so say how many of them this includes.
+      if (d.to_zero && d.inactive_to_zero) zero += num(d.inactive_to_zero) + " of them " + (d.inactive_to_zero === 1 ? "is an inactive product" : "are inactive products") + ". ";
       if (!(await window.rsConfirm(zero + "The stock of " + many(d.totals.all - d.totals.excluded, "product") + " in total becomes what was counted" + (d.totals.excluded ? ", and " + many(d.totals.excluded, "excluded product") + " will not change" : "") + ". Complete the count?"))) return;
       await call("complete_count", { name, to_zero: d.to_zero });
       go({ count: name }, true);
