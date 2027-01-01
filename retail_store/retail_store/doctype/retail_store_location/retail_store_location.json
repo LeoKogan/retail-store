@@ -1,0 +1,65 @@
+{
+ "actions": [],
+ "creation": "2026-12-31 10:45:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "location_name",
+   "label": "Location",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "location_code",
+   "label": "Short Code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "address",
+   "label": "Address",
+   "fieldtype": "Link",
+   "description": "Company or store Address record.",
+   "options": "Address",
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "location_address",
+   "label": "Address Text",
+   "fieldtype": "Data",
+   "description": "Used only when no Address record is selected.",
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "footer_order",
+   "label": "Footer Order",
+   "fieldtype": "Int",
+   "description": "Optional order of this location in footers. Smaller numbers come first."
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified_by": "Administrator",
+ "module": "Retail Store",
+ "name": "Retail Store Location",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "field_order": [
+  "location_name",
+  "location_code",
+  "address",
+  "location_address",
+  "footer_order"
+ ],
+ "modified": "2026-12-31 10:45:00.000000"
+}

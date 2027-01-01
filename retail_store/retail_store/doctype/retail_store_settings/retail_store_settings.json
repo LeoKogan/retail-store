@@ -22,7 +22,58 @@
   "expired_gift_card_mode_of_payment",
   "quick_add_tiles",
   "till_cash_section",
-  "default_till_cash_contra_accounts"
+  "default_till_cash_contra_accounts",
+  "sales_reports_section",
+  "hourly_report_enabled",
+  "hourly_report_hours_wed_sat",
+  "hourly_report_hours_sun_tue",
+  "cash_difference_alert",
+  "blind_cash_count",
+  "sales_reports_column",
+  "nightly_report_enabled",
+  "nightly_report_hour",
+  "product_health_section",
+  "product_health_email_enabled",
+  "product_health_hour",
+  "product_health_send_when_clean",
+  "product_health_column",
+  "health_check_negative_stock",
+  "health_check_disabled_stock",
+  "health_check_missing_image",
+  "health_check_missing_price",
+  "health_check_brand_supplier",
+  "health_check_sku_format",
+  "branding_section",
+  "site_brand_name",
+  "brand_short_name",
+  "brand_tagline",
+  "brand_logo",
+  "brand_print_logo",
+  "branding_column",
+  "brand_website_url",
+  "brand_instagram",
+  "public_portal_url",
+  "store_locations_heading",
+  "store_locations",
+  "receipt_section",
+  "legal_entity_name",
+  "receipt_gst_number",
+  "receipt_return_policy",
+  "receipt_promotion",
+  "customer_defaults_section",
+  "default_customer_city",
+  "default_customer_province",
+  "default_customer_country",
+  "webshop_shipping_section",
+  "web_pickup_label",
+  "enable_local_delivery",
+  "local_delivery_label",
+  "local_delivery_province",
+  "local_delivery_postal_prefixes",
+  "local_delivery_free_minimum",
+  "enable_national_shipping",
+  "national_shipping_label",
+  "national_shipping_free_minimum"
  ],
  "fields": [
   {
@@ -143,12 +194,309 @@
    "label": "Default till cash contra account",
    "options": "Till Cash Fallback Account",
    "description": "One fallback ledger account per company. Used automatically only for Other (In) and Other (Out) when those reasons have no default account. A manager can also choose an account for another movement."
+  },
+  {
+   "fieldname": "sales_reports_section",
+   "fieldtype": "Section Break",
+   "label": "Sales Reports by Email and SMS"
+  },
+  {
+   "fieldname": "hourly_report_enabled",
+   "fieldtype": "Check",
+   "label": "Send Hourly Sales Report",
+   "default": "0",
+   "description": "Off: nothing is sent. Staff choose email or SMS on /my-notifications. Roles and shared mailboxes are in Staff Notification Type."
+  },
+  {
+   "fieldname": "hourly_report_hours_wed_sat",
+   "fieldtype": "Data",
+   "label": "Hourly Email Hours, Wednesday to Saturday",
+   "default": "10-19",
+   "description": "Hours in Edmonton time, e.g. 10-19. The last hour of the day adds the end-of-day cash section."
+  },
+  {
+   "fieldname": "hourly_report_hours_sun_tue",
+   "fieldtype": "Data",
+   "label": "Hourly Email Hours, Sunday to Tuesday",
+   "default": "10-17",
+   "description": "Hours in Edmonton time, e.g. 10-17."
+  },
+  {
+   "fieldname": "cash_difference_alert",
+   "fieldtype": "Currency",
+   "label": "Cash Difference to Flag",
+   "default": "1",
+   "description": "A register close whose counted cash differs from expected by more than this is flagged."
+  },
+  {
+   "fieldname": "blind_cash_count",
+   "fieldtype": "Check",
+   "label": "Blind Cash Count",
+   "default": "1",
+   "description": "Hide expected cash, cash sales, cash movement totals and differences from staff who are not Store Managers or System Managers."
+  },
+  {
+   "fieldname": "sales_reports_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "nightly_report_enabled",
+   "fieldtype": "Check",
+   "label": "Send Nightly Employee Sales Report",
+   "default": "0",
+   "description": "Off: nothing is sent. Daily and monthly sales, sales by employee, and sales that need a look. Recipients are set through Staff Notification Type and My Notifications."
+  },
+  {
+   "fieldname": "nightly_report_hour",
+   "fieldtype": "Int",
+   "label": "Nightly Report Hour",
+   "default": "23",
+   "description": "Hour in Edmonton time, 0-23."
+  },
+  {
+   "fieldname": "product_health_section",
+   "fieldtype": "Section Break",
+   "label": "Product Health"
+  },
+  {
+   "fieldname": "product_health_email_enabled",
+   "fieldtype": "Check",
+   "label": "Send Daily Product Health Report",
+   "default": "0",
+   "description": "Off: nothing is sent. The Product Health report can always be opened in the Desk. Recipients are set through Staff Notification Type and My Notifications."
+  },
+  {
+   "fieldname": "product_health_hour",
+   "fieldtype": "Int",
+   "label": "Product Health Hour",
+   "default": "10"
+  },
+  {
+   "fieldname": "product_health_send_when_clean",
+   "fieldtype": "Check",
+   "label": "Send Even When There Are No Issues",
+   "default": "0"
+  },
+  {
+   "fieldname": "product_health_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "health_check_negative_stock",
+   "fieldtype": "Check",
+   "label": "Negative Stock",
+   "default": "1"
+  },
+  {
+   "fieldname": "health_check_disabled_stock",
+   "fieldtype": "Check",
+   "label": "Disabled Items with Stock",
+   "default": "1"
+  },
+  {
+   "fieldname": "health_check_missing_image",
+   "fieldtype": "Check",
+   "label": "Items with Stock but No Picture",
+   "default": "1"
+  },
+  {
+   "fieldname": "health_check_missing_price",
+   "fieldtype": "Check",
+   "label": "Items with Stock but No Selling Price",
+   "default": "1"
+  },
+  {
+   "fieldname": "health_check_brand_supplier",
+   "fieldtype": "Check",
+   "label": "Brand Differs from Supplier",
+   "default": "1"
+  },
+  {
+   "fieldname": "health_check_sku_format",
+   "fieldtype": "Check",
+   "label": "SKU Format Warning (XXX-YYY-0001 or XXX-SUPPLIERSKU)",
+   "default": "1"
+  },
+  {
+   "fieldname": "branding_section",
+   "label": "Branding",
+   "fieldtype": "Section Break",
+   "description": "Used in emails, printed documents and website pages. Empty elements are left out. Phone and email come from the Company."
+  },
+  {
+   "fieldname": "site_brand_name",
+   "label": "Brand Name",
+   "fieldtype": "Data",
+   "description": "Leave empty to use the app name in Website Settings."
+  },
+  {
+   "fieldname": "brand_short_name",
+   "label": "Short Brand Name",
+   "fieldtype": "Data",
+   "description": "Used for the wordmark (in capitals) and email signatures. Leave empty to use the Brand Name."
+  },
+  {
+   "fieldname": "brand_tagline",
+   "label": "Tagline",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "brand_logo",
+   "label": "Logo",
+   "fieldtype": "Attach Image",
+   "description": "Used when the Company, Navbar Settings and Website Settings have no logo."
+  },
+  {
+   "fieldname": "brand_print_logo",
+   "label": "Print Logo",
+   "fieldtype": "Attach Image",
+   "description": "PNG recommended for printed documents. Leave empty to use the Logo."
+  },
+  {
+   "fieldname": "branding_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "brand_website_url",
+   "label": "Website URL",
+   "fieldtype": "Data",
+   "description": "Leave empty to use the Company website.",
+   "options": "URL"
+  },
+  {
+   "fieldname": "brand_instagram",
+   "label": "Instagram Handle",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "public_portal_url",
+   "label": "Public Portal URL",
+   "fieldtype": "Data",
+   "description": "Public address of this site. Leave empty to use the site's configured host name.",
+   "options": "URL"
+  },
+  {
+   "fieldname": "store_locations_heading",
+   "label": "Store Locations Heading",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "store_locations",
+   "label": "Store Locations",
+   "fieldtype": "Table",
+   "description": "Leave empty to use the Address records linked to the Company.",
+   "options": "Retail Store Location"
+  },
+  {
+   "fieldname": "receipt_section",
+   "label": "Receipt Details",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "legal_entity_name",
+   "label": "Legal Entity Name",
+   "fieldtype": "Data",
+   "description": "Printed on receipts. Leave empty to use the Company name."
+  },
+  {
+   "fieldname": "receipt_gst_number",
+   "label": "Receipt GST/HST Number",
+   "fieldtype": "Data",
+   "description": "Leave empty to use the Company's Tax ID. The Company Tax ID takes priority."
+  },
+  {
+   "fieldname": "receipt_return_policy",
+   "label": "Receipt Return Policy",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "receipt_promotion",
+   "label": "Receipt Promotion",
+   "fieldtype": "Data",
+   "description": "Use {instagram} to insert the Instagram handle."
+  },
+  {
+   "fieldname": "customer_defaults_section",
+   "label": "Default Customer Address",
+   "fieldtype": "Section Break",
+   "description": "Empty values use the Company's Address records and country."
+  },
+  {
+   "fieldname": "default_customer_city",
+   "label": "Default City",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "default_customer_province",
+   "label": "Default Province",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "default_customer_country",
+   "label": "Default Country",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "webshop_shipping_section",
+   "label": "Online Shop Shipping",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "web_pickup_label",
+   "label": "Pickup Label",
+   "fieldtype": "Data",
+   "description": "Leave empty to show \"Pick up in store\"."
+  },
+  {
+   "fieldname": "enable_local_delivery",
+   "label": "Offer Local Delivery",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "local_delivery_label",
+   "label": "Local Delivery Label",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "local_delivery_province",
+   "label": "Local Delivery Province",
+   "fieldtype": "Data",
+   "description": "Two-letter province code."
+  },
+  {
+   "fieldname": "local_delivery_postal_prefixes",
+   "label": "Local Delivery Postal Code Prefixes",
+   "fieldtype": "Data",
+   "description": "Separate prefixes with commas."
+  },
+  {
+   "fieldname": "local_delivery_free_minimum",
+   "label": "Free Local Delivery Minimum Order",
+   "fieldtype": "Currency"
+  },
+  {
+   "fieldname": "enable_national_shipping",
+   "label": "Offer National Shipping",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "national_shipping_label",
+   "label": "National Shipping Label",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "national_shipping_free_minimum",
+   "label": "Free National Shipping Minimum Order",
+   "fieldtype": "Currency"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-30 12:20:00.000000",
+ "modified": "2026-12-31 10:45:00.000000",
  "modified_by": "Administrator",
  "module": "Retail Store",
  "name": "Retail Store Settings",

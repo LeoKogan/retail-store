@@ -16,6 +16,20 @@ class TestBranding(unittest.TestCase):
 		p = mock.patch.dict(sys.modules)
 		p.start()
 		self.addCleanup(p.stop)
+		initial = types.ModuleType("frappe")
+		sys.modules.setdefault("frappe", initial)
+		sys.modules.pop("retail_store.assets", None)
+		import retail_store
+		previous_assets = getattr(retail_store, "assets", None)
+
+		def restore_assets():
+			if previous_assets is None:
+				if hasattr(retail_store, "assets"):
+					delattr(retail_store, "assets")
+			else:
+				retail_store.assets = previous_assets
+
+		self.addCleanup(restore_assets)
 		from retail_store import assets
 
 		temp = tempfile.TemporaryDirectory()
@@ -73,8 +87,19 @@ class TestBranding(unittest.TestCase):
 		core.find_file_by_url = lambda path: None
 		sys.modules["frappe.core.doctype.file.utils"] = core
 
+	def configure_logos(self):
+		self.settings["Retail Store Settings"] = None
+		logos = {
+			"brand_logo": "/assets/retail_store/images/crafted_logo_full.svg",
+			"brand_print_logo": "/assets/retail_store/images/crafted_logo_full.png",
+		}
+		self.b.frappe.db.get_single_value = lambda dt, field: (
+			logos.get(field) if dt == "Retail Store Settings" else self.settings.get(dt)
+		)
+
 	def test_priority_and_pos_profile_company(self):
 		b = self.b
+		self.configure_logos()
 		self.assertEqual(b.resolve_logo(pos_profile="Register"), "/files/company.png")
 		self.company.clear()
 		self.assertEqual(b.resolve_logo("CRAFTED"), "/files/nav.png")
@@ -82,9 +107,13 @@ class TestBranding(unittest.TestCase):
 		self.assertEqual(b.resolve_logo("CRAFTED"), "/files/web.png")
 		self.settings.clear()
 		self.assertEqual(b.resolve_logo(), "/assets/retail_store/images/crafted_logo_full.svg?v=test")
+		self.b.frappe.db.get_single_value = lambda dt, field: self.settings.get(dt)
+		self.assertEqual(b.resolve_logo(), "")
+		self.assertEqual(b.resolve_logo(for_print=True), "")
 
 	def test_print_embeds_local_and_bundled_logos(self):
 		b = self.b
+		self.configure_logos()
 		decode = lambda value: base64.b64decode(value.split(",", 1)[1])
 		self.assertEqual(decode(b.resolve_logo("CRAFTED", for_print=True)), b"company")
 		self.company["CRAFTED"] = "/private/files/private.png"

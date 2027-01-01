@@ -41,6 +41,10 @@ class TestTillCashMigration(unittest.TestCase):
 			module = types.ModuleType(name)
 			setattr(module, attr, mock.Mock())
 			sys.modules[name] = module
+		# The External POS ID-link setup has its own tests (test_external_pos_id_link.py).
+		id_link = types.ModuleType("retail_store.external_pos_id_link")
+		id_link.setup_id_link_fields = mock.Mock()
+		sys.modules["retail_store.external_pos_id_link"] = id_link
 		sys.modules.pop("retail_store.install", None)
 		self.install = importlib.import_module("retail_store.install")
 
@@ -92,6 +96,7 @@ class TestTillCashMigration(unittest.TestCase):
 			mock.patch("retail_store.patches.v0_6.allow_till_discounts_by_role.default_new_pos_profiles_to_allow_discounts"), \
 			mock.patch("retail_store.patches.v0_7.setup_web_pos.execute"), \
 			mock.patch("retail_store.patches.v0_7.seed_discount_limits_by_role.execute"), \
+			mock.patch("retail_store.patches.v0_8.seed_report_settings_defaults.execute"), \
 			mock.patch.object(sys.modules["retail_store.pos.permissions"], "hide_desk_pos_tiles", create=True), \
 			mock.patch.dict(sys.modules, {"retail_store.pos.exchange": SimpleNamespace(ensure_exchange_clearing=lambda c: None)}), \
 			mock.patch.object(importlib.import_module("retail_store.pos"), "exchange", SimpleNamespace(ensure_exchange_clearing=lambda c: None), create=True):

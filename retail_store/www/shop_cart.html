@@ -1,0 +1,96 @@
+{% extends "templates/web.html" %}
+{% block title %}Cart{% endblock %}
+{% block page_content %}
+<div class="rs-cart container py-4" id="rs-cart">
+	<h1 class="mb-4">Cart</h1>
+	{% if cart.lines %}
+	<div class="row">
+		<div class="col-md-8">
+			<table class="table">
+				<thead><tr><th>Item</th><th style="width:140px">Quantity</th><th class="text-right">Price</th><th></th></tr></thead>
+				<tbody>
+				{% for line in cart.lines %}
+					<tr data-item-code="{{ line.item_code | e }}">
+						<td>
+							{% if line.route %}<a href="/{{ line.route | e }}">{{ line.item_name | e }}</a>{% else %}{{ line.item_name | e }}{% endif %}
+							<div class="text-muted small">{{ line.formatted_rate }}</div>
+						</td>
+						<td><input type="number" min="1" class="form-control rs-qty" value="{{ line.qty | int }}" aria-label="Quantity"></td>
+						<td class="text-right rs-cart-price">{{ line.formatted_amount }}</td>
+						<td><button class="btn btn-link rs-remove" type="button">Remove</button></td>
+					</tr>
+				{% endfor %}
+				</tbody>
+			</table>
+			<a href="/all-products" class="btn btn-default">Continue shopping</a>
+		</div>
+		<div class="col-md-4">
+			<div class="frappe-card p-4">
+				<h5>Order summary</h5>
+				<div class="d-flex justify-content-between"><span>Subtotal</span><span>{{ cart.formatted_subtotal }}</span></div>
+				<div class="d-flex justify-content-between text-muted"><span>Shipping</span><span>Calculated at checkout</span></div>
+				<div class="d-flex justify-content-between"><span>GST ({{ cart.gst_rate | int }}%)</span><span>{{ cart.formatted_gst }}</span></div>
+				<hr>
+				<div class="d-flex justify-content-between font-weight-bold"><span>Total</span><span>{{ cart.formatted_total }}</span></div>
+				<a href="/checkout" class="btn btn-primary btn-block mt-3" id="rs-checkout">Checkout</a>
+			</div>
+			{% if not logged_in %}
+			<div class="frappe-card p-4 mt-3 rs-account-offer">
+				{% if signup_disabled %}
+				<h6>Sign in to check out</h6>
+				{% if loyalty %}<p class="small mb-2">{{ loyalty.text | e }}</p>{% endif %}
+				<p class="small text-muted">You can also check out as a guest.</p>
+				{% else %}
+				<h6>Create an account</h6>
+				{% if loyalty %}<p class="small mb-2">{{ loyalty.text | e }}</p>{% endif %}
+				<p class="small text-muted">Optional. You can check out as a guest.</p>
+				{% endif %}
+				<a class="btn btn-default btn-sm" href="/login?redirect-to=/checkout">Sign in</a>
+			</div>
+			{% endif %}
+		</div>
+	</div>
+	{% else %}
+	<div class="frappe-card p-5 text-center">
+		<p>Your cart is empty.</p>
+		<a class="btn btn-primary" href="/all-products">Continue shopping</a>
+		{% if logged_in %}<a class="btn btn-default" href="/orders">Past orders</a>{% endif %}
+	</div>
+	{% endif %}
+</div>
+<script>
+(function () {
+	function showCartError(r) {
+		var msg = "Please check the quantity and try again.";
+		try {
+			var msgs = JSON.parse((r && r.responseJSON && r.responseJSON._server_messages) || "[]").map(function (m) { return JSON.parse(m).message; });
+			if (msgs.length) msg = msgs.join(" ");
+		} catch (e) {}
+		window.alert(msg);
+		window.location.reload();
+	}
+	function update(code, qty) {
+		frappe.call({
+			method: "retail_store.webshop.cart.update_cart",
+			args: { item_code: code, qty: qty },
+			callback: function () { window.location.reload(); },
+			error: showCartError
+		});
+	}
+	document.querySelectorAll("#rs-cart tbody tr").forEach(function (tr) {
+		var code = tr.getAttribute("data-item-code");
+		tr.querySelector(".rs-qty").addEventListener("change", function (e) {
+			update(code, parseInt(e.target.value || "0", 10));
+		});
+		tr.querySelector(".rs-remove").addEventListener("click", function () {
+			frappe.call({
+				method: "retail_store.webshop.cart.remove_from_cart",
+				args: { item_code: code },
+				callback: function () { window.location.reload(); },
+				error: showCartError
+			});
+		});
+	});
+})();
+</script>
+{% endblock %}

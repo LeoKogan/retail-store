@@ -74,6 +74,8 @@ const c = {
   loadOpenClose() {},
   roundMoney: n => Number(n),
   async price() {},
+  rememberRegister() {},
+  bootArgs: () => ({}),
   async fetch(url) {
     calls.push(url);
     if (fail) throw new Error("offline");

@@ -40,6 +40,17 @@ def update_website_context(context):
 	if not (context.get("retail_menu_page") or context.get("website_sidebar") == SIDEBAR):
 		return
 	menu = get_menu()
+	if menu:
+		for section in menu["sections"]:
+			for row in section["items"]:
+				if section["title"] == "Point of Sale" and row["title"] == "Sell" and row["route"] == "/register?view=sell":
+					try:
+						from retail_store.pos.opening_status import menu_register_is_open
+
+						row["register_status"] = "open" if menu_register_is_open() else "closed"
+					except Exception:
+						frappe.log_error(title="Staff menu register status failed", message=frappe.get_traceback())
+						row["register_status"] = "closed"
 	# The menu is personal, so the page must never come from the shared page cache.
 	return {"retail_menu": menu, "show_sidebar": 1 if menu else 0, "no_cache": 1}
 
@@ -72,6 +83,15 @@ def get_menu():
 		query = raw_query.decode()
 	else:
 		query = str(raw_query or "")
+	# A hidden Price books link opens the default Products view.
+	if path == "catalog":
+		from urllib.parse import parse_qs
+
+		from retail_store.catalog_features import SHOW_PRICE_BOOKS
+
+		if not SHOW_PRICE_BOOKS and parse_qs(query).get("page") == ["pricebooks"]:
+			query = "page=products"
+
 	built = []
 	for title in order:
 		rows = sections[title]
@@ -124,19 +144,23 @@ def get_menu_items():
 			also=("/block-time-off",),
 		),
 		item("Staff", "Sales Goals", "/sales-goals", "Targets and commissions"),
+		item("Staff", "My Notifications", "/my-notifications", "Choose your email and text reports"),
 	]
 
 	if _can_open_till():
 		items.append(item("Point of Sale", "Sell", "/register?view=sell", "Sell in the browser"))
 		items.append(item("Point of Sale", "Open/Close", "/register?view=open"))
 		items.append(item("Point of Sale", "Sales history", "/register?view=history"))
-		items.append(item("Point of Sale", "Cash management", "/register?view=cash"))
+		items.append(item("Point of Sale", "Cash management", "/register?view=cash", also=("/cash-management",)))
 		items.append(item("Point of Sale", "Customer display", "/register-display"))
 		items[-1]["blank"] = 1
 		items.append(item("Catalog", "Catalog", "/catalog?page=products", "Products, promotions and gift cards"))
 		items.append(item("Catalog", "Customers", "/customers", "Look up a customer"))
 		items.append(item("Catalog", "Promotions", "/catalog?page=promotions"))
-		items.append(item("Catalog", "Price books", "/catalog?page=pricebooks"))
+		from retail_store.catalog_features import SHOW_PRICE_BOOKS
+
+		if SHOW_PRICE_BOOKS:
+			items.append(item("Catalog", "Price books", "/catalog?page=pricebooks"))
 		items.append(item("Catalog", "Brands", "/catalog?page=brands"))
 		items.append(item("Catalog", "Suppliers", "/catalog?page=suppliers"))
 		items.append(item("Catalog", "Gift cards", "/catalog?page=giftcards"))
@@ -153,6 +177,8 @@ def get_menu_items():
 			("Timesheets", "Store Timesheets", "write", "Check and approve hours"),
 			("Time Off Requests", "Leave Application", "submit", "Approve days off"),
 			("Stores", "Store Outlets", "write", "Hours, goals and stock location"),
+			("Notification Settings", "Staff Notification Type", "write", "Who may receive each report"),
+			("Staff Subscriptions", "Staff Notification Subscription", "write", "Staff notification choices"),
 		):
 			if frappe.has_permission(doctype, right):
 				items.append(item("Manage", title, f"/desk/{frappe.scrub(doctype).replace('_', '-')}", hint))

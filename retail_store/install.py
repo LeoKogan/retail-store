@@ -38,6 +38,9 @@ def before_install():
 
 def after_install():
     grant_till_rights()
+    from retail_store.staff_notifications import seed_defaults
+
+    seed_defaults()
     grant_pay_rights()
     ensure_till_cash_reasons()
     # Patches don't run on a fresh install, so do the same setup here.
@@ -59,9 +62,20 @@ def after_install():
 
     seed_discount_limits()
 
+    # Patches don't run on a fresh install. Store report defaults that a Single
+    # never saved, without turning any send switch on.
+    from retail_store.patches.v0_8.seed_report_settings_defaults import execute as seed_report_settings
+
+    seed_report_settings()
+
     from retail_store.till_cash_setup import setup_all_till_cash
 
     setup_all_till_cash()
+
+    # Patches don't run on a fresh install: create the External POS ID-link fields.
+    from retail_store.external_pos_id_link import setup_id_link_fields
+
+    setup_id_link_fields()
 
     company = frappe.db.get_single_value("Global Defaults", "default_company")
     if not company:
@@ -190,3 +204,22 @@ def after_migrate():
     from retail_store.patches.v0_7.seed_discount_limits_by_role import execute as seed_discount_limits
 
     seed_discount_limits()
+
+    from retail_store.patches.v0_8.seed_report_settings_defaults import execute as seed_report_settings
+
+    seed_report_settings()
+
+    # Online shop: checkout on, payment gateways, categories and navigation.
+    if "webshop" in frappe.get_installed_apps():
+        from retail_store.webshop.setup import setup_all
+
+        try:
+            setup_all()
+        except Exception:
+            frappe.log_error(title="Webshop setup")
+
+    # External POS ID link: keep the ID fields owned by retail_store on every migrate,
+    # so they survive uninstalling the temporary migration app temp_mig. Idempotent.
+    from retail_store.external_pos_id_link import setup_id_link_fields
+
+    setup_id_link_fields()

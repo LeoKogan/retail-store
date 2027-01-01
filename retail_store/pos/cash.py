@@ -156,7 +156,7 @@ def get_register_context(pos_profile: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def open_register(pos_profile: str, company: str, cash_counts=None, cash_amounts=None) -> dict:
+def open_register(pos_profile: str, company: str, cash_counts=None, cash_amounts=None, denomination_details=None) -> dict:
 	"""Count the float and submit a standard POS Opening Entry.
 
 	cash_counts:  {mode_of_payment: {denomination_key: count}} for counted cash.
@@ -195,6 +195,10 @@ def open_register(pos_profile: str, company: str, cash_counts=None, cash_amounts
 	opening_doc = frappe._dict(opening)
 
 	for name, (lines, amount) in counted.items():
+		if lines is None and denomination_details is not None:
+			from retail_store.pos.register_slip import supplemental_details
+
+			lines = supplemental_details(denomination_details, amount)
 		_record_count(
 			count_type="Opening",
 			opening=opening_doc,
@@ -246,7 +250,7 @@ def get_closing_context(pos_opening_entry: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def close_register(
-	pos_opening_entry: str, cash_counts=None, cash_amounts=None, other_amounts=None, notes=None
+	pos_opening_entry: str, cash_counts=None, cash_amounts=None, other_amounts=None, notes=None, denomination_details=None
 ) -> dict:
 	"""Build, fill and submit the standard POS Closing Entry from the counts.
 
@@ -259,6 +263,10 @@ def close_register(
 	)
 
 	opening = _load_open_entry(pos_opening_entry)
+	from retail_store.pos.helcim_close_check import enforce_close
+
+	# Check before creating the closing entry: Helcim rechecks commit their audit records.
+	enforce_close(opening)
 	cash_counts = frappe.parse_json(cash_counts) or {}
 	cash_amounts = frappe.parse_json(cash_amounts) or {}
 	other_amounts = frappe.parse_json(other_amounts) or {}
@@ -316,10 +324,15 @@ def close_register(
 			row.closing_amount = row.expected_amount
 		row.difference = flt(row.closing_amount - row.expected_amount, 2)
 
+	closing.flags.retail_close_card_checked = True
 	closing.insert()
 
 	for name, (lines, amount) in counted_cash.items():
 		row = rows[name]
+		if lines is None and denomination_details is not None:
+			from retail_store.pos.register_slip import supplemental_details
+
+			lines = supplemental_details(denomination_details, amount)
 		_record_count(
 			count_type="Closing",
 			opening=opening,
@@ -339,7 +352,14 @@ def close_register(
 	if notes:
 		closing.add_comment("Comment", _("Cashier note: {0}").format(frappe.utils.escape_html(notes)))
 
-	return {
+	try:
+		from retail_store.pos.register_slip import schedule_discrepancy
+
+		schedule_discrepancy(closing)
+	except Exception:
+		frappe.log_error(title="Register discrepancy notification failed", message=frappe.get_traceback())
+
+	result = {
 		"pos_closing_entry": closing.name,
 		"status": closing.status,
 		"currency": _company_currency(opening.company),
@@ -358,3 +378,7 @@ def close_register(
 			for row in closing.payment_reconciliation
 		],
 	}
+
+	from retail_store.pos.blind_cash import filter_closing, is_blind
+
+	return filter_closing(result) if is_blind() else result

@@ -1,6 +1,6 @@
 {# Customer receipt for a till sale. Gift receipt (?gift=1) hides prices, totals and payments. #}
 {% set gift = is_gift_receipt() %}
-{% set logo = receipt_logo(doc.company) %}
+{% set logo = receipt_logo(doc.company) %}{% set rb = retail_branding(doc.company) %}{% set legal_name = receipt_legal_name(doc.company) %}{% set gst_number = receipt_gst_number(doc.company) %}
 {% set items_count = doc.items | sum(attribute='qty') %}
 {% set paid_rows = doc.payments | selectattr('amount') | list if doc.payments else [] %}
 {# The cents rounded off for cash. A return has them as a row in its taxes. #}
@@ -9,13 +9,13 @@
 {% set sale_discount = (doc.total or 0) - (doc.net_total or 0) if doc.discount_amount else 0 %}
 <div class="rs-receipt" style="font-family: 'Courier New', Courier, monospace; width: 280px; max-width: 100%; margin: 0 auto; color: #000; font-size: 12px; line-height: 1.35;">
   <div style="text-align:center;">
-    {# Logo: Company, then Navbar Settings, then Website Settings, then the bundled logo. #}
-    <div class="rs-receipt-logo" style="text-align:center; padding: 7mm 0; background: #fff;">
-      <img src="{{ logo }}" alt="Crafted Goods" width="174" style="display:block; width:46mm; max-width:100%; height:auto; max-height:24mm; object-fit:contain; margin:0 auto;">
-    </div>
-    <div>{{ receipt_legal_name(doc.company) }}</div>
-    <div><a href="https://www.craftedgoods.ca">www.craftedgoods.ca</a></div>
-    <div>Instagram: @crafted.shop</div>
+    {# Logo: Company, then Navbar Settings, then Website Settings, then Retail Store Settings. #}
+    {% if logo %}<div class="rs-receipt-logo" style="text-align:center; padding: 7mm 0; background: #fff;">
+      <img src="{{ logo }}" alt="{{ rb.alt | e }}" width="174" style="display:block; width:46mm; max-width:100%; height:auto; max-height:24mm; object-fit:contain; margin:0 auto;">
+    </div>{% endif %}
+    {% if legal_name %}<div>{{ legal_name }}</div>{% endif %}
+    {% if rb.website %}<div><a href="{{ rb.website | e }}">{{ rb.website_display | e }}</a></div>{% endif %}
+    {% if rb.instagram %}<div>Instagram: @{{ rb.instagram | e }}</div>{% endif %}
   </div>
   <div style="margin-top: 8px;">
     <div>{{ doc.pos_profile or doc.company }}</div>
@@ -85,11 +85,11 @@
     {{ code128_svg(doc.name) | safe }}
   </div>
   <div style="border-top: 1px solid #000; margin: 6px 0;"></div>
-  <div>GST/HST: {{ receipt_gst_number(doc.company) }}</div>
-  <div style="margin-top: 8px; font-weight: 700;">Return/Exchange Policy</div>
-  <div>ALL SALES ARE FINAL</div>
-  <div style="margin-top: 8px;">Thanks for supporting local makers.</div>
-  <div>Tag us on instagram @crafted.shop for 10% off your next purchase!</div>
+  {% if gst_number %}<div>GST/HST: {{ gst_number }}</div>{% endif %}
+  {% if rb.return_policy %}<div style="margin-top: 8px; font-weight: 700;">Return/Exchange Policy</div>
+  <div>{{ rb.return_policy | e }}</div>{% endif %}
+  {% if rb.tagline %}<div style="margin-top: 8px;">{{ rb.tagline | e }}</div>{% endif %}
+  {% if rb.promotion %}<div>{{ rb.promotion | e }}</div>{% endif %}
   {% if doc.remarks %}
     <div style="margin-top: 6px;">{{ doc.remarks }}</div>
   {% endif %}

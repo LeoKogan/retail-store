@@ -11,9 +11,6 @@ import frappe
 
 from retail_store.assets import retail_asset
 
-SCREEN_LOGO = "images/crafted_logo_full.svg"
-PRINT_LOGO = "images/crafted_logo_full.png"
-
 
 def _setting(doctype: str, field: str):
 	return frappe.db.get_single_value(doctype, field) or None
@@ -42,7 +39,7 @@ def current_company() -> str | None:
 
 
 def resolve_logo(company: str | None = None, pos_profile: str | None = None, for_print: bool = False) -> str:
-	"""Company logo, then Navbar Settings, then Website Settings, then the bundled logo."""
+	"""Company logo, then Navbar Settings, then Website Settings, then Retail Store Settings."""
 	if not company and pos_profile:
 		company = frappe.db.get_value("POS Profile", pos_profile, "company")
 	candidates = []
@@ -55,9 +52,20 @@ def resolve_logo(company: str | None = None, pos_profile: str | None = None, for
 		logo = _setting(doctype, "app_logo")
 		if logo and str(logo).strip():
 			return _printable(str(logo).strip()) if for_print else str(logo).strip()
+	screen = _setting("Retail Store Settings", "brand_logo") or ""
+	printed = (_setting("Retail Store Settings", "brand_print_logo") or screen) if for_print else ""
+	logo = (printed or screen if for_print else screen).strip()
+	if not logo:
+		return ""
 	if for_print:
-		return _data_uri(Path(frappe.get_app_path("retail_store", "public", *PRINT_LOGO.split("/"))).read_bytes(), PRINT_LOGO)
-	return retail_asset(SCREEN_LOGO)
+		if logo.startswith("/assets/retail_store/"):
+			path = _local_logo(logo)
+			if path:
+				return _data_uri(path.read_bytes(), logo)
+		return _printable(logo)
+	if logo.startswith("/assets/retail_store/"):
+		return retail_asset(logo[len("/assets/retail_store/"):])
+	return logo
 
 
 def _data_uri(content: bytes | str, name: str) -> str:
@@ -123,12 +131,20 @@ def _printable(logo: str) -> str:
 		return logo
 	if not parsed.scheme and parsed.netloc:
 		return (site.scheme or "https") + ":" + logo
-	return _data_uri(Path(frappe.get_app_path("retail_store", "public", *PRINT_LOGO.split("/"))).read_bytes(), PRINT_LOGO)
+	# Unsupported value: use only a separately configured print logo.
+	fallback = _setting("Retail Store Settings", "brand_print_logo") or _setting("Retail Store Settings", "brand_logo")
+	if fallback and fallback != logo:
+		path = _local_logo(fallback)
+		if path:
+			return _data_uri(path.read_bytes(), fallback)
+	return ""
 
 
 def website_brand(company: str | None = None) -> dict:
 	company = company or current_company()
-	alt = (frappe.db.get_value("Company", company, "company_name") if company else None) or "Crafted Goods"
+	from retail_store.site_branding import site_name
+
+	alt = (frappe.db.get_value("Company", company, "company_name") if company else None) or site_name()
 	return {"logo": resolve_logo(company), "alt": alt}
 
 

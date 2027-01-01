@@ -219,7 +219,12 @@ fixtures = [
 
 
 website_route_rules = [
+    # Online shop cart, checkout and thank-you page (retail_store/webshop).
+    {"from_route": "/cart", "to_route": "shop_cart"},
+    {"from_route": "/checkout", "to_route": "checkout"},
+    {"from_route": "/checkout-thanks", "to_route": "checkout_thanks"},
     {"from_route": "/staff", "to_route": "staff"},
+    {"from_route": "/cash-management", "to_route": "register"},
     {"from_route": "/register-display", "to_route": "register-display"},
     {"from_route": "/register/display", "to_route": "register-display"},
     {"from_route": "/register_display", "to_route": "register-display"},
@@ -228,6 +233,8 @@ website_route_rules = [
 # The old clock form was replaced by /clock.
 website_redirects = [
     {"source": r"/employee-clock-in-out(/.*)?", "target": "/clock"},
+    # Shoppers see orders, never the quotation pages of the old quote flow.
+    {"source": r"/quotations(/.*)?", "target": "/orders"},
 ]
 
 # Associates land on their clock-in page (/clock) right after login;
@@ -237,6 +244,7 @@ role_home_page = {
     "Store Associate": "clock",
     "Store Manager": "staff",
     "Sales Store Manager": "staff",
+    "Customer": "shop",
 }
 
 # Loyalty: earn points on the PRE-TAX amount. See retail_store/loyalty.py.
@@ -244,7 +252,16 @@ doc_events = {
     # Uppercase SKU rule: new Items get item_code (and name) in capital letters.
     "Item": {
         "before_insert": "retail_store.sku_case.before_insert",
-        "validate": "retail_store.sku_case.validate",
+        "validate": [
+            "retail_store.sku_case.validate",
+            # External POS ID link: a stored Item.product_id can never be changed,
+            # because syncs find the Item by this ID while both systems run.
+            "retail_store.item_product_id.validate_product_id_immutable",
+        ],
+    },
+    "Comment": {
+        "validate": "retail_store.pos.helcim_close_check.protect_audit",
+        "on_trash": "retail_store.pos.helcim_close_check.protect_audit",
     },
     "Helcim Transaction": {
         "before_save": "retail_store.pos.helcim.flag_discarded_sale_approval",
@@ -299,6 +316,7 @@ doc_events = {
         "validate": "retail_store.store_credit.validate_payment_entry",
     },
     "POS Closing Entry": {
+        "before_submit": "retail_store.pos.helcim_close_check.before_closing_submit",
         "validate": [
             "retail_store.pos.till_cash.adjust_pos_closing_entry",
             "retail_store.pos.register_discounts.add_closing_discount_summary",
@@ -316,6 +334,10 @@ auto_cancel_exempted_doctypes = ["Store Credit Entry"]
 
 # The POS sets a customer's loyalty program twice at once. See retail_store/loyalty.py.
 override_whitelisted_methods = {
+    # Guest cart and listings without hidden test items. See retail_store/webshop/cart.py.
+    "webshop.webshop.shopping_cart.cart.update_cart": "retail_store.webshop.cart.update_cart",
+    "webshop.webshop.api.get_product_filter_data": "retail_store.webshop.cart.get_product_filter_data",
+    "webshop.templates.pages.product_search.search": "retail_store.webshop.cart.search_products",
     "erpnext.accounts.doctype.sales_invoice.sales_invoice.set_loyalty_program": "retail_store.loyalty.set_loyalty_program",
     # Till staff can't read Address, and don't need to. See retail_store/pos/address.py.
     "frappe.contacts.doctype.address.address.get_address_display": "retail_store.pos.address.get_address_display",
@@ -323,6 +345,7 @@ override_whitelisted_methods = {
 }
 
 extend_doctype_class = {
+    "Item": ["retail_store.webshop.item.ItemPreviousVersionMixin"],
     "POS Invoice": ["retail_store.pos.address.TillAddressMixin"],
     "Sales Invoice": ["retail_store.pos.address.TillAddressMixin"],
 }
@@ -411,6 +434,9 @@ web_include_js = [
     "/assets/retail_store/js/web_desk_switch.js",
     "/assets/retail_store/js/retail_menu.js",
     "/assets/retail_store/js/shop_front.js",
+    "/assets/retail_store/js/shop_checkout.js",
+    "/assets/retail_store/js/shop_search.js",
+    "/assets/retail_store/js/shop_listing.js",
 ]
 
 # One menu for the web pages of the retail apps, by role. Other apps add entries with
@@ -421,6 +447,7 @@ update_website_context = [
 	"retail_store.assets.update_website_context",
 	"retail_store.branding.update_website_context",
 	"retail_store.shop_front.update_website_context",
+	"retail_store.webshop.portal.update_website_context",
 ]
 
 standard_portal_menu_items = [
@@ -471,10 +498,43 @@ ignore_links_on_delete = ["Store Inventory Count Line"]
 scheduler_events = {
     "cron": {
         "50 * * * *": ["retail_store.sales.fill_sales_from_till"],
+        # Sales emails and product health run a few minutes after the sales are filled in.
+        # Each one sends only when it is turned on in Retail Store Settings.
+        "5 * * * *": [
+            "retail_store.sales_reports.run_hourly",
+            "retail_store.product_health.run_hourly",
+        ],
     },
 }
 
 # The company's goal on the Sales Goals page.
 jinja = {
-    "methods": ["retail_store.assets.retail_asset", "retail_store.goals.get_company_goal", "retail_store.pos.receipt.code128_svg", "retail_store.branding.resolve_logo", "retail_store.pos.receipt.receipt_logo", "retail_store.pos.receipt.receipt_tax_label", "retail_store.pos.receipt.receipt_legal_name", "retail_store.pos.receipt.receipt_gst_number", "retail_store.pos.receipt.cashier_first_name", "retail_store.pos.receipt.receipt_datetime", "retail_store.pos.receipt.payment_datetime", "retail_store.pos.receipt.is_gift_receipt"],
+    "methods": ["retail_store.site_branding.retail_branding", "retail_store.assets.retail_asset", "retail_store.goals.get_company_goal", "retail_store.pos.receipt.code128_svg", "retail_store.branding.resolve_logo", "retail_store.pos.receipt.receipt_logo", "retail_store.pos.receipt.receipt_tax_label", "retail_store.pos.receipt.receipt_legal_name", "retail_store.pos.receipt.receipt_gst_number", "retail_store.pos.receipt.cashier_first_name", "retail_store.pos.receipt.receipt_datetime", "retail_store.pos.receipt.payment_datetime", "retail_store.pos.receipt.is_gift_receipt"],
+}
+
+# Guests opening / see the shop home. Logged-in users keep their own home page.
+before_request = ["retail_store.webshop.portal.set_guest_home"]
+on_session_creation = ["retail_store.webshop.portal.on_session_creation"]
+
+has_website_permission = {
+    "Sales Order": "retail_store.webshop.permissions.has_website_permission",
+    "Sales Invoice": "retail_store.webshop.permissions.has_website_permission",
+    "Delivery Note": "retail_store.webshop.permissions.has_website_permission",
+    "Payment Request": "retail_store.webshop.permissions.has_website_permission",
+    "Quotation": "retail_store.webshop.permissions.has_website_permission",
+}
+
+has_permission = {
+    "Sales Order": "retail_store.webshop.permissions.has_permission",
+    "Sales Invoice": "retail_store.webshop.permissions.has_permission",
+    "Delivery Note": "retail_store.webshop.permissions.has_permission",
+    "Payment Request": "retail_store.webshop.permissions.has_permission",
+    "Quotation": "retail_store.webshop.permissions.has_permission",
+}
+
+permission_query_conditions = {
+    "Sales Order": "retail_store.webshop.permissions.permission_query",
+    "Sales Invoice": "retail_store.webshop.permissions.permission_query",
+    "Delivery Note": "retail_store.webshop.permissions.permission_query",
+    "Payment Request": "retail_store.webshop.permissions.payment_request_query",
 }

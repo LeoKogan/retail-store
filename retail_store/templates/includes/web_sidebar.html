@@ -2,7 +2,7 @@
 {#- Replaces Frappe's website sidebar on the pages that show the retail menu (retail_store/menu.py). -#}
 {%- if retail_menu -%}
 <nav class="rs-menu rs-acc" aria-label="{{ _('Menu') }}">
-{%- if retail_brand %}
+{%- if retail_brand and retail_brand.logo %}
 	<div class="crafted-sidebar-brand"><img src="{{ retail_brand.logo }}" alt="{{ retail_brand.alt }}" width="160"></div>
 {%- endif %}
 	<button type="button" class="rs-menu-toggle" aria-expanded="false" aria-controls="rs-menu-items">
@@ -18,7 +18,7 @@
 			</summary>
 			<div class="rs-acc-children">
 			{% for item in section["items"] %}
-				<a href="{{ item.route | e }}"{% if item.active or item.title == "Cash management" %} class="{{ 'active' if item.active }}{{ ' rs-menu-nowrap' if item.title == "Cash management" }}"{% if item.active %} aria-current="page"{% endif %}{% endif %}{% if item.blank %} target="_blank" rel="noopener"{% endif %}>
+				<a href="{{ item.route | e }}"{% if item.active or item.title == "Cash management" or item.register_status %} class="{{ 'active' if item.active }}{{ ' rs-menu-nowrap' if item.title == "Cash management" }}{{ (' rs-menu-register-open' if item.register_status == 'open' else ' rs-menu-register-closed') if item.register_status }}"{% if item.active %} aria-current="page"{% endif %}{% endif %}{% if item.register_status %} data-register-menu="{{ item.register_status }}" title="{{ (_('Register open') if item.register_status == 'open' else _('Register closed')) | e }}" data-title-open="{{ _('Register open') | e }}" data-title-closed="{{ _('Register closed') | e }}"{% endif %}{% if item.blank %} target="_blank" rel="noopener"{% endif %}>
 					<span class="rs-acc-icon" aria-hidden="true">{{ item.icon | safe }}</span>
 					<span>{{ _(item.title) | e }}</span>
 				</a>

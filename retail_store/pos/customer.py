@@ -132,16 +132,19 @@ def quick_create_customer(
 	)
 	doc.insert()
 	if street or city:
+		from retail_store.site_branding import customer_defaults
+
+		defaults = customer_defaults(pos_profile)
 		address = frappe.get_doc(
 			{
 				"doctype": "Address",
 				"address_title": customer_name,
 				"address_type": "Shipping",
 				"address_line1": (street or "").strip() or city,
-				"city": (city or "").strip() or "Calgary",
+				"city": (city or "").strip() or defaults["city"],
 				"state": (state or "").strip() or None,
 				"pincode": (pincode or "").strip() or None,
-				"country": (country or "").strip() or "Canada",
+				"country": (country or "").strip() or defaults["country"],
 				"links": [{"link_doctype": "Customer", "link_name": doc.name}],
 			}
 		)

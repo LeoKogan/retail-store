@@ -76,6 +76,7 @@ class TestInventoryCount(IntegrationTestCase):
 			self.addCleanup(patcher.stop)
 		frappe.db.savepoint("count_test")
 		self.addCleanup(self.undo)
+		self.let_consigned_products_be_counted()
 		self.scans = 0
 		frappe.set_user(MANAGER)
 
@@ -85,6 +86,30 @@ class TestInventoryCount(IntegrationTestCase):
 				return original(*args, **kwargs)
 
 		return run
+
+	def let_consigned_products_be_counted(self):
+		"""A full count now holds consigned products that never moved in this warehouse.
+
+		The consignor app refuses to complete a count with consigned products while its stock
+		posting is off, or in a warehouse that is not one of its stores. These tests are about
+		the count itself, so they turn that posting on and make this warehouse a consignor store.
+		The savepoint puts the settings back.
+		"""
+		if not frappe.db.exists("DocType", "Consignor Settings"):
+			return
+		frappe.db.set_single_value("Consignor Settings", "enable_stock_posting", 1)
+		# The stores are the warehouses under the outlet group, or under Retail.
+		group = frappe.db.get_single_value("Consignor Settings", "outlet_warehouse_group") or frappe.db.get_value(
+			"Warehouse", {"warehouse_name": "Retail", "company": self.company, "is_group": 1}, "name"
+		)
+		if group:
+			# The consignor app finds the warehouses of a group by their tree positions.
+			bounds = frappe.db.get_value("Warehouse", group, ["lft", "rgt"], as_dict=True)
+			frappe.db.set_value(
+				"Warehouse", self.warehouse,
+				{"parent_warehouse": group, "lft": bounds.lft + 1, "rgt": bounds.lft + 2},
+			)
+		frappe.clear_cache()
 
 	def undo(self):
 		frappe.set_user("Administrator")
@@ -110,11 +135,64 @@ class TestInventoryCount(IntegrationTestCase):
 
 	# Starting
 
-	def test_full_count_loads_every_product_of_the_warehouse(self):
+	def codes(self, count):
+		return set(frappe.get_all(self.api.LINE, filters={"inventory_count": count}, pluck="item_code", limit_page_length=0))
+
+	def expected_full(self, include_inactive=False):
+		"""Enabled stock items that are not templates, plus disabled ones this warehouse has a stock record of."""
+		items = frappe.get_all(
+			"Item",
+			filters={"is_stock_item": 1, "has_variants": 0, "has_batch_no": 0, "has_serial_no": 0},
+			fields=["name", "disabled"],
+			limit_page_length=0,
+		)
+		bins = set(frappe.get_all("Bin", filters={"warehouse": self.warehouse}, pluck="item_code", limit_page_length=0))
+		return {i.name for i in items if include_inactive or not i.disabled or i.name in bins}
+
+	def test_full_count_loads_every_stock_product(self):
 		count = self.start()
-		rows = {r.item_code: r for r in self.api.list_lines(count)["rows"]}
-		self.assertEqual(set(rows), {"COUNT-A", "COUNT-B", "COUNT-C"})  # C has no stock left
+		self.assertEqual(self.codes(count), self.expected_full())
+		rows = {r.item_code: r for r in self.api.list_lines(count, search="COUNT-")["rows"]}
+		self.assertTrue({"COUNT-A", "COUNT-B", "COUNT-C", "COUNT-NEW"} <= set(rows))  # C has no stock left, NEW never had any
 		self.assertEqual((rows["COUNT-A"].expected_qty, rows["COUNT-A"].counted_qty), (5, None))
+		self.assertEqual(rows["COUNT-NEW"].expected_qty, 0)  # no stock record: expected 0
+
+	def test_full_count_keeps_disabled_products_that_have_a_stock_record(self):
+		frappe.db.set_value("Item", "COUNT-B", "disabled", 1)  # has stock here
+		frappe.db.set_value("Item", "COUNT-C", "disabled", 1)  # stock record at 0
+		frappe.set_user("Administrator")
+		gone = self.make_item("COUNT-GONE")  # disabled, and never in this warehouse
+		frappe.set_user(MANAGER)
+		frappe.db.set_value("Item", gone, "disabled", 1)
+		count = self.start()
+		codes = self.codes(count)
+		self.assertEqual(codes, self.expected_full())
+		self.assertTrue({"COUNT-B", "COUNT-C"} <= codes)
+		self.assertNotIn(gone, codes)
+		self.assertEqual(self.api.preview_count(self.store)["products"], len(codes))
+
+		with_inactive = self.start(include_inactive=1)
+		self.assertEqual(self.codes(with_inactive), self.expected_full(include_inactive=True))
+		self.assertIn(gone, self.codes(with_inactive))
+		self.assertEqual(self.api.preview_count(self.store, include_inactive=1)["products"], len(self.codes(with_inactive)))
+
+	def test_hiding_inactive_products_only_changes_the_list(self):
+		frappe.db.set_value("Item", "COUNT-B", "disabled", 1)
+		count = self.start()
+		shown = {r.item_code for r in self.api.list_lines(count, search="COUNT-", show_inactive=0)["rows"]}
+		self.assertIn("COUNT-A", shown)
+		self.assertNotIn("COUNT-B", shown)
+		self.assertIn("COUNT-B", {r.item_code for r in self.api.list_lines(count, search="COUNT-")["rows"]})
+		totals = self.api.get_count(count)
+		self.assertEqual((totals["products"], totals["inactive"], totals["inactive_counted"]), (len(self.codes(count)), 1, 0))
+		# Hidden or not, the review counts it, and says it is one of the products that go to 0.
+		self.scan(count, "COUNT-A", 5)
+		review = self.api.get_review(count)
+		self.assertEqual(review["totals"]["all"], totals["products"])
+		self.assertIn("COUNT-B", self.codes(count))
+		self.assertGreaterEqual(review["inactive_to_zero"], 1)
+		self.assertEqual(self.complete(count).status, "Completed")
+		self.assertEqual(self.stock("COUNT-B"), 0)
 
 	def test_partial_count_by_brand_and_product(self):
 		plan = {"brands": ["Count Blue"], "items": ["COUNT-NEW"]}
@@ -128,7 +206,8 @@ class TestInventoryCount(IntegrationTestCase):
 
 	def test_inactive_products_only_when_asked(self):
 		frappe.db.set_value("Item", "COUNT-B", "disabled", 1)
-		self.assertEqual(self.api.preview_count(self.store)["products"], 2)
+		# COUNT-B is disabled but still has a stock record here, so a full count keeps it.
+		self.assertIn("COUNT-B", self.codes(self.start()))
 		count = self.start(include_inactive=1)
 		self.scan(count, "COUNT-A", 5)
 		self.scan(count, "COUNT-B", 1)
@@ -211,11 +290,14 @@ class TestInventoryCount(IntegrationTestCase):
 		count = self.start()
 		self.scan(count, "COUNT-A", 4)
 		review = self.api.get_review(count)
-		self.assertEqual(review["totals"], {"uncounted": 2, "unmatched": 2, "matched": 0, "excluded": 0, "all": 3})
+		# Products with no stock record are in the count too, uncounted and expected 0, so they add to
+		# "all" and "uncounted" but change no difference.
+		extra = len(self.codes(count)) - 3
+		self.assertEqual(review["totals"], {"uncounted": 2 + extra, "unmatched": 2, "matched": 0, "excluded": 0, "all": 3 + extra})
 		self.assertEqual((review["units"], review["cost"], review["to_zero"]), (-4, -40, 1))
 		self.api.exclude(count, tab="uncounted")
 		review = self.api.get_review(count, "excluded")
-		self.assertEqual((review["totals"]["excluded"], review["to_zero"]), (2, 0))
+		self.assertEqual((review["totals"]["excluded"], review["to_zero"]), (2 + extra, 0))
 
 	def test_complete_corrects_counted_and_zeroes_uncounted(self):
 		count = self.start()
@@ -261,7 +343,7 @@ class TestInventoryCount(IntegrationTestCase):
 		frappe.set_user(MANAGER)
 		count = self.start()
 		self.scan(count, "COUNT-A", 5)
-		rows = {r.item_code: r.difference for r in self.api.get_review(count, "all")["rows"]}
+		rows = {r.item_code: r.difference for r in self.api.get_review(count, "all", search="COUNT-")["rows"]}
 		self.assertEqual(rows["COUNT-C"], 2)
 		self.complete(count)
 		self.assertEqual(self.stock("COUNT-C"), 0)

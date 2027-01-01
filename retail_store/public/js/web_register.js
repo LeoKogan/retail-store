@@ -14,6 +14,7 @@
     history: { filters: {}, start: 0, limit: 10, data: { rows: [], total: 0 }, tab: "all", expanded: null },
     close: { cashMode: "denom", counts: {}, cashTotal: "", counted: {}, note: "" },
     payAmount: "",
+    registerPick: null,
   };
 
   function emptyCart() {
@@ -146,6 +147,55 @@
     render();
   }
 
+  // The register chosen on this computer. It ends with the opening it was chosen for, so the
+  // page asks again at the next one. The customer display reads it too.
+  const REGISTER_KEY = "rs-register-choice";
+  function readRegisterChoice() {
+    try { return JSON.parse(localStorage.getItem(REGISTER_KEY) || "null"); } catch (e) { return null; }
+  }
+  function forgetRegister() {
+    state.registerPick = null;
+    localStorage.removeItem(REGISTER_KEY);
+  }
+  function rememberRegister() {
+    if (!state.boot.shift) return;
+    state.registerPick = null;
+    localStorage.setItem(REGISTER_KEY, JSON.stringify({ pos_profile: state.boot.pos_profile, opening: state.boot.shift.name }));
+  }
+  function bootArgs() {
+    if (state.registerPick) return { pos_profile: state.registerPick };
+    return readRegisterChoice() || {};
+  }
+  function registerPicker() {
+    const rows = state.boot.registers || [];
+    return '<p>Which register are you working on?</p><div class="rs-register-choices">' + rows.map((r) =>
+      '<button type="button" class="rs-btn rs-register-choice" data-register="' + esc(r.name) + '">' +
+      '<span><strong>' + esc(r.name) + '</strong>' + (r.store ? '<small>' + esc(r.store) + '</small>' : '') + '</span>' +
+      '<span class="rs-register-state"><span class="rs-status-badge ' + (r.open ? 'open">Open' : 'closed">Closed') + '</span>' +
+      (r.open ? '<small>Opened by ' + esc(r.opened_by) + ', ' + esc(formatRegisterTime(r.opened_at)) + '</small>' : '') +
+      '</span></button>').join("") + '</div>';
+  }
+  async function pickRegister(name) {
+    state.registerPick = name;
+    const url = new URL(location.href);
+    if (["open", "sell"].includes(url.searchParams.get("view"))) {
+      url.searchParams.delete("view");
+      history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+    // An open register goes straight to selling, a closed one to its opening count.
+    state.page = "sell";
+    await boot();
+  }
+  async function changeRegister() {
+    if (state.cardWait || state.cardStarting || !cartEmpty()) {
+      showRegisterError("Finish, park or discard this sale before changing the register.");
+      return;
+    }
+    forgetRegister();
+    state.page = "open";
+    await boot();
+  }
+
   function parkedKey() {
     return "rs-parked:" + ((state.boot && state.boot.pos_profile) || "register") + ":" + deviceId();
   }
@@ -243,6 +293,24 @@
     return s.message || "";
   }
 
+  function updateRegisterMenu(isOpen) {
+    if (typeof document === "undefined" || !document.querySelectorAll) return;
+    document.querySelectorAll("[data-register-menu]").forEach((link) => {
+      link.dataset.registerMenu = isOpen ? "open" : "closed";
+      link.classList.toggle("rs-menu-register-open", !!isOpen);
+      link.classList.toggle("rs-menu-register-closed", !isOpen);
+      link.title = isOpen ? (link.dataset.titleOpen || "Register open") : (link.dataset.titleClosed || "Register closed");
+    });
+  }
+
+  function syncRegisterMenu() {
+    if (!state.boot) return;
+    const s = state.boot.opening_status;
+    const isOpen = !!(state.boot.pos_profile && state.boot.shift &&
+      (s ? s.status === "ok" && !openingLocked() && !openingCrossedMidnight() : !openingLocked()));
+    updateRegisterMenu(isOpen);
+  }
+
   function setOpeningStatus(s) {
     if (!state.boot || !s) return false;
     const previous = state.boot.opening_status;
@@ -270,6 +338,7 @@
         checkOpeningStatus();
       }, delay);
     }
+    syncRegisterMenu();
     return wasLocked !== openingLocked() || !previous ||
       previous.status !== s.status || previous.opening !== s.opening ||
       previous.can_close !== s.can_close || previous.can_open !== s.can_open;
@@ -286,8 +355,10 @@
   }
 
   async function reloadOpeningBoot(previousLocked) {
-    const fresh = await callQuietOpening("retail_store.pos.register.get_boot", {});
+    const fresh = await callQuietOpening("retail_store.pos.register.get_boot",
+      state.boot && state.boot.pos_profile ? { pos_profile: state.boot.pos_profile } : bootArgs());
     state.boot = fresh;
+    rememberRegister();
     setOpeningStatus(fresh.opening_status);
     if (previousLocked && fresh.opening_status && fresh.opening_status.status === "ok") {
       clearInterruptedSale();
@@ -323,7 +394,7 @@
   }
 
   function checkOpeningStatus() {
-    if (!state.boot || !state.boot.opening_status) return Promise.resolve(null);
+    if (!state.boot || !state.boot.opening_status || state.boot.choose_register) return Promise.resolve(null);
     if (openingRequest) return openingRequest;
     const generation = openingGeneration;
     const request = (async () => {
@@ -520,14 +591,23 @@
   // Opening status: end
 
   async function boot() {
-    const nextBoot = await call("retail_store.pos.register.get_boot");
+    const nextBoot = await call("retail_store.pos.register.get_boot", bootArgs());
     const wasOpeningLocked = openingLocked();
     state.boot = nextBoot;
+    rememberRegister();
     acceptBootOpening(wasOpeningLocked);
     if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
     await refreshParked();
     await restoreCardDraft();
-    const view = new URLSearchParams(location.search).get("view");
+    const view = new URLSearchParams(location.search).get("view") ||
+      (location.pathname.replace(/[/]+$/, "") === "/cash-management" ? "cash" : "");
+    if (state.boot.choose_register && view !== "history") {
+      // Anything the address asks for, such as a return, follows once a register is chosen.
+      state.page = "open";
+      render();
+      loadOpenClose();
+      return;
+    }
     await loadReturnSource();
     if (view && ["sell", "open", "history", "cash"].includes(view)) state.page = view;
     else if (!state.boot.shift) state.page = "open";
@@ -746,19 +826,45 @@
   }
 
   function render() {
+    syncRegisterMenu();
     if (!state.boot) { root.innerHTML = "<p style='padding:24px'>Loading register…</p>"; return; }
+    if (state.boot.choose_register && !["open", "history", "cash"].includes(state.page)) {
+      state.page = "open";
+      setTimeout(loadOpenClose);
+    }
     if (state.page === "pay") { root.innerHTML = payScreen(); bind(); formatMoneyInputs(); paintCardModal(); paintOpeningLock(); return; }
     if (state.page === "done") {
       root.innerHTML = '<div class="rs-register-head">' + (state.boot.pos_profile ? '<p class="rs-profile-sub">' + esc(state.boot.pos_profile) + '</p>' : '') + '<span class="rs-status-badge ' + (state.boot.shift ? 'open' : 'closed') + '">' + (state.boot.shift ? 'Open' : 'Closed') + '</span></div>' + completionScreen();
+      addReprintButton(root.querySelector(":scope > .rs-register-head"));
       bindCompletion();
       paintCardModal(); paintOpeningLock();
       return;
     }
     const profile = state.boot.pos_profile ? ('<p class="rs-profile-sub">' + esc(state.boot.pos_profile) + '</p>') : '';
-    const badge = '<span class="rs-status-badge ' + (state.boot.shift ? 'open' : 'closed') + '">' + (state.boot.shift ? 'Open' : 'Closed') + '</span>';
+    const badge = state.boot.choose_register ? '' : '<span class="rs-status-badge ' + (state.boot.shift ? 'open' : 'closed') + '">' + (state.boot.shift ? 'Open' : 'Closed') + '</span>';
     root.innerHTML = '<div class="rs-register-head">' + profile + badge + '</div>' + `
       ${state.page === "sell" ? sellView() : `<section class="rs-page">${pageView()}</section>`}
       ${state.modal ? modalView() : ""}`;
+    const registerHead = root.querySelector(":scope > .rs-register-head");
+    if (registerHead && state.page === "sell" && state.boot.can_manage_cash && state.boot.shift) {
+      const cashButton = document.createElement("button");
+      cashButton.type = "button";
+      cashButton.className = "rs-link";
+      cashButton.id = "go-cash-management";
+      cashButton.textContent = "Cash management";
+      cashButton.onclick = openCashManagementFromRegister;
+      registerHead.appendChild(cashButton);
+    }
+    if (registerHead && state.boot.can_change_register && state.page !== "pay") {
+      const change = document.createElement("button");
+      change.type = "button";
+      change.className = "rs-link";
+      change.id = "change-register";
+      change.textContent = "Change register";
+      change.onclick = changeRegister;
+      registerHead.appendChild(change);
+    }
+    addReprintButton(registerHead);
     const page = root.querySelector(":scope > .rs-page");
     const title = page && page.querySelector(":scope > h1");
     if (page && state.page === "cash") page.classList.add("rs-cash-page");
@@ -1166,7 +1272,7 @@
   }
 
   function pageView() {
-    if (state.page === "open") return `<h1>${state.boot.shift ? "Close register" : "Open register"}</h1><div id="open-close">Loading…</div>`;
+    if (state.page === "open") return `<h1>${state.boot.choose_register ? "Choose a register" : state.boot.shift ? "Close register" : "Open register"}</h1><div id="open-close">Loading…</div>`;
     if (state.page === "history") return historyView();
     if (state.page === "cash") return `<h1>Cash management</h1><div id="cash-box">Loading…</div>`;
     if (state.page === "display") return `<h1>Customer display</h1>
@@ -1430,10 +1536,10 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       <p class="help">Add an email address to this profile so you can send your customer digital receipts and promotional emails.</p>` : ""}
       ${m.tab === "address" ? `<div class="rs-form-grid">
         <div><label>Street address</label><input id="c-street" placeholder="Start entering an address..."></div>
-        <div><label>City</label><input id="c-city" placeholder="Enter a city" value="Calgary"></div>
-        <div><label>Province</label><input id="c-state" placeholder="Select a province" value="AB"></div>
+        <div><label>City</label><input id="c-city" placeholder="Enter a city" value="${esc((state.boot.customer_address_defaults || {}).city || "")}"></div>
+        <div><label>Province</label><input id="c-state" placeholder="Select a province" value="${esc((state.boot.customer_address_defaults || {}).province || "")}"></div>
         <div><label>Postcode</label><input id="c-pin" placeholder="Enter a postcode"></div>
-        <div><label>Country</label><input id="c-country" value="Canada"></div>
+        <div><label>Country</label><input id="c-country" value="${esc((state.boot.customer_address_defaults || {}).country || "")}"></div>
       </div>` : ""}
       ${m.tab === "additional" ? `<div><label>Note</label><textarea id="c-note" placeholder="Enter a note for this customer"></textarea></div>` : ""}
       ${m.tab === "settings" ? `<p>Loyalty follows the customer's Loyalty Program in ERPNext after the customer is saved.</p>` : ""}
@@ -2350,6 +2456,182 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     }
   }
 
+  // Compact popups for opening, closing and managing cash. Each render creates a
+  // new page container, so a new visit opens the popup automatically.
+  const cashPopups = new WeakMap();
+  let closeExpanded = {};
+  let closeExpandedFor = null;
+
+  function cashPopupWrap(body, footer, mode, meta) {
+    const title = mode === "open" ? "Open register" : mode === "close" ? "Close register" : "Cash management";
+    return '<button type="button" class="rs-btn primary rs-cash-reopen">' + title + '</button>' +
+      '<div class="rs-overlay rs-cash-overlay"><div class="rs-modal rs-cash-popup rs-cash-popup-' + mode +
+      '" role="dialog" aria-modal="true" aria-label="' + title + '" tabindex="-1">' +
+      '<div class="rs-cash-popup-head"><h2>' + title + '</h2>' + (meta || "") + '</div>' +
+      '<div class="rs-cash-popup-body">' + body + '</div>' +
+      '<div class="rs-cash-popup-foot">' + footer + '</div></div></div>';
+  }
+
+  function cashFocusKey(el) {
+    if (!el || !el.getAttribute) return null;
+    if (el.id) return ["id", el.id];
+    for (const attr of ["data-denom", "data-count", "data-card-note", "data-card-ack", "data-close-more"]) {
+      if (el.hasAttribute(attr)) return [attr, el.getAttribute(attr)];
+    }
+    return null;
+  }
+
+  function cashVisible(el) {
+    return !el.disabled && !el.closest("[hidden]") && el.getClientRects().length > 0;
+  }
+
+  function bindCashPopup(box, mode, key, onDismiss) {
+    const overlay = box.querySelector(".rs-cash-overlay");
+    const dialog = box.querySelector(".rs-cash-popup");
+    const reopen = box.querySelector(".rs-cash-reopen");
+    const identity = mode + ":" + (key || "");
+    let ui = cashPopups.get(box);
+    const fresh = !ui || ui.identity !== identity;
+    // The caller captures focus before replacing the content.
+    const saved = ui && ui.saved;
+    if (fresh) {
+      ui = { identity: identity, dismissed: false };
+      cashPopups.set(box, ui);
+    }
+
+    const show = (visible) => {
+      ui.dismissed = !visible;
+      overlay.hidden = !visible;
+      reopen.hidden = visible;
+      if (visible) {
+        const page = box.closest(".rs-page") || box;
+        const notice = page.querySelector(".rs-inline-notice");
+        if (notice && !dialog.contains(notice)) dialog.prepend(notice);
+        dialog.focus({ preventScroll: true });
+      } else {
+        const notice = dialog.querySelector(".rs-inline-notice");
+        if (notice) box.appendChild(notice);
+        if (onDismiss) {
+          onDismiss();
+          return;
+        }
+        reopen.focus({ preventScroll: true });
+      }
+    };
+    reopen.onclick = () => show(true);
+    box.querySelectorAll("[data-cash-dismiss]").forEach((button) => {
+      button.onclick = () => {
+        // Commit a count that was typed before the cashier dismissed the popup.
+        commitCashDraft(box);
+        show(false);
+      };
+    });
+    overlay.hidden = ui.dismissed;
+    reopen.hidden = !ui.dismissed;
+
+    dialog.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        commitCashDraft(box);
+        show(false);
+        return;
+      }
+      if (e.key !== "Tab" || e.defaultPrevented) return;
+      const controls = Array.from(dialog.querySelectorAll(
+        'button, input, select, textarea, a[href], summary, [tabindex]:not([tabindex="-1"])'
+      )).filter(cashVisible);
+      if (!controls.length) { e.preventDefault(); return; }
+      const first = controls[0], last = controls[controls.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault(); first.focus();
+      }
+    });
+
+    if (!ui.dismissed) {
+      if (fresh) {
+        dialog.focus({ preventScroll: true });
+      } else if (saved && saved.focus) {
+        const target = Array.from(dialog.querySelectorAll("button, input, select, textarea, a")).find((el) => {
+          const k = cashFocusKey(el);
+          return k && k[0] === saved.focus[0] && k[1] === saved.focus[1];
+        });
+        if (target && cashVisible(target)) target.focus({ preventScroll: true });
+        else dialog.focus({ preventScroll: true });
+      }
+    }
+    if (saved && saved.cardNotes) {
+      dialog.querySelectorAll("[data-card-note]").forEach((el) => {
+        if (Object.prototype.hasOwnProperty.call(saved.cardNotes, el.dataset.cardNote)) {
+          el.value = saved.cardNotes[el.dataset.cardNote];
+        }
+      });
+    }
+    ui.saved = null;
+    return ui;
+  }
+
+  function saveCashPopup(box) {
+    const ui = cashPopups.get(box);
+    if (!ui) return;
+    const active = document.activeElement;
+    const cardNotes = {};
+    box.querySelectorAll("[data-card-note]").forEach((el) => {
+      if (el.value) cardNotes[el.dataset.cardNote] = el.value;
+    });
+    ui.saved = {
+      focus: active && box.contains(active) ? cashFocusKey(active) : null,
+      cardNotes: cardNotes,
+    };
+  }
+
+  function commitCashDraft(box) {
+    const active = document.activeElement;
+    if (active && box.contains(active) && active.matches("[data-denom]")) {
+      // Cancel hides the popup but keeps the count, as the previous page kept it in memory.
+      state.close.counts[active.dataset.denom] = Number(active.value || 0);
+      if (typeof active.refreshDenom === "function") active.refreshDenom();
+    }
+    const note = box.querySelector("#close-note");
+    if (note && active === note) state.close.note = note.value;
+  }
+
+  function closeItems(key, entries, limit) {
+    const expanded = !!closeExpanded[key];
+    // Showing one extra item is as compact as showing a button to reveal it.
+    if (entries.length <= limit + 1) return entries.join("");
+    return entries.map((html, index) => {
+      if (expanded || index < limit) return html;
+      return html.replace(/^<([a-z0-9]+)/i, '<$1 data-close-extra="' + key + '" hidden');
+    }).join("");
+  }
+
+  function closeMore(key, count, limit) {
+    if (count <= limit + 1) return "";
+    const expanded = !!closeExpanded[key];
+    return '<button type="button" class="rs-link rs-close-more" data-close-more="' + key +
+      '" aria-expanded="' + expanded + '">' +
+      (expanded ? "Show less" : "Show " + (count - limit) + " more") + '</button>';
+  }
+
+  function bindCloseLists(box) {
+    box.querySelectorAll("[data-close-more]").forEach((button) => {
+      button.onclick = () => {
+        const key = button.dataset.closeMore;
+        closeExpanded[key] = !closeExpanded[key];
+        const extras = Array.from(box.querySelectorAll("[data-close-extra]")).filter((el) => el.dataset.closeExtra === key);
+        extras.forEach((el) => { el.hidden = !closeExpanded[key]; });
+        button.setAttribute("aria-expanded", String(closeExpanded[key]));
+        box.querySelectorAll("[data-close-preview]").forEach((el) => {
+          if (el.dataset.closePreview === key) el.hidden = !!closeExpanded[key];
+        });
+        button.textContent = closeExpanded[key] ? "Show less" : (button.dataset.moreLabel || "Show " + extras.length + " more");
+      };
+    });
+  }
+
   function closePaymentRows(ctx) {
     return (ctx.modes || []).filter((m) => String(m.mode_of_payment || "").trim().toLowerCase() !== "exchange clearing");
   }
@@ -2357,41 +2639,55 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     return closePaymentRows(ctx).reduce((n, m) => n + Math.round((Number(m.expected_amount) || 0) * 100), 0) / 100;
   }
 
+  function cardAcknowledgementView(r, t) {
+    if (!t || !t.key) return "";
+    if (t.acknowledged) {
+      return '<div>Acknowledged by ' + esc(t.acknowledged_by) + ': ' + esc(t.acknowledgement_note) + '</div>';
+    }
+    if (!r.can_acknowledge_cards) return '<div>A Store Manager must acknowledge this with a note before closing.</div>';
+    return '<div class="rs-card-ack"><input type="text" class="form-control" maxlength="1000" data-card-note="' + esc(t.key) +
+      '" aria-label="Manager acknowledgement note" placeholder="Manager note (required)"> ' +
+      '<button type="button" class="rs-btn" data-card-ack="' + esc(t.key) + '">Acknowledge</button></div>';
+  }
+
   function helcimReconciliationView(r) {
     if (!r || (!r.available && !Number(r.register_total))) return "";
     let html = "<h3>Helcim reconciliation</h3>";
+    const offline = (r.card_check_issues || []).filter((i) => i.kind === "unavailable");
+    html += closeItems("offline", offline.map((i) =>
+      '<div class="rs-banner" role="alert"><strong>' + esc(i.warning) + '</strong>' + cardAcknowledgementView(r, i) + '</div>'
+    ), 1) + closeMore("offline", offline.length, 1);
     if (!r.available) html += '<div class="rs-banner" role="status">Helcim transaction records are not available. Check the card reader report.</div>';
     html += "<p>Helcim: " + esc(money(r.helcim_total)) + " · Register: " + esc(money(r.register_total)) + " · Matched: " + esc(r.matched_count || 0) + "</p>";
     let warnings = 0;
-    let items = "";
+    const entries = [];
     for (const t of r.unmatched_transactions || []) {
       warnings++;
-      const label = Number(t.amount) < 0 ? "Helcim refund with no matching register payment" : "Charged on Helcim but no matching submitted sale payment";
-      items += "<li>" + esc(label) + ": " + esc(money(t.amount)) + " · " + esc(t.transaction_id || t.transaction) +
-        (t.invoice ? " · " + esc(t.invoice) : "") + (t.time ? " · " + esc(formatRegisterTime(t.time)) : "") + "</li>";
+      const label = t.warning || (Number(t.amount) < 0 ? "Helcim refund with no matching register payment" : "Charged on Helcim but no matching submitted sale payment");
+      entries.push("<li>" + (t.warning ? "<strong>" + esc(label) + "</strong>" : esc(label)) + ": " + esc(money(t.amount)) + " · " + esc(t.transaction_id || t.transaction) +
+        (t.invoice ? " · " + esc(t.invoice) : "") + (t.time ? " · " + esc(formatRegisterTime(t.time)) : "") +
+        (t.key ? " · " + esc(t.status) + cardAcknowledgementView(r, t) : "") + "</li>");
     }
     for (const p of r.unmatched_payments || []) {
       warnings++;
-      items += "<li>Register card payment with no matching Helcim transaction: " + esc(money(p.amount)) + " · " + esc(p.invoice) +
-        (p.reference_no || p.transaction ? " · " + esc(p.reference_no || p.transaction) : "") + "</li>";
+      entries.push("<li>Register card payment with no matching Helcim transaction: " + esc(money(p.amount)) + " · " + esc(p.invoice) +
+        (p.reference_no || p.transaction ? " · " + esc(p.reference_no || p.transaction) : "") + "</li>");
     }
     for (const t of r.unresolved || []) {
       warnings++;
-      items += "<li>Helcim status unknown (" + esc(t.status) + "): " + esc(money(t.amount)) + " · " + esc(t.transaction) +
-        (t.invoice ? " · " + esc(t.invoice) : "") + ". Check the reader.</li>";
+      entries.push("<li>Helcim status unknown (" + esc(t.status) + "): " + esc(money(t.amount)) + " · " + esc(t.transaction) +
+        (t.invoice ? " · " + esc(t.invoice) : "") + ". Check the reader.</li>");
     }
-    if (warnings) html += '<div class="rs-banner" role="status"><strong>Card reconciliation warnings: ' + warnings + '</strong><ul>' + items + "</ul></div>";
-    else if (r.available) html += "<p>All Helcim transactions match the register.</p>";
+    if (warnings) html += '<div class="rs-banner" role="status"><strong>Card reconciliation warnings: ' + warnings + '</strong><ul>' + closeItems("cards", entries, 1) + "</ul>" + closeMore("cards", entries.length, 1) + "</div>";
+    else if (r.available && !r.card_check_warning) html += "<p>All Helcim transactions match the register.</p>";
     const manual = r.manual_cancellations || [];
     if (manual.length) {
-      html += '<div id="close-manual-cancellations"><h4>Manually cancelled card attempts</h4><ul>';
-      for (const t of manual) {
-        html += "<li>" + esc(t.transaction) + " · " + esc(money(t.amount)) +
-          (t.invoice ? " · " + esc(t.invoice) : "") + " · " + esc(t.note) +
-          " · " + esc(t.user) + " · " + esc(formatRegisterTime(t.time)) +
-          (t.status && t.status !== "Cancelled" ? " · Current status: " + esc(t.status) : "") + "</li>";
-      }
-      html += "</ul></div>";
+      const cancellations = manual.map((t) => "<li>" + esc(t.transaction) + " · " + esc(money(t.amount)) +
+        (t.invoice ? " · " + esc(t.invoice) : "") + " · " + esc(t.note) +
+        " · " + esc(t.user) + " · " + esc(formatRegisterTime(t.time)) +
+        (t.status && t.status !== "Cancelled" ? " · Current status: " + esc(t.status) : "") + "</li>");
+      html += '<div id="close-manual-cancellations"><h4>Manually cancelled card attempts (' + manual.length + ')</h4><ul>' +
+        closeItems("manual", cancellations, 0) + "</ul>" + closeMore("manual", cancellations.length, 0) + "</div>";
     }
     return html;
   }
@@ -2399,6 +2695,11 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
   async function loadOpenClose() {
     const box = root.querySelector("#open-close");
     if (!box) return;
+    if (state.boot.choose_register) {
+      box.innerHTML = registerPicker();
+      box.querySelectorAll("[data-register]").forEach((b) => b.onclick = () => pickRegister(b.dataset.register));
+      return;
+    }
     if (!state.boot.pos_profile) {
       box.innerHTML = "<p>No POS Profile is assigned to you. Ask a manager to add you to a register.</p>";
       return;
@@ -2410,88 +2711,145 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       box.innerHTML = "<p>" + esc(e.message || "The register could not be loaded.") + "</p>";
       return;
     }
+    saveCashPopup(box);
     if (ctx.mode === "open") {
-      box.innerHTML = `<div class="rs-banner">Count the opening float, then open the register.</div>
-        ${denomTable(ctx.denominations)}
-        <p>Opening float: <strong id="open-total">${money(0)}</strong></p>
-        <button class="rs-btn primary" id="do-open">Open register</button>`;
+      box.innerHTML = cashPopupWrap(
+        `<p class="rs-cash-popup-intro">Count the opening float, then open the register.</p>
+        <div class="rs-cash-running"><span>Opening float</span><strong id="open-total">${money(denomTotal(ctx.denominations))}</strong></div>
+        <div class="rs-cash-errors"></div>
+        ${denomTable(ctx.denominations)}`,
+        (state.boot.can_change_register ? '<button type="button" class="rs-btn" id="open-change-register">Change register</button>' : '') +
+        '<button type="button" class="rs-btn" data-cash-dismiss>Cancel</button>' +
+        '<button class="rs-btn primary" id="do-open">Open register</button>',
+        "open", '<span class="rs-cash-popup-meta">' + esc(ctx.pos_profile || "") + '</span>');
+      bindCashPopup(box, "open", ctx.pos_profile);
       bindDenom(ctx, "open");
+      const change = root.querySelector("#open-change-register");
+      if (change) change.onclick = changeRegister;
       root.querySelector("#do-open").onclick = async () => {
         const cash = (ctx.modes || []).find((m) => m.is_cash);
         const amounts = {};
         if (cash) amounts[cash.mode_of_payment] = denomTotal(ctx.denominations);
+        let opened = null;
         try {
-          await call("retail_store.pos.cash.open_register", { pos_profile: ctx.pos_profile, company: ctx.company, cash_amounts: amounts });
-          if (openingLocked()) {
-            const url = new URL(location.href);
-            if (url.searchParams.get("view") === "open") {
-              url.searchParams.delete("view");
-              history.replaceState(null, "", url.pathname + url.search + url.hash);
-            }
-            await boot();
-            if (!state.cardWait) { state.page = "sell"; render(); }
-          } else {
-            await boot();
+          opened = await call("retail_store.pos.cash.open_register", {
+            pos_profile: ctx.pos_profile, company: ctx.company, cash_amounts: amounts,
+            ...slipDetails(ctx, "open"),
+          });
+          updateRegisterMenu(true);
+          // Go to selling, not to the closing count this page shows for an open register.
+          const url = new URL(location.href);
+          if (url.searchParams.get("view") === "open") {
+            url.searchParams.delete("view");
+            history.replaceState(null, "", url.pathname + url.search + url.hash);
           }
+          if (!state.cardWait) state.page = "sell";
+          await boot();
         } catch (e) {
           const err = document.createElement("p");
           err.className = "rs-error";
           err.textContent = e.message || "The register could not be opened.";
-          box.prepend(err);
+          (box.querySelector(".rs-cash-errors") || box).prepend(err);
+        }
+        if (opened) {
+          await showRegisterSlip({ pos_profile: ctx.pos_profile, kind: "Opening", entry: opened.name || null });
         }
       };
       return;
     }
     state.close.ctx = ctx;
-    box.innerHTML = `
-      <div class="rs-banner">Close your register to finalize payments and sales for the day.</div>
-      <h3>Register details</h3>
-      <p>Outlet: ${esc(ctx.outlet)}<br>Register: ${esc(ctx.register)}<br>Closure #: ${esc(ctx.closure_number)}<br>Opening time: ${esc(formatRegisterTime(ctx.opening_time))}</p>
-      <h3>Count cash</h3>
-      <p>Enter the amount from the till.</p>
-      <div class="rs-toggle">
-        <button id="cash-total-mode" class="${state.close.cashMode === "total" ? "active" : ""}">Enter cash total only</button>
-        <button id="cash-denom-mode" class="${state.close.cashMode === "denom" ? "active" : ""}">Count cash by denomination</button>
-      </div>
-      ${state.close.cashMode === "denom" ? denomTable(ctx.denominations) : `<p><input id="cash-total-only" type="number" step="0.01" value="${esc(state.close.cashTotal)}"></p>`}
-      <p><strong>1 - CASH TOTAL</strong> <span id="cash-run">${money(cashCounted(ctx))}</span></p>
-      <h3>Payments summary</h3>
-      <p>Balance your register by entering the amount counted from the till and other payment terminals into the empty fields here.</p>
-      <p>${esc(ctx.expected_help || "")}</p>
-      <table class="rs-table">
-        <thead><tr><th>Payment types</th><th>Expected ($)</th><th>Counted ($)</th><th>Differences ($)</th></tr></thead>
-        <tbody>
-          ${closePaymentRows(ctx).map((m) => {
+    if (closeExpandedFor !== ctx.pos_opening_entry) {
+      closeExpanded = {};
+      closeExpandedFor = ctx.pos_opening_entry;
+    }
+    const payments = closePaymentRows(ctx);
+    const blind = !!ctx.blind_cash_count;
+    const paymentRows = payments.map((m) => {
             const counted = m.is_cash ? cashCounted(ctx) : (m.system_tracked ? m.expected_amount : (state.close.counted[m.mode_of_payment] ?? ""));
             const diff = m.system_tracked ? "-" : ((Number(counted) || 0) - Number(m.expected_amount)).toFixed(2);
+            if (blind) return '<tr><td>' + esc(m.mode_of_payment) + '</td><td>' +
+              (m.is_cash || m.system_tracked ? money(counted) : '<input data-count="' + esc(m.mode_of_payment) + '" value="' + esc(counted) + '">') +
+              '</td></tr>';
             return `<tr>
               <td>${esc(m.mode_of_payment)}</td>
               <td>${money(m.expected_amount)}</td>
               <td>${m.is_cash || m.system_tracked ? money(counted) : `<input data-count="${esc(m.mode_of_payment)}" value="${esc(counted)}">`}</td>
               <td>${diff}</td>
-            </tr>`;
-          }).join("")}
-          <tr><td>Totals</td><td>${money(ctx.expected_total != null ? ctx.expected_total : totalExpected(ctx))}</td><td>${money(totalCounted(ctx))}</td><td></td></tr>
-        </tbody>
-      </table>
-      ${ctx.exchange_clearing_warning ? `<div class="rs-banner" role="status">${esc(ctx.exchange_clearing_warning)}</div>` : ""}
-      <h3>Returns and exchanges</h3>
-      <p>Returns: ${esc(ctx.returns_count || 0)} · ${money(ctx.returns_total || 0)}</p>
-      <p>Exchanges: ${esc(ctx.exchanges_count || 0)} · ${money(ctx.exchanges_total || 0)}</p>
-      ${helcimReconciliationView(ctx.helcim_reconciliation)}
-      <h3>Closing summary</h3>
-      <h4 style="margin-bottom:8px">Discounts by cashier</h4>
-      <table class="rs-table" id="close-discounts">
-        <thead><tr><th>Cashier</th><th>Discounted sales</th><th>Manual</th><th>Promotions</th><th>Total discounts</th></tr></thead>
-        <tbody>
-          ${(ctx.discounts_by_cashier || []).map((d) => `<tr><td>${esc(d.cashier_name || d.cashier)}</td><td>${esc(d.discounted_sales)}</td><td>${money(d.manual_total || 0)}</td><td>${money(d.promo_total || 0)}</td><td>${money(d.discount_total)}</td></tr>`).join("") || '<tr><td colspan="5">No discounts this session.</td></tr>'}
-        </tbody>
-      </table>
-      ${openPriceCloseView(ctx)}
-      <label>Note</label>
-      <textarea id="close-note" placeholder="Type to add a register closure note">${esc(state.close.note)}</textarea>
-      <p><button class="rs-btn primary" id="do-close">Close register</button></p>`;
+            </tr>`;});
+    const discounts = ctx.discounts_by_cashier || [];
+    const discountRows = discounts.map((d) => `<tr><td>${esc(d.cashier_name || d.cashier)}</td><td>${esc(d.discounted_sales)}</td><td>${money(d.manual_total || 0)}</td><td>${money(d.promo_total || 0)}</td><td>${money(d.discount_total)}</td></tr>`);
+    const cashMode = payments.find((m) => m.is_cash);
+    const closeMeta = `<div class="rs-cash-popup-meta" title="Close your register to finalize payments and sales for the day.">
+      <span>Outlet: ${esc(ctx.outlet)}</span><span>Register: ${esc(ctx.register)}</span>
+      <span>Closure #: ${esc(ctx.closure_number)}</span><span>Opened: ${esc(formatRegisterTime(ctx.opening_time))}</span></div>`;
+    let closeBody = `
+      <div class="rs-close-layout">
+        <section class="rs-close-cash">
+          <div class="rs-close-section-head"><h3>Count cash</h3><span class="rs-cash-muted">Enter the amount from the till.</span></div>
+          <div class="rs-toggle">
+            <button id="cash-total-mode" class="${state.close.cashMode === "total" ? "active" : ""}">Enter cash total only</button>
+            <button id="cash-denom-mode" class="${state.close.cashMode === "denom" ? "active" : ""}">Count cash by denomination</button>
+          </div>
+          ${state.close.cashMode === "denom" ? denomTable(ctx.denominations) : '<p><input id="cash-total-only" type="number" inputmode="decimal" step="0.01" aria-label="Cash total" value="' + esc(state.close.cashTotal) + '"></p>'}
+          <div class="rs-cash-running"><strong>1 - CASH TOTAL</strong><strong id="cash-run">${money(cashCounted(ctx))}</strong></div>
+          ${cashMode && !blind ? '<p class="rs-close-cash-compare">Expected <strong>' + money(cashMode.expected_amount) + '</strong> · Difference <strong id="cash-run-diff">' + ((Number(cashCounted(ctx)) || 0) - Number(cashMode.expected_amount)).toFixed(2) + '</strong></p>' : ""}
+        </section>
+        <section class="rs-close-summary">
+          <div class="rs-close-section-head"><h3>Payments summary</h3>
+            <span class="rs-cash-muted rs-close-help" title="${esc("Balance your register by entering the amount counted from the till and other payment terminals into the empty fields here. " + (ctx.expected_help || ""))}">Enter till and terminal amounts</span></div>
+          <table class="rs-table rs-close-payments">
+            <thead><tr><th>Payment types</th>${blind ? "" : "<th>Expected ($)</th>"}<th>Counted ($)</th>${blind ? "" : "<th>Differences ($)</th>"}</tr></thead>
+            <tbody>
+              ${closeItems("payments", paymentRows, 4)}
+              <tr><td>Totals</td>${blind ? "" : '<td>' + money(ctx.expected_total != null ? ctx.expected_total : totalExpected(ctx)) + '</td>'}<td>${money(totalCounted(ctx))}</td>${blind ? "" : "<td></td>"}</tr>
+            </tbody>
+          </table>
+          ${closeMore("payments", paymentRows.length, 4)}
+          ${ctx.exchange_clearing_warning ? '<div class="rs-banner" role="status">' + esc(ctx.exchange_clearing_warning) + '</div>' : ""}
+          <div class="rs-close-inline"><strong>Returns and exchanges</strong>
+            <span>Returns: ${esc(ctx.returns_count || 0)}${blind ? "" : " · " + money(ctx.returns_total || 0)}</span>
+            <span>Exchanges: ${esc(ctx.exchanges_count || 0)}${blind ? "" : " · " + money(ctx.exchanges_total || 0)}</span></div>
+          ${helcimReconciliationView(ctx.helcim_reconciliation)}
+          <div class="rs-close-review">
+            <h3>Closing summary</h3>
+            <table class="rs-table" id="close-discounts">
+              <thead><tr><th>Discounts by cashier</th><th>Discounted sales</th><th>Manual</th><th>Promotions</th><th>Total discounts</th></tr></thead>
+              <tbody>
+                ${closeItems("discounts", discountRows, 1) || '<tr><td colspan="5">No discounts this session.</td></tr>'}
+              </tbody>
+            </table>
+            ${closeMore("discounts", discountRows.length, 1)}
+            ${openPriceCloseView(ctx)}
+          </div>
+        </section>
+      </div>`;
+    if (openingLocked()) closeBody = '<div class="rs-banner rs-opening-banner" role="alert">' + esc(openingMessage(state.boot.opening_status)) + '</div>' + closeBody;
+    box.innerHTML = cashPopupWrap(closeBody,
+      `<div class="rs-close-note"><label for="close-note">Note</label>
+        <textarea id="close-note" rows="1" placeholder="Type to add a register closure note">${esc(state.close.note)}</textarea></div>
+       <button type="button" class="rs-btn" data-cash-dismiss>Cancel</button>
+       <button class="rs-btn primary" id="do-close"${ctx.helcim_reconciliation && ctx.helcim_reconciliation.card_close_blocked ? ' disabled' : ''}>Close register</button>`,
+      "close", closeMeta);
     bindDenom(ctx, "close");
+    bindCloseLists(box);
+    bindCashPopup(box, "close", ctx.pos_opening_entry);
+    box.querySelectorAll("[data-card-ack]").forEach((button) => {
+      button.onclick = async () => {
+        const key = button.dataset.cardAck;
+        const input = Array.from(box.querySelectorAll("[data-card-note]")).find((el) => el.dataset.cardNote === key);
+        const value = input ? input.value.trim() : "";
+        if (!value) { rsAlert("Enter a note to acknowledge this card warning."); return; }
+        button.disabled = true;
+        try {
+          await call("retail_store.pos.helcim_close_check.acknowledge_close_card", {
+            pos_opening_entry: ctx.pos_opening_entry, issue: key, note: value,
+          });
+          await loadOpenClose();
+        } finally {
+          button.disabled = false;
+        }
+      };
+    });
     const tmode = root.querySelector("#cash-total-mode"); if (tmode) tmode.onclick = () => { state.close.cashMode = "total"; loadOpenClose(); };
     const dmode = root.querySelector("#cash-denom-mode"); if (dmode) dmode.onclick = () => { state.close.cashMode = "denom"; loadOpenClose(); };
     const totalOnly = root.querySelector("#cash-total-only"); if (totalOnly) totalOnly.oninput = () => { state.close.cashTotal = totalOnly.value; loadOpenClose(); };
@@ -2507,11 +2865,43 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       const cash_amounts = {};
       if (cash) cash_amounts[cash.mode_of_payment] = cashCounted(ctx);
       const other = {};
-      closePaymentRows(ctx).forEach((m) => { if (!m.is_cash) other[m.mode_of_payment] = m.system_tracked ? m.expected_amount : (state.close.counted[m.mode_of_payment] || m.expected_amount); });
-      await call("retail_store.pos.cash.close_register", {
-        pos_opening_entry: ctx.pos_opening_entry, cash_amounts, other_amounts: other, notes: state.close.note,
-      });
-      writeParked([]); state.boot.shift = null; state.page = "open"; await boot();
+      closePaymentRows(ctx).forEach((m) => { if (!m.is_cash) { const value = m.system_tracked ? m.expected_amount : (state.close.counted[m.mode_of_payment] || m.expected_amount); if (!blind || value != null) other[m.mode_of_payment] = value; } });
+      let closed;
+      try {
+        closed = await call("retail_store.pos.cash.close_register", {
+          pos_opening_entry: ctx.pos_opening_entry, cash_amounts, other_amounts: other, notes: state.close.note,
+          ...slipDetails(ctx, "close"),
+        });
+      } catch (e) {
+        // The final check may have found a new approval or lost contact with Helcim.
+        if (ctx.helcim_reconciliation && ctx.helcim_reconciliation.available) await loadOpenClose();
+        throw e;
+      }
+      forgetRegister();
+      writeParked([]); state.boot.shift = null; state.page = "open";
+      updateRegisterMenu(false);
+      const submittedCount = blind || (closed && closed.blind_cash_count) ? {
+        counted: closed && closed.counted_cash != null ? closed.counted_cash : (cash ? cash_amounts[cash.mode_of_payment] : 0)
+      } : null;
+      if (submittedCount) {
+        const dialog = box.querySelector(".rs-cash-popup-body");
+        if (dialog) dialog.innerHTML = countSubmittedView(submittedCount.counted);
+      }
+      try {
+        await boot();
+      } finally {
+        if (submittedCount) {
+          const confirmation = document.createElement("div");
+          confirmation.innerHTML = countSubmittedView(submittedCount.counted);
+          const header = root.querySelector(":scope > .rs-register-head");
+          if (header) header.after(confirmation.firstElementChild);
+          else root.prepend(confirmation.firstElementChild);
+        }
+        await showRegisterSlip({
+          pos_profile: ctx.pos_profile || state.boot.pos_profile,
+          ...(closed && closed.pos_closing_entry ? { kind: "Closing", entry: closed.pos_closing_entry } : {}),
+        }, submittedCount);
+      }
     };
   }
 
@@ -2530,22 +2920,119 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       (Number(g.count) === 1 ? 'line' : 'lines') + '</th><th>' + money(g.total) +
       '</th></tr></tfoot></table></div></div>'
     ).join("");
-    return '<section id="close-open-prices"><h4 style="margin-bottom:8px">Misc / open-price sales</h4>' +
-      (body || '<p>No misc / open-price sales this session.</p>') + '</section>';
+    if (!groups.length) return '<section id="close-open-prices"><div class="rs-close-inline"><h4>Misc / open-price sales</h4><span>No misc / open-price sales this session.</span></div></section>';
+    const count = groups.reduce((n, g) => n + Number(g.count || 0), 0);
+    const total = groups.reduce((n, g) => n + Number(g.total || 0), 0);
+    const firstGroup = groups.find((g) => (g.lines || []).length);
+    const first = firstGroup && firstGroup.lines[0];
+    const expanded = !!closeExpanded["open-prices"];
+    const preview = first ? '<div class="rs-close-inline rs-cash-muted" data-close-preview="open-prices"' + (expanded ? " hidden" : "") + '>' +
+      esc(firstGroup.cashier_name || firstGroup.cashier) + ' · ' + esc(first.invoice) + ' · ' +
+      esc(first.item_name || first.item_code) + ' · ' + esc(first.qty) + ' × ' + money(first.price) + '</div>' : "";
+    return '<section id="close-open-prices"><div class="rs-close-inline"><h4>Misc / open-price sales</h4>' +
+      '<span>' + esc(count) + (count === 1 ? ' line · ' : ' lines · ') + money(total) + '</span>' +
+      '<button type="button" class="rs-link rs-close-more" data-close-more="open-prices" data-more-label="Show details" aria-expanded="' + expanded + '">' +
+      (expanded ? "Show less" : "Show details") + '</button></div>' + preview +
+      '<div data-close-extra="open-prices"' + (expanded ? "" : " hidden") + '>' + body + '</div></section>';
   }
 
   function denomTable(denoms) {
-    return `<table class="rs-table"><thead><tr><th>Denomination</th><th>Quantity</th><th>Amount</th></tr></thead><tbody>
-      ${(denoms || []).filter((d) => Number(d.value) >= 0.05).map((d) => `<tr><td>${esc(d.label)}</td><td><input data-denom="${esc(d.key)}" type="number" min="0" value="${esc(state.close.counts[d.key] || 0)}"></td><td>${money((state.close.counts[d.key] || 0) * d.value)}</td></tr>`).join("")}
-    </tbody></table>`;
+    const visible = (denoms || []).filter((d) => Number(d.value) >= 0.05);
+    // The server identifies coins and bills; retain any other denomination types too.
+    const groups = [];
+    visible.forEach((d) => {
+      const kind = d.kind || "other";
+      let group = groups.find((g) => g.kind === kind);
+      if (!group) {
+        group = { kind: kind, rows: [] };
+        groups.push(group);
+      }
+      group.rows.push(d);
+    });
+    return '<div class="rs-denom-groups">' + groups.map((g) =>
+      '<section class="rs-denom-group"><h3>' + (g.kind === "coin" ? "Coins" : g.kind === "bill" ? "Bills" : "Other") + '</h3>' +
+      g.rows.map((d) => {
+        const amount = money((state.close.counts[d.key] || 0) * d.value);
+        return '<div class="rs-denom-row" title="' + esc(d.label + ": " + amount) + '">' +
+          '<span class="rs-denom-label">' + esc(d.label) + '</span>' +
+          '<input data-denom="' + esc(d.key) + '" type="number" inputmode="numeric" min="0" aria-label="' + esc(d.label) + ' quantity" value="' + esc(state.close.counts[d.key] || 0) + '">' +
+          '<span class="rs-denom-amount">' + amount + '</span></div>';
+      }).join("") + '</section>'
+    ).join("") + '</div>';
+  }
+  function bindSelectAll(inp) {
+    let selectOnRelease = false;
+    inp.addEventListener("pointerdown", () => { selectOnRelease = document.activeElement !== inp; });
+    inp.addEventListener("focus", () => inp.select());
+    inp.addEventListener("mouseup", (e) => {
+      if (!selectOnRelease) return;
+      selectOnRelease = false;
+      e.preventDefault();
+      inp.select();
+    });
+    inp.addEventListener("blur", () => { selectOnRelease = false; });
   }
   function bindDenom(ctx, which) {
-    root.querySelectorAll("[data-denom]").forEach((inp) => inp.onchange = () => {
-      state.close.counts[inp.dataset.denom] = Number(inp.value || 0);
-      if (which === "open") {
-        const tot = root.querySelector("#open-total"); if (tot) tot.textContent = money(denomTotal(ctx.denominations));
-        inp.closest("tr").querySelector("td:last-child").textContent = money((state.close.counts[inp.dataset.denom] || 0) * (ctx.denominations.find((d) => d.key === inp.dataset.denom) || {}).value);
-      } else loadOpenClose();
+    const box = root.querySelector("#open-close") || root;
+    box.querySelectorAll("[data-denom]").forEach((inp) => {
+      const row = inp.closest(".rs-denom-row");
+      const denom = ctx.denominations.find((d) => d.key === inp.dataset.denom) || {};
+      inp.refreshDenom = () => {
+        const amount = money((state.close.counts[inp.dataset.denom] || 0) * denom.value);
+        row.querySelector(".rs-denom-amount").textContent = amount;
+        row.title = denom.label + ": " + amount;
+        if (which === "open") {
+          const tot = root.querySelector("#open-total"); if (tot) tot.textContent = money(denomTotal(ctx.denominations));
+        } else {
+          const cash = root.querySelector("#cash-run"); if (cash) cash.textContent = money(cashCounted(ctx));
+          const mode = closePaymentRows(ctx).find((m) => m.is_cash);
+          const diff = root.querySelector("#cash-run-diff");
+          if (diff && mode) diff.textContent = ((Number(cashCounted(ctx)) || 0) - Number(mode.expected_amount)).toFixed(2);
+        }
+      };
+      inp.onchange = () => {
+        state.close.counts[inp.dataset.denom] = Number(inp.value || 0);
+        if (which === "open") inp.refreshDenom();
+        else loadOpenClose();
+      };
+      // Update the displayed running total while typing. Closing still rechecks the server on change.
+      inp.oninput = () => {
+        const key = inp.dataset.denom;
+        const existed = Object.prototype.hasOwnProperty.call(state.close.counts, key);
+        const previous = state.close.counts[key];
+        state.close.counts[key] = Number(inp.value || 0);
+        inp.refreshDenom();
+        if (which === "close") {
+          if (existed) state.close.counts[key] = previous;
+          else delete state.close.counts[key];
+        }
+      };
+      bindSelectAll(inp);
+      inp.onkeydown = (e) => {
+        if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key !== "Enter" && e.key !== "Tab") return;
+        const fields = Array.from(box.querySelectorAll("[data-denom]"));
+        const backward = e.key === "Tab" && e.shiftKey;
+        let next = fields[fields.indexOf(inp) + (backward ? -1 : 1)];
+        if (!next && e.key === "Enter") {
+          next = which === "open" ? box.querySelector("#do-open") :
+            (Array.from(box.querySelectorAll("[data-count]")).find(cashVisible) || box.querySelector("#close-note"));
+        }
+        if (!next) return;
+        e.preventDefault();
+        next.focus({ preventScroll: true });
+      };
+    });
+    box.querySelectorAll("#cash-total-only, [data-count]").forEach((inp) => {
+      if (inp.hasAttribute("data-count")) inp.setAttribute("inputmode", "decimal");
+      bindSelectAll(inp);
+      inp.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" || e.isComposing) return;
+        e.preventDefault();
+        const fields = Array.from(box.querySelectorAll("#cash-total-only, [data-count], #close-note")).filter(cashVisible);
+        const next = fields[fields.indexOf(inp) + 1];
+        if (next) next.focus({ preventScroll: true });
+      });
     });
   }
   function denomTotal(denoms) {
@@ -2563,6 +3050,139 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
   let cashSaving = false;
   let cashToastTimer = null;
 
+  // Opening and closing slips for an 80 mm receipt printer.
+  function slipDetails(ctx, which) {
+    if (!(ctx.modes || []).some((m) => m.is_cash)) return {};
+    if (which === "close" && state.close.cashMode !== "denom") return {};
+    const denominations = (ctx.denominations || []).filter((d) => Number(d.value) >= 0.05);
+    if (!denominations.length) return {};
+    const details = {};
+    denominations.forEach((d) => { details[d.key] = Number(state.close.counts[d.key] || 0); });
+    return { denomination_details: details };
+  }
+
+  function countSubmittedView(counted) {
+    return '<div class="rs-banner rs-count-submitted" role="status"><strong>Count submitted</strong> · Counted total: ' + esc(money(counted)) + '</div>';
+  }
+
+  async function showRegisterSlip(args, submittedCount) {
+    try {
+      const slip = await call("retail_store.pos.register_slip.get_slip", args);
+      if (!slip) {
+        rsAlert("There is no opening or closing slip to reprint for this register.");
+        return;
+      }
+      renderRegisterSlip(slip, submittedCount);
+    } catch (e) {
+      // call() already displays the error. Opening or closing itself is not undone.
+    }
+  }
+
+  function renderRegisterSlip(slip, submittedCount) {
+    const old = document.getElementById("rs-register-slip-host");
+    if (old) old.remove();
+    const previousFocus = document.activeElement;
+    const fmt = (value) => (Number(value) || 0).toLocaleString("en-CA", {
+      style: "currency", currency: slip.currency || (state.boot && state.boot.currency) || "CAD",
+    });
+    const line = (label, value, cls) => '<div class="rs-slip-line ' + (cls || "") + '"><span>' + esc(label) + '</span><span>' + esc(value) + '</span></div>';
+    const closing = slip.kind === "Closing";
+    let body = '<header class="rs-slip-store"><strong>' + esc(slip.store) + '</strong>' +
+      (slip.company && slip.company !== slip.store ? '<div>' + esc(slip.company) + '</div>' : '') +
+      (slip.address || []).map((a) => '<div>' + esc(a) + '</div>').join("") + '</header>' +
+      '<h3>' + (closing ? "Register closing slip" : "Register opening slip") + '</h3>' +
+      line("Register", slip.register || "") +
+      line("Store", slip.store || "") +
+      line("Cashier", slip.cashier || "") +
+      line("Date and time", slip.time || "") +
+      (closing ? line("Closing entry", slip.closing || "") + line("Opening entry", slip.opening || "") :
+        line("Opening entry", slip.opening || "")) +
+      '<h3>Cash count</h3>';
+    if (slip.has_denominations) {
+      const counted = (slip.denominations || []).filter((d) => Number(d.count));
+      body += counted.length ? counted.map((d) => line(d.label + " × " + d.count, fmt(d.amount))).join("") :
+        '<div>No coins or bills counted.</div>';
+    } else {
+      body += '<div>Total entered without a denomination breakdown.</div>';
+    }
+    if (!closing) {
+      body += line("Opening float", fmt(slip.counted), "rs-slip-total");
+    } else if (slip.blind_cash_count) {
+      body += line("Counted cash", fmt(slip.counted), "rs-slip-total") +
+        '<h3>Payments</h3>' +
+        '<table class="rs-slip-payments"><thead><tr><th>Method</th><th>Counted</th></tr></thead><tbody>' +
+        (slip.payments || []).map((p) => '<tr><td>' + esc(p.mode_of_payment) + '</td><td>' + esc(fmt(p.counted)) + '</td></tr>').join("") +
+        '</tbody></table>';
+      body += '<div class="rs-slip-signature">Cashier signature</div><div class="rs-slip-signature">Manager signature</div>';
+    } else {
+      const difference = Number(slip.difference) || 0;
+      const diffText = difference === 0 ? fmt(0) : fmt(Math.abs(difference)) + (difference < 0 ? " short" : " over");
+      body += line("Expected cash", fmt(slip.expected)) +
+        line("Counted cash", fmt(slip.counted)) +
+        line("Difference", diffText, "rs-slip-total") +
+        '<h3>Payments</h3>' +
+        '<table class="rs-slip-payments"><thead><tr><th>Method</th><th>Expected</th><th>Counted</th></tr></thead><tbody>' +
+        (slip.payments || []).map((p) => '<tr><td>' + esc(p.mode_of_payment) + '</td><td>' + esc(fmt(p.expected)) +
+          '</td><td>' + esc(fmt(p.counted)) + '</td></tr>').join("") +
+        '</tbody></table><h3>Cash movements</h3>' +
+        line("Cash in", fmt(slip.cash_in)) + line("Cash out", fmt(slip.cash_out));
+      if (slip.note) body += '<div class="rs-slip-note"><strong>Note:</strong> ' + esc(slip.note) + '</div>';
+      body += '<div class="rs-slip-signature">Cashier signature</div><div class="rs-slip-signature">Manager signature</div>';
+    }
+
+    const host = document.createElement("div");
+    host.id = "rs-register-slip-host";
+    host.className = "rs-slip-host rs-overlay";
+    host.innerHTML = '<div class="rs-slip-dialog" role="dialog" aria-modal="true" aria-label="' +
+      (closing ? "Register closing slip" : "Register opening slip") + '" tabindex="-1">' +
+      (submittedCount ? countSubmittedView(submittedCount.counted).replace('class="rs-banner', 'id="rs-count-submitted" class="rs-banner') : '') +
+      '<div class="rs-slip-preview"><article class="rs-register-slip">' + body + '</article></div>' +
+      '<div class="rs-slip-actions"><button type="button" class="rs-btn primary" id="rs-slip-print">Print</button>' +
+      '<button type="button" class="rs-btn" id="rs-slip-close">Close</button></div></div>';
+    document.body.appendChild(host);
+    const close = () => {
+      host.remove();
+      document.body.classList.remove("rs-printing-register-slip");
+      if (previousFocus && previousFocus.isConnected && !previousFocus.closest("[hidden]")) {
+        previousFocus.focus({ preventScroll: true });
+      } else {
+        const underlying = root.querySelector(".rs-cash-overlay:not([hidden]) .rs-cash-popup");
+        if (underlying) underlying.focus({ preventScroll: true });
+      }
+    };
+    host.querySelector("#rs-slip-close").onclick = close;
+    host.querySelector("#rs-slip-print").onclick = () => {
+      document.body.classList.add("rs-printing-register-slip");
+      try { window.print(); }
+      finally { document.body.classList.remove("rs-printing-register-slip"); }
+    };
+    host.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") { e.preventDefault(); close(); return; }
+      if (e.key === "Tab") {
+        const buttons = Array.from(host.querySelectorAll("button"));
+        const first = buttons[0], last = buttons[buttons.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !buttons.includes(document.activeElement))) {
+          e.preventDefault(); last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !buttons.includes(document.activeElement))) {
+          e.preventDefault(); first.focus();
+        }
+      }
+    });
+    host.querySelector("#rs-slip-print").focus({ preventScroll: true });
+  }
+
+  function addReprintButton(head) {
+    if (!head || !state.boot || !state.boot.pos_profile) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "rs-link";
+    button.id = "reprint-register-slip";
+    button.textContent = "Reprint last slip";
+    button.onclick = () => showRegisterSlip({ pos_profile: state.boot.pos_profile });
+    head.appendChild(button);
+  }
+
   function showCashToast(message) {
     const previous = document.getElementById("rs-cash-toast");
     if (previous) previous.remove();
@@ -2577,13 +3197,14 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     cashToastTimer = setTimeout(() => toast.remove(), 4000);
   }
 
-  async function loadCash() {
+  async function loadCash(dismissEmbedded) {
     const box = root.querySelector("#cash-box");
     if (!box) return;
     if (!state.boot.shift) {
       box.innerHTML = '<section class="rs-cash-card"><dl class="rs-cash-header"><div><dt>Register</dt><dd>' + esc(state.boot.pos_profile || "—") +
         '</dd></div><div><dt>Open shift</dt><dd>No open shift</dd></div><div><dt>Cashier</dt><dd>' + esc(state.boot.full_name || state.boot.user || "—") +
         '</dd></div></dl><p>Open the register before managing cash. <a href="/register?view=open">Open register</a></p></section>';
+      mountCashManagement(box, dismissEmbedded);
       return;
     }
     const opening = state.boot.shift.name;
@@ -2592,7 +3213,8 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       ctx = await call("retail_store.pos.till_cash.get_web_cash_management", { pos_opening_entry: opening });
     } catch (e) {
       box.innerHTML = '<section class="rs-cash-card"><p class="rs-error">' + esc(e.message || "Cash management could not be loaded.") + '</p><button type="button" class="rs-link" id="cash-retry">Try again</button></section>';
-      box.querySelector("#cash-retry").onclick = () => loadCash();
+      box.querySelector("#cash-retry").onclick = () => loadCash(dismissEmbedded);
+      mountCashManagement(box, dismissEmbedded);
       return;
     }
 
@@ -2616,7 +3238,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       '<div class="rs-cash-field"><label for="cash-reason">Reason</label>',
       '<select id="cash-reason" required aria-describedby="cash-reason-error"></select>',
       '<div class="rs-error" id="cash-reason-error" role="alert" hidden></div></div>',
-      '<div class="rs-cash-field"><label for="cash-note" id="cash-note-label">Note (optional)</label>',
+      '</div><div class="rs-cash-note-row"><div class="rs-cash-field"><label for="cash-note" id="cash-note-label">Note (optional)</label>',
       '<input id="cash-note" type="text" placeholder="Add a note" aria-describedby="cash-note-error">',
       '<div class="rs-error" id="cash-note-error" role="alert" hidden></div></div>',
       '</div>',
@@ -2649,6 +3271,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     const directionName = () => direction === "In" ? "Cash in" : "Cash out";
     const needsReceipt = (r) => !!(r && (Number(r.requires_note_or_receipt) || r.name === "Petty cash expense"));
     let direction = "In";
+    let showAllMovements = false;
 
     const signedMoney = (value) => {
       const n = Number(value) || 0;
@@ -2675,7 +3298,9 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       }
       const s = ctx.summary || {};
       const line = (label, value, cls) => '<div class="rs-cash-summary-row ' + (cls || "") + '"><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>';
-      find("#cash-summary").innerHTML = '<div class="rs-cash-summary-head"><h2>Cash drawer</h2><a href="/register?view=open">Close register</a></div><dl>' +
+      const blind = !!ctx.blind_cash_count;
+      find("#cash-summary").innerHTML = blind ? '<div class="rs-cash-summary-head"><h2>Cash drawer</h2><a href="/register?view=open">Close register</a></div><dl>' +
+        line("Opening float", money(s.opening_float)) + '</dl>' : '<div class="rs-cash-summary-head"><h2>Cash drawer</h2><a href="/register?view=open">Close register</a></div><dl>' +
         line("Opening float", money(s.opening_float)) +
         line("Cash sales", money(s.cash_sales)) +
         (Number(s.deposits) ? line("Layaway and on-account cash", signedMoney(s.deposits)) : "") +
@@ -2686,15 +3311,21 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         '</dl><p class="rs-cash-help">Cash sales are net of change and refunds.</p>';
 
       const movements = ctx.movements || [];
-      find("#cash-movements").innerHTML = '<h2>Cash movements this shift</h2><div class="rs-cash-table-wrap"><table class="rs-table rs-cash-table">' +
+      // The web cash endpoint returns the most recent movement first.
+      find("#cash-movements").innerHTML = '<div class="rs-cash-movements-head"><h2>Cash movements this shift</h2>' +
+        (movements.length > 5 ? '<button type="button" class="rs-link" id="cash-show-all" aria-expanded="' + showAllMovements + '">' +
+          (showAllMovements ? "Show last 5" : "Show all (" + movements.length + ")") + '</button>' : "") + '</div><div class="rs-cash-table-wrap"><table class="rs-table rs-cash-table">' +
         '<thead><tr><th>Time</th><th>Cash in/Cash out</th><th>Reason</th><th>Note</th><th class="rs-cash-number">Amount</th><th>Cashier</th></tr></thead><tbody>' +
-        (movements.map((m) => '<tr><td class="rs-cash-time" data-label="Time">' + esc(formatInvoiceTime(m)) + '</td><td data-label="Type">' + badge(m.direction) +
+        ((showAllMovements ? movements : movements.slice(0, 5)).map((m) => '<tr><td class="rs-cash-time" data-label="Time">' + esc(formatInvoiceTime(m)) + '</td><td data-label="Type">' + badge(m.direction) +
           '</td><td data-label="Reason">' + esc(m.reason) + '</td><td data-label="Note">' + (m.note ? esc(m.note) : (m.receipt_attachment ? "" : "—")) +
           receiptLink(m.receipt_attachment) +
           '</td><td class="rs-cash-number" data-label="Amount">' + esc(signedMoney(m.direction === "In" ? Math.abs(Number(m.amount)) : -Math.abs(Number(m.amount)))) +
           '</td><td data-label="Cashier">' + esc(m.cashier_name || m.posted_by) + '</td></tr>').join("") ||
           '<tr><td colspan="6" class="rs-cash-empty">No cash movements recorded during this shift.</td></tr>') +
-        '</tbody><tfoot><tr><th colspan="4">Net total</th><th class="rs-cash-number" id="cash-net">' + esc(signedMoney(ctx.net_movement)) + '</th><th></th></tr></tfoot></table></div>';
+        '</tbody>' + (blind ? "" : '<tfoot><tr><th colspan="4">Net total</th><th class="rs-cash-number" id="cash-net">' + esc(signedMoney(ctx.net_movement)) + '</th><th></th></tr></tfoot>') + '</table></div>';
+      const showAll = find("#cash-show-all");
+      if (showAll) showAll.onclick = () => { showAllMovements = !showAllMovements; drawDetails(); };
+      box.querySelectorAll(".rs-cash-summary-head a").forEach((link) => bindCashCloseLink(link));
     }
 
     function setError(field, message) {
@@ -2899,6 +3530,82 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     drawDetails();
     setBusy(cashSaving);
     formatMoneyInputs();
+    mountCashManagement(box, dismissEmbedded);
+  }
+
+  // Open cash management over the current register screen, preserving the cart.
+  function openCashManagementFromRegister() {
+    if (state.cardWait || state.cardStarting || state.page === "pay") {
+      showRegisterError("Finish the card payment or return to the cart first.");
+      return;
+    }
+    const existing = root.querySelector("#cash-box");
+    if (existing) {
+      const reopen = existing.querySelector(".rs-cash-reopen");
+      if (reopen && !reopen.hidden) reopen.click();
+      return;
+    }
+    if (cashSaving) return;
+    const previousFocus = document.activeElement;
+    const host = document.createElement("div");
+    host.id = "cash-box";
+    host.className = "rs-cash-embedded";
+    host.innerHTML = '<p>Loading…</p>';
+    root.appendChild(host);
+    loadCash(() => {
+      if (cashSaving) {
+        rsAlert("Wait for the cash movement to finish recording.");
+        const hostNow = host;
+        const overlay = hostNow.querySelector(".rs-cash-overlay");
+        const ui = cashPopups.get(hostNow);
+        if (overlay && ui) {
+          ui.dismissed = false;
+          overlay.hidden = false;
+          hostNow.querySelector(".rs-cash-reopen").hidden = true;
+        }
+        return;
+      }
+      host.remove();
+      if (previousFocus && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
+    });
+  }
+
+  function mountCashManagement(box, dismissEmbedded) {
+    const fields = box.querySelector(".rs-cash-fields");
+    if (fields) {
+      const noteField = box.querySelector("#cash-note").closest(".rs-cash-field");
+      const actions = box.querySelector(".rs-cash-actions");
+      const row = document.createElement("div");
+      row.className = "rs-cash-note-row";
+      fields.after(row);
+      row.appendChild(noteField);
+      row.appendChild(actions);
+    }
+    const content = Array.from(box.childNodes);
+    box.innerHTML = cashPopupWrap("", '<button type="button" class="rs-btn" data-cash-dismiss>Close</button>', "manage", "");
+    const dialog = box.querySelector(".rs-cash-popup");
+    const body = dialog.querySelector(".rs-cash-popup-body");
+    if (content[0] && content[0].nodeType === 1 && content[0].querySelector(".rs-cash-header")) {
+      const header = content.shift();
+      const details = header.querySelector(".rs-cash-header");
+      dialog.querySelector(".rs-cash-popup-head").appendChild(details);
+      if (header.textContent.trim()) content.unshift(header);
+    }
+    content.forEach((node) => body.appendChild(node));
+    box.querySelectorAll(".rs-cash-summary-head a").forEach((link) => bindCashCloseLink(link));
+    bindCashPopup(box, "manage", state.boot.shift && state.boot.shift.name, dismissEmbedded);
+  }
+
+  function bindCashCloseLink(link) {
+    link.onclick = (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      if (cashSaving) { rsAlert("Wait for the cash movement to finish recording."); return; }
+      state.page = "open";
+      state.modal = null;
+      render();
+      loadOpenClose();
+    };
   }
 
   function val(sel) { const el = root.querySelector(sel); return el ? el.value : ""; }
@@ -2912,6 +3619,34 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       });
     });
   }
+
+  document.addEventListener("click", (e) => {
+    if (!state.boot || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const link = e.target.closest && e.target.closest(".rs-menu a");
+    if (!link) return;
+    const href = link.getAttribute("href");
+    let page = null;
+    if (href === "/register?view=cash" || href === "/cash-management") page = "cash";
+    else if (href === "/register?view=open") page = "open";
+    if (!page) return;
+    e.preventDefault();
+    if (state.cardWait || state.cardStarting || cashSaving) {
+      showRegisterError("Finish the current payment or cash movement first.");
+      return;
+    }
+    if (page === "cash" && state.page === "sell") {
+      openCashManagementFromRegister();
+      return;
+    }
+    if (page === "cash" && state.page === "pay") {
+      showRegisterError("Finish the payment or return to the cart first.");
+      return;
+    }
+    state.page = page;
+    state.modal = null;
+    render();
+    if (page === "cash") loadCash(); else loadOpenClose();
+  });
 
   boot().catch((e) => { root.innerHTML = "<p style='padding:24px'>" + esc(e.message) + "</p>"; });
 })();

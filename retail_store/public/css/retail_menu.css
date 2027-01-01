@@ -65,3 +65,7 @@ body:has(.rs-menu) { background: var(--bg-color); }
 @media (min-width: 861px) {
   .sidebar-column:has(> .rs-menu) { flex-basis: 220px; width: 220px; }
 }
+
+/* Sell shows whether the current user's register is open today. */
+body .rs-menu .rs-menu-items a.rs-menu-register-open { color: var(--text-on-green, var(--green-700, var(--green-600))); }
+body .rs-menu .rs-menu-items a.rs-menu-register-closed { color: var(--text-muted, var(--gray-500)); }

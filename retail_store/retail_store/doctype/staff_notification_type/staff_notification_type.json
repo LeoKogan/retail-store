@@ -1,0 +1,73 @@
+{
+ "actions": [],
+ "creation": "2026-12-31 10:30:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "notification_name",
+  "description",
+  "allowed_roles",
+  "also_send_to"
+ ],
+ "fields": [
+  {
+   "fieldname": "notification_name",
+   "fieldtype": "Data",
+   "label": "Notification",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description",
+   "description": "Shown to staff on My Notifications."
+  },
+  {
+   "fieldname": "allowed_roles",
+   "fieldtype": "Table",
+   "label": "Allowed Roles",
+   "options": "Staff Notification Access",
+   "description": "Staff with these roles can choose this notification by the allowed methods. Roles are checked again when it is sent."
+  },
+  {
+   "fieldname": "also_send_to",
+   "fieldtype": "Small Text",
+   "label": "Also send to",
+   "description": "Shared mailboxes that also receive this report by email. Separate addresses with commas or lines."
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-31 10:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Store",
+ "name": "Staff Notification Type",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1
+  },
+  {
+   "role": "Store Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "autoname": "field:notification_name",
+ "naming_rule": "By fieldname",
+ "allow_rename": 0
+}

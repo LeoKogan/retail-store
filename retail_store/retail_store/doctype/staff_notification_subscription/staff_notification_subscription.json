@@ -1,0 +1,119 @@
+{
+ "actions": [],
+ "creation": "2026-12-31 10:30:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "user",
+  "employee",
+  "enabled",
+  "contact_column",
+  "email",
+  "mobile",
+  "custom_mobile",
+  "notifications_section",
+  "subscriptions",
+  "delivery_note"
+ ],
+ "fields": [
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "User",
+   "options": "User",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "options": "Employee",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "contact_column",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "email",
+   "fieldtype": "Data",
+   "label": "Email",
+   "options": "Email",
+   "read_only": 1,
+   "description": "Taken from the user account."
+  },
+  {
+   "fieldname": "mobile",
+   "fieldtype": "Data",
+   "label": "Mobile",
+   "options": "Phone",
+   "description": "The Employee's cell number, unless the number was changed for notifications."
+  },
+  {
+   "fieldname": "custom_mobile",
+   "fieldtype": "Check",
+   "label": "Use a different number for notifications",
+   "description": "Off: use the Employee's current cell number."
+  },
+  {
+   "fieldname": "notifications_section",
+   "fieldtype": "Section Break",
+   "label": "Notifications"
+  },
+  {
+   "fieldname": "subscriptions",
+   "fieldtype": "Table",
+   "label": "Notifications",
+   "options": "Staff Notification Subscription Item"
+  },
+  {
+   "fieldname": "delivery_note",
+   "fieldtype": "Small Text",
+   "label": "Last Delivery Note",
+   "read_only": 1,
+   "description": "Filled in when a report was skipped because contact details were missing."
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-31 10:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retail Store",
+ "name": "Staff Notification Subscription",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1
+  },
+  {
+   "role": "Store Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "autoname": "field:user",
+ "naming_rule": "By fieldname",
+ "title_field": "user"
+}

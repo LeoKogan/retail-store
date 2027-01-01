@@ -119,6 +119,42 @@ def get_opening_status(pos_profile: str | None = None) -> dict:
 	return opening_status(shift, pos_profile)
 
 
+def menu_register_is_open() -> bool:
+	"""Cheap status for the staff menu: the same shared register, only while today's opening is usable."""
+	from retail_store.pos.register import _open_shift
+
+	shift = _open_shift()
+	if not shift or not shift.get("pos_profile") or not shift.get("period_start_date"):
+		return False
+	opening = frappe.db.get_value(
+		"POS Opening Entry", shift.get("name"),
+		["docstatus", "status", "pos_profile", "pos_closing_entry"], as_dict=True,
+	)
+	if (
+		not opening or opening.get("docstatus") != 1 or opening.get("status") != "Open"
+		or opening.get("pos_closing_entry") or opening.get("pos_profile") != shift.get("pos_profile")
+	):
+		return False
+	if getdate(shift.get("period_start_date")) != getdate(now_datetime()):
+		return False
+	if frappe.db.exists("POS Closing Entry", {"pos_opening_entry": shift.get("name"), "docstatus": 1}):
+		return False
+
+	# Use the same ERPNext validation as the register for today's opening.
+	from erpnext.accounts.doctype.sales_invoice.sales_invoice import SalesInvoice
+
+	probe = SimpleNamespace(pos_profile=shift.get("pos_profile"), set_posting_time=0)
+	muted = frappe.flags.mute_messages
+	frappe.flags.mute_messages = True
+	try:
+		SalesInvoice.validate_pos_opening_entry(probe)
+	except frappe.ValidationError:
+		return False
+	finally:
+		frappe.flags.mute_messages = muted
+	return True
+
+
 def require_current_opening(pos_profile: str | None, shift=None, shift_loaded: bool = False):
 	"""Refuse register actions on an outdated opening. Each endpoint keeps its existing missing-opening rule."""
 	if not pos_profile:

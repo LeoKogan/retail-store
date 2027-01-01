@@ -1,6 +1,6 @@
 """Cash is the default payment method on every register.
 
-A store with its own cash method (Set Up Stores makes one, such as "CFM West Cash") uses that.
+A store with its own cash method (Set Up Stores makes one, such as "Main Street Cash") uses that.
 """
 
 import frappe

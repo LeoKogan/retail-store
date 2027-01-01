@@ -1,0 +1,241 @@
+{
+ "actions": [],
+ "creation": "2026-12-31 12:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "enable_shipping",
+  "shipping_label",
+  "column_break_main",
+  "handling_fee",
+  "shipping_income_account",
+  "origin_section",
+  "origin_store",
+  "origin_postal_code",
+  "zones_section",
+  "zones_help",
+  "package_section",
+  "default_package_weight_kg",
+  "default_item_weight_kg",
+  "column_break_package",
+  "box_length_cm",
+  "box_width_cm",
+  "box_height_cm",
+  "canada_post_section",
+  "canada_post_enabled",
+  "canada_post_environment",
+  "canada_post_customer_number",
+  "column_break_cp",
+  "canada_post_username",
+  "canada_post_password",
+  "canada_post_contract_number",
+  "outside_section",
+  "outside_area_action",
+  "outside_area_rate",
+  "rates_section",
+  "example_note",
+  "rates"
+ ],
+ "fields": [
+  {
+   "fieldname": "enable_shipping",
+   "label": "Offer Shipping at Checkout",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
+   "fieldname": "shipping_label",
+   "label": "Shipping Label",
+   "fieldtype": "Data",
+   "default": "Shipping",
+   "description": "Shown to shoppers at checkout."
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "handling_fee",
+   "label": "Handling Fee",
+   "fieldtype": "Currency",
+   "description": "Optional. Added to every shipping price, including free shipping. Leave 0 for none."
+  },
+  {
+   "fieldname": "shipping_income_account",
+   "label": "Shipping Income Account",
+   "fieldtype": "Link",
+   "options": "Account",
+   "description": "Account that shipping charges post to. Leave empty to use the account found or created by the shop setup."
+  },
+  {
+   "fieldname": "origin_section",
+   "label": "Ships From",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "origin_store",
+   "label": "Origin Store",
+   "fieldtype": "Select",
+   "options": "CFM West\nLake Bonavista",
+   "default": "CFM West",
+   "description": "Distance is measured from this store's postal code."
+  },
+  {
+   "fieldname": "origin_postal_code",
+   "label": "Origin Postal Code",
+   "fieldtype": "Data",
+   "description": "Filled from the origin store. Change it only to ship from a different address."
+  },
+  {
+   "fieldname": "zones_section",
+   "label": "Shipping Zones",
+   "fieldtype": "Section Break",
+   "description": "Zones are lists of provinces and territories. Manage them in the Webshop Shipping Zone list. Each rate below belongs to a zone."
+  },
+  {
+   "fieldname": "zones_help",
+   "fieldtype": "HTML",
+   "options": "<p>Manage zones in <a href=\"/desk/webshop-shipping-zone\">Webshop Shipping Zone</a>. Each rate below belongs to a zone and has a service name, such as Standard or Express.</p>"
+  },
+  {
+   "fieldname": "package_section",
+   "label": "Package Weight and Size",
+   "fieldtype": "Section Break",
+   "description": "Used by weight bands and Canada Post rates."
+  },
+  {
+   "fieldname": "default_package_weight_kg",
+   "label": "Default Package Weight (kg)",
+   "fieldtype": "Float",
+   "default": "0.1",
+   "description": "Weight of the box and packing, added to the items."
+  },
+  {
+   "fieldname": "default_item_weight_kg",
+   "label": "Default Item Weight (kg)",
+   "fieldtype": "Float",
+   "default": "0.5",
+   "description": "Used for each item that has no weight on its Item record."
+  },
+  {
+   "fieldname": "column_break_package",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "box_length_cm",
+   "label": "Default Box Length (cm)",
+   "fieldtype": "Float",
+   "default": "30"
+  },
+  {
+   "fieldname": "box_width_cm",
+   "label": "Default Box Width (cm)",
+   "fieldtype": "Float",
+   "default": "20"
+  },
+  {
+   "fieldname": "box_height_cm",
+   "label": "Default Box Height (cm)",
+   "fieldtype": "Float",
+   "default": "15"
+  },
+  {
+   "fieldname": "canada_post_section",
+   "label": "Canada Post",
+   "fieldtype": "Section Break",
+   "description": "Live rates from the Canada Post Get Rates API. Leave disabled until the API keys are entered."
+  },
+  {
+   "fieldname": "canada_post_enabled",
+   "label": "Enable Canada Post Live Rates",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "canada_post_environment",
+   "label": "Canada Post Environment",
+   "fieldtype": "Select",
+   "options": "Development\nProduction",
+   "default": "Development"
+  },
+  {
+   "fieldname": "canada_post_customer_number",
+   "label": "Canada Post Customer Number",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "column_break_cp",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "canada_post_username",
+   "label": "Canada Post API Username",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "canada_post_password",
+   "label": "Canada Post API Password",
+   "fieldtype": "Password"
+  },
+  {
+   "fieldname": "canada_post_contract_number",
+   "label": "Canada Post Contract Number (optional)",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "outside_section",
+   "label": "Outside Covered Area",
+   "fieldtype": "Section Break",
+   "description": "Used when no enabled rate matches the distance and order amount, or the postal code is not in the postal code list."
+  },
+  {
+   "fieldname": "outside_area_action",
+   "label": "When No Rate Matches",
+   "fieldtype": "Select",
+   "options": "Use fallback rate\nShipping not available",
+   "default": "Use fallback rate"
+  },
+  {
+   "fieldname": "outside_area_rate",
+   "label": "Fallback Shipping Price",
+   "fieldtype": "Currency"
+  },
+  {
+   "fieldname": "rates_section",
+   "label": "Shipping Rates",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "example_note",
+   "fieldtype": "HTML",
+   "options": "<p><b>Example prices.</b> Pickup at store is free. Local delivery in Calgary, Canada-wide shipping and USA-wide shipping were seeded with example prices in CAD. Edit the Shipping Price of each rate. Earlier zone rates are kept here and are disabled unless staff changed them.</p><p><b>Example zones and rates.</b> The zones and rates below were seeded as examples so shipping can be tested. They are not carrier prices. Edit them to the rates Crafted Goods wants to charge.</p><p>Each rate belongs to a zone and has a service name. Rate types: flat, order-amount bands, weight bands, distance bands, local delivery, and Canada Post live rates. Distance uses the centre of the shopper's postal code area (first 3 characters). Postal code areas: GeoNames (www.geonames.org), CC BY 4.0.</p>"
+  },
+  {
+   "fieldname": "rates",
+   "label": "Rates",
+   "fieldtype": "Table",
+   "options": "Webshop Shipping Rate"
+  }
+ ],
+ "issingle": 1,
+ "module": "Retail Store",
+ "name": "Webshop Shipping Settings",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  },
+  {
+   "role": "Store Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "track_changes": 1
+}
