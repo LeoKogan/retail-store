@@ -235,6 +235,8 @@
           ${select("sup-type", "supplier_type", "Supplier type", [["", "All types"], ...(options.supplier_types || []).map((v) => [v, v])])}
           ${select("sup-contact", "has_contact", "Contact name", presence("contact name"))}
           ${select("sup-products", "has_products", "Products", presence("products"))}
+          <div class="supplier-checkbox"><label for="sup-consignors"><input type="checkbox" id="sup-consignors"
+            data-supplier-filter="show_consignors" value="yes" ${f.show_consignors === "yes" ? "checked" : ""}> Show consignors</label></div>
           <div class="supplier-filter-actions"><button type="submit" class="btn primary">Search</button>
             <button type="button" class="btn" id="sup-clear">Clear filters</button></div>
         </div>
@@ -254,6 +256,11 @@
     function readFilters() {
       const filters = {};
       form.querySelectorAll("[data-supplier-filter]").forEach((el) => {
+        // A checkbox only counts when it is ticked.
+        if (el.type === "checkbox") {
+          if (el.checked) filters[el.dataset.supplierFilter] = el.value;
+          return;
+        }
         const value = el.value.trim();
         if (value) filters[el.dataset.supplierFilter] = value;
       });
@@ -319,7 +326,7 @@
     s.displayedSort = s.sort_by;
     s.displayedOrder = s.sort_order;
     form.onsubmit = (e) => { e.preventDefault(); readFilters(); s.start = 0; refresh(); };
-    form.querySelectorAll("select[data-supplier-filter]").forEach((el) => el.onchange = () => {
+    form.querySelectorAll("select[data-supplier-filter], input[type=checkbox][data-supplier-filter]").forEach((el) => el.onchange = () => {
       readFilters(); s.start = 0; refresh();
     });
     form.querySelector("#sup-search").oninput = () => {
@@ -330,7 +337,10 @@
       }, 300);
     };
     form.querySelector("#sup-clear").onclick = () => {
-      form.querySelectorAll("[data-supplier-filter]").forEach((el) => { el.value = ""; });
+      form.querySelectorAll("[data-supplier-filter]").forEach((el) => {
+        if (el.type === "checkbox") el.checked = false;
+        else el.value = "";
+      });
       s.filters = {}; s.start = 0; refresh();
     };
     bindResults();
