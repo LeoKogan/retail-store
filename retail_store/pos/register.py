@@ -454,13 +454,71 @@ def sale_opening_error(shift, pos_profile: str | None) -> str | None:
 	return None
 
 
+def _choose_register(profiles: list[str], pos_profile: str | None = None, opening: str | None = None):
+	"""The shift and register to work on, and whether the person has to choose one first.
+
+	Someone's own open register always wins, because ERPNext allows one open register per
+	person. With several registers to use, there is no guess: the page asks. `opening` is the
+	opening the browser chose earlier, and that choice ends when the opening does.
+	"""
+	own = frappe.db.get_value(
+		"POS Opening Entry", {"user": frappe.session.user, "status": "Open", "docstatus": 1}, "pos_profile"
+	)
+	if own or len(profiles) < 2:
+		shift = _open_shift(pos_profile=own)
+		return shift, _preferred_profile(profiles, shift), False
+	if pos_profile not in profiles:
+		return None, None, True
+	shift = _open_shift(pos_profile=pos_profile)
+	if opening and (not shift or shift.name != opening):
+		return None, None, True
+	return shift, pos_profile, False
+
+
+def _register_choices(profiles: list[str]) -> list[dict]:
+	"""The registers a person may use, with their store and who has each one open."""
+	stores = {
+		row.warehouse: row.name
+		for row in frappe.get_all("Store Outlets", filters={"warehouse": ["is", "set"]}, fields=["name", "warehouse"])
+	}
+	warehouses = dict(
+		frappe.get_all("POS Profile", filters={"name": ["in", profiles]}, fields=["name", "warehouse"], as_list=True)
+	)
+	opened = {
+		row.pos_profile: row
+		for row in frappe.get_all(
+			"POS Opening Entry",
+			filters={"pos_profile": ["in", profiles], "status": "Open", "docstatus": 1},
+			fields=["pos_profile", "user", "period_start_date"],
+			order_by="period_start_date asc",
+		)
+	}
+	choices = []
+	for name in profiles:
+		row = opened.get(name)
+		choices.append(
+			{
+				"name": name,
+				"store": stores.get(warehouses.get(name)),
+				"open": bool(row),
+				"opened_by": frappe.utils.get_fullname(row.user) if row else None,
+				"opened_at": str(row.period_start_date) if row else None,
+			}
+		)
+	return sorted(choices, key=lambda row: (row["store"] or "", row["name"]))
+
+
 @frappe.whitelist()
-def get_boot() -> dict:
+def get_boot(pos_profile: str | None = None, opening: str | None = None) -> dict:
 	require_till()
-	shift = _open_shift()
 	profiles = list_pos_profiles()
-	pos_profile = _preferred_profile(profiles, shift)
+	shift, pos_profile, choose = _choose_register(profiles, pos_profile, opening)
 	context = {
+		"choose_register": choose,
+		"registers": _register_choices(profiles) if choose else [],
+		"can_change_register": len(profiles) > 1
+		and not choose
+		and (not shift or shift.user != frappe.session.user),
 		"opening_status": opening_status(shift, pos_profile),
 		"user": frappe.session.user,
 		"full_name": frappe.utils.get_fullname(frappe.session.user),
@@ -652,15 +710,15 @@ def price_cart(cart=None) -> dict:
 	return payload
 
 
-def _opening_name() -> str | None:
-	shift = _open_shift()
+def _opening_name(pos_profile: str | None = None) -> str | None:
+	shift = _open_shift(pos_profile=pos_profile)
 	return shift.name if shift else None
 
 
 def _park_filters(pos_profile: str, device_id: str | None = None) -> dict:
 	filters = {"docstatus": 0, "pos_profile": pos_profile, "is_pos": 1}
 	filters["retail_parked"] = 1
-	opening = _opening_name()
+	opening = _opening_name(pos_profile)
 	if opening:
 		filters["retail_opening_entry"] = opening
 	if device_id:

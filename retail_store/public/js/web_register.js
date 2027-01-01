@@ -14,6 +14,7 @@
     history: { filters: {}, start: 0, limit: 10, data: { rows: [], total: 0 }, tab: "all", expanded: null },
     close: { cashMode: "denom", counts: {}, cashTotal: "", counted: {}, note: "" },
     payAmount: "",
+    registerPick: null,
   };
 
   function emptyCart() {
@@ -144,6 +145,55 @@
     // A successful re-price means the cart is valid, so drop any stale refusal.
     if (typeof window !== "undefined" && window.rsClearRegisterError) window.rsClearRegisterError();
     render();
+  }
+
+  // The register chosen on this computer. It ends with the opening it was chosen for, so the
+  // page asks again at the next one. The customer display reads it too.
+  const REGISTER_KEY = "rs-register-choice";
+  function readRegisterChoice() {
+    try { return JSON.parse(localStorage.getItem(REGISTER_KEY) || "null"); } catch (e) { return null; }
+  }
+  function forgetRegister() {
+    state.registerPick = null;
+    localStorage.removeItem(REGISTER_KEY);
+  }
+  function rememberRegister() {
+    if (!state.boot.shift) return;
+    state.registerPick = null;
+    localStorage.setItem(REGISTER_KEY, JSON.stringify({ pos_profile: state.boot.pos_profile, opening: state.boot.shift.name }));
+  }
+  function bootArgs() {
+    if (state.registerPick) return { pos_profile: state.registerPick };
+    return readRegisterChoice() || {};
+  }
+  function registerPicker() {
+    const rows = state.boot.registers || [];
+    return '<p>Which register are you working on?</p><div class="rs-register-choices">' + rows.map((r) =>
+      '<button type="button" class="rs-btn rs-register-choice" data-register="' + esc(r.name) + '">' +
+      '<span><strong>' + esc(r.name) + '</strong>' + (r.store ? '<small>' + esc(r.store) + '</small>' : '') + '</span>' +
+      '<span class="rs-register-state"><span class="rs-status-badge ' + (r.open ? 'open">Open' : 'closed">Closed') + '</span>' +
+      (r.open ? '<small>Opened by ' + esc(r.opened_by) + ', ' + esc(formatRegisterTime(r.opened_at)) + '</small>' : '') +
+      '</span></button>').join("") + '</div>';
+  }
+  async function pickRegister(name) {
+    state.registerPick = name;
+    const url = new URL(location.href);
+    if (["open", "sell"].includes(url.searchParams.get("view"))) {
+      url.searchParams.delete("view");
+      history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+    // An open register goes straight to selling, a closed one to its opening count.
+    state.page = "sell";
+    await boot();
+  }
+  async function changeRegister() {
+    if (state.cardWait || state.cardStarting || !cartEmpty()) {
+      showRegisterError("Finish, park or discard this sale before changing the register.");
+      return;
+    }
+    forgetRegister();
+    state.page = "open";
+    await boot();
   }
 
   function parkedKey() {
@@ -305,8 +355,10 @@
   }
 
   async function reloadOpeningBoot(previousLocked) {
-    const fresh = await callQuietOpening("retail_store.pos.register.get_boot", {});
+    const fresh = await callQuietOpening("retail_store.pos.register.get_boot",
+      state.boot && state.boot.pos_profile ? { pos_profile: state.boot.pos_profile } : bootArgs());
     state.boot = fresh;
+    rememberRegister();
     setOpeningStatus(fresh.opening_status);
     if (previousLocked && fresh.opening_status && fresh.opening_status.status === "ok") {
       clearInterruptedSale();
@@ -342,7 +394,7 @@
   }
 
   function checkOpeningStatus() {
-    if (!state.boot || !state.boot.opening_status) return Promise.resolve(null);
+    if (!state.boot || !state.boot.opening_status || state.boot.choose_register) return Promise.resolve(null);
     if (openingRequest) return openingRequest;
     const generation = openingGeneration;
     const request = (async () => {
@@ -539,15 +591,23 @@
   // Opening status: end
 
   async function boot() {
-    const nextBoot = await call("retail_store.pos.register.get_boot");
+    const nextBoot = await call("retail_store.pos.register.get_boot", bootArgs());
     const wasOpeningLocked = openingLocked();
     state.boot = nextBoot;
+    rememberRegister();
     acceptBootOpening(wasOpeningLocked);
     if (state.boot.taxes_and_charges) state.cart.taxes_and_charges = state.boot.taxes_and_charges;
     await refreshParked();
     await restoreCardDraft();
     const view = new URLSearchParams(location.search).get("view") ||
       (location.pathname.replace(/[/]+$/, "") === "/cash-management" ? "cash" : "");
+    if (state.boot.choose_register && view !== "history") {
+      // Anything the address asks for, such as a return, follows once a register is chosen.
+      state.page = "open";
+      render();
+      loadOpenClose();
+      return;
+    }
     await loadReturnSource();
     if (view && ["sell", "open", "history", "cash"].includes(view)) state.page = view;
     else if (!state.boot.shift) state.page = "open";
@@ -768,6 +828,10 @@
   function render() {
     syncRegisterMenu();
     if (!state.boot) { root.innerHTML = "<p style='padding:24px'>Loading register…</p>"; return; }
+    if (state.boot.choose_register && !["open", "history", "cash"].includes(state.page)) {
+      state.page = "open";
+      setTimeout(loadOpenClose);
+    }
     if (state.page === "pay") { root.innerHTML = payScreen(); bind(); formatMoneyInputs(); paintCardModal(); paintOpeningLock(); return; }
     if (state.page === "done") {
       root.innerHTML = '<div class="rs-register-head">' + (state.boot.pos_profile ? '<p class="rs-profile-sub">' + esc(state.boot.pos_profile) + '</p>' : '') + '<span class="rs-status-badge ' + (state.boot.shift ? 'open' : 'closed') + '">' + (state.boot.shift ? 'Open' : 'Closed') + '</span></div>' + completionScreen();
@@ -777,7 +841,7 @@
       return;
     }
     const profile = state.boot.pos_profile ? ('<p class="rs-profile-sub">' + esc(state.boot.pos_profile) + '</p>') : '';
-    const badge = '<span class="rs-status-badge ' + (state.boot.shift ? 'open' : 'closed') + '">' + (state.boot.shift ? 'Open' : 'Closed') + '</span>';
+    const badge = state.boot.choose_register ? '' : '<span class="rs-status-badge ' + (state.boot.shift ? 'open' : 'closed') + '">' + (state.boot.shift ? 'Open' : 'Closed') + '</span>';
     root.innerHTML = '<div class="rs-register-head">' + profile + badge + '</div>' + `
       ${state.page === "sell" ? sellView() : `<section class="rs-page">${pageView()}</section>`}
       ${state.modal ? modalView() : ""}`;
@@ -790,6 +854,15 @@
       cashButton.textContent = "Cash management";
       cashButton.onclick = openCashManagementFromRegister;
       registerHead.appendChild(cashButton);
+    }
+    if (registerHead && state.boot.can_change_register && state.page !== "pay") {
+      const change = document.createElement("button");
+      change.type = "button";
+      change.className = "rs-link";
+      change.id = "change-register";
+      change.textContent = "Change register";
+      change.onclick = changeRegister;
+      registerHead.appendChild(change);
     }
     addReprintButton(registerHead);
     const page = root.querySelector(":scope > .rs-page");
@@ -1199,7 +1272,7 @@
   }
 
   function pageView() {
-    if (state.page === "open") return `<h1>${state.boot.shift ? "Close register" : "Open register"}</h1><div id="open-close">Loading…</div>`;
+    if (state.page === "open") return `<h1>${state.boot.choose_register ? "Choose a register" : state.boot.shift ? "Close register" : "Open register"}</h1><div id="open-close">Loading…</div>`;
     if (state.page === "history") return historyView();
     if (state.page === "cash") return `<h1>Cash management</h1><div id="cash-box">Loading…</div>`;
     if (state.page === "display") return `<h1>Customer display</h1>
@@ -2622,6 +2695,11 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
   async function loadOpenClose() {
     const box = root.querySelector("#open-close");
     if (!box) return;
+    if (state.boot.choose_register) {
+      box.innerHTML = registerPicker();
+      box.querySelectorAll("[data-register]").forEach((b) => b.onclick = () => pickRegister(b.dataset.register));
+      return;
+    }
     if (!state.boot.pos_profile) {
       box.innerHTML = "<p>No POS Profile is assigned to you. Ask a manager to add you to a register.</p>";
       return;
@@ -2640,11 +2718,14 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         <div class="rs-cash-running"><span>Opening float</span><strong id="open-total">${money(denomTotal(ctx.denominations))}</strong></div>
         <div class="rs-cash-errors"></div>
         ${denomTable(ctx.denominations)}`,
+        (state.boot.can_change_register ? '<button type="button" class="rs-btn" id="open-change-register">Change register</button>' : '') +
         '<button type="button" class="rs-btn" data-cash-dismiss>Cancel</button>' +
         '<button class="rs-btn primary" id="do-open">Open register</button>',
         "open", '<span class="rs-cash-popup-meta">' + esc(ctx.pos_profile || "") + '</span>');
       bindCashPopup(box, "open", ctx.pos_profile);
       bindDenom(ctx, "open");
+      const change = root.querySelector("#open-change-register");
+      if (change) change.onclick = changeRegister;
       root.querySelector("#do-open").onclick = async () => {
         const cash = (ctx.modes || []).find((m) => m.is_cash);
         const amounts = {};
@@ -2656,17 +2737,14 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
             ...slipDetails(ctx, "open"),
           });
           updateRegisterMenu(true);
-          if (openingLocked()) {
-            const url = new URL(location.href);
-            if (url.searchParams.get("view") === "open") {
-              url.searchParams.delete("view");
-              history.replaceState(null, "", url.pathname + url.search + url.hash);
-            }
-            await boot();
-            if (!state.cardWait) { state.page = "sell"; render(); }
-          } else {
-            await boot();
+          // Go to selling, not to the closing count this page shows for an open register.
+          const url = new URL(location.href);
+          if (url.searchParams.get("view") === "open") {
+            url.searchParams.delete("view");
+            history.replaceState(null, "", url.pathname + url.search + url.hash);
           }
+          if (!state.cardWait) state.page = "sell";
+          await boot();
         } catch (e) {
           const err = document.createElement("p");
           err.className = "rs-error";
@@ -2799,6 +2877,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         if (ctx.helcim_reconciliation && ctx.helcim_reconciliation.available) await loadOpenClose();
         throw e;
       }
+      forgetRegister();
       writeParked([]); state.boot.shift = null; state.page = "open";
       updateRegisterMenu(false);
       const submittedCount = blind || (closed && closed.blind_cash_count) ? {

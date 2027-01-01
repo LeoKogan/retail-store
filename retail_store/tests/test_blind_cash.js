@@ -40,7 +40,7 @@ const c = {
   cashPopupWrap: (body, footer) => body + footer,
   denomTable: () => "<div>Denominations</div>", openPriceCloseView: () => "",
   openingLocked: () => false, readParked: () => [], writeParked() {},
-  updateRegisterMenu() {}, boot: async () => {}, rsAlert(m) { throw new Error(m); },
+  forgetRegister() {}, updateRegisterMenu() {}, boot: async () => {}, rsAlert(m) { throw new Error(m); },
   slipDetails: () => ({}),
   call: async (method, args) => {
     if (method.endsWith("get_open_close_context")) return context;

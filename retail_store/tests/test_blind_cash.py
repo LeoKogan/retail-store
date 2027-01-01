@@ -82,6 +82,7 @@ class BlindCashTest(unittest.TestCase):
 		self.cp = functions("pos/close_preview.py", {"get_open_close_context"}, dict(
 			common,
 			require_till=lambda: None,
+			check_profile=lambda name: None,
 			_load_open_entry=lambda name: t.opening,
 			expected_rows=expected_rows,
 			_next_closure_number=lambda c: 1,
@@ -96,7 +97,7 @@ class BlindCashTest(unittest.TestCase):
 		))
 		sys.modules["retail_store.pos"].close_preview = SimpleNamespace(expected_rows=expected_rows)
 		reg = sys.modules["retail_store.pos.register"]
-		reg._open_shift = lambda: t.opening
+		reg._open_shift = lambda pos_profile=None: t.opening
 		reg.count_parked_for_shift = lambda name: {"count": 0}
 		cash = sys.modules["retail_store.pos.cash"]
 		cash._load_open_entry = lambda name: t.opening
