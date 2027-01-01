@@ -25,11 +25,20 @@
   }
   let boot = null;
   let timer = null;
+  let chosen = null;
+  // The register chosen on this computer's register page.
+  function registerChoice() {
+    return localStorage.getItem("rs-register-choice") || "{}";
+  }
   async function tick() {
     if (document.hidden) return; // nothing to show while the tab is in the background
     try {
       // The register details don't change while the display is open, so fetch them once.
-      if (!boot || !boot.pos_profile) boot = await call("retail_store.pos.register.get_boot");
+      const choice = registerChoice();
+      if (!boot || !boot.pos_profile || choice !== chosen) {
+        boot = await call("retail_store.pos.register.get_boot", JSON.parse(choice));
+        chosen = choice;
+      }
       const cart = boot.pos_profile
         ? await call("retail_store.pos.register.get_customer_display", { pos_profile: boot.pos_profile })
         : { items: [] };

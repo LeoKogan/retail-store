@@ -10,7 +10,7 @@ from __future__ import annotations
 import frappe
 from frappe.utils import flt
 
-from retail_store.pos.access import require_till
+from retail_store.pos.access import check_profile, require_till
 from retail_store.pos.cash import _company_currency, _is_drawer_cash, _load_open_entry, _profile_modes
 from retail_store.pos.denominations import denominations_for_client
 from retail_store.pos.till_cash import get_deposits, get_submitted_movements, signed_amount
@@ -24,7 +24,9 @@ def get_open_close_context(pos_profile: str | None = None) -> dict:
 	require_till()
 	from retail_store.pos.register import _open_shift
 
-	shift = _open_shift()
+	if pos_profile:
+		check_profile(pos_profile)
+	shift = _open_shift(pos_profile=pos_profile)
 	if not shift:
 		from retail_store.pos.cash import get_register_context, list_pos_profiles
 
