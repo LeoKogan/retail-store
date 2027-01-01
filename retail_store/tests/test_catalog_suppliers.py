@@ -204,3 +204,63 @@ class TestCatalogSuppliers(unittest.TestCase):
 			self.assertEqual(rows[self.a].contact_name, "")
 			self.assertEqual(rows[self.a].emails, [])
 			self.assertEqual(self.search(filters={"search": "second@example.com"})["total"], 0)
+
+
+class TestCatalogSupplierConsignorGroup(unittest.TestCase):
+	"""Consignor Suppliers are hidden unless 'Show consignors' or the Consignor group is chosen."""
+
+	def setUp(self):
+		if not getattr(getattr(frappe, "local", None), "db", None):
+			self.skipTest("needs a connected Frappe site")
+		frappe.set_user("Administrator")
+		self.prefix = "ZZ-CSG-" + uuid.uuid4().hex[:10]
+		from retail_store.pos.catalog_suppliers import search_suppliers
+
+		self.search = search_suppliers
+		for group in ("Wholesale", "Consignor"):
+			if not frappe.db.exists("Supplier Group", group):
+				frappe.get_doc({
+					"doctype": "Supplier Group", "supplier_group_name": group,
+					"parent_supplier_group": "All Supplier Groups", "is_group": 0,
+				}).insert(ignore_permissions=True)
+		self.wholesale = self.make_supplier("W", "Wholesale")
+		self.consignor_a = self.make_supplier("CA", "Consignor")
+		self.consignor_b = self.make_supplier("CB", "Consignor")
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+
+	def make_supplier(self, suffix, group):
+		return frappe.get_doc({
+			"doctype": "Supplier", "supplier_name": self.prefix + " " + suffix,
+			"supplier_group": group, "supplier_type": "Company",
+		}).insert(ignore_permissions=True).name
+
+	def names(self, **filters):
+		data = self.search(filters={"search": self.prefix, **filters}, limit=100)
+		return sorted(r.name for r in data["rows"]), data["total"]
+
+	def test_consignors_hidden_by_default(self):
+		self.assertEqual(self.names(), ([self.wholesale], 1))
+		self.assertEqual(self.names(show_consignors="no"), ([self.wholesale], 1))
+
+	def test_show_consignors_includes_them(self):
+		self.assertEqual(
+			self.names(show_consignors="yes"),
+			(sorted([self.wholesale, self.consignor_a, self.consignor_b]), 3),
+		)
+
+	def test_choosing_consignor_group_shows_them(self):
+		self.assertEqual(self.names(supplier_group="Consignor"), (sorted([self.consignor_a, self.consignor_b]), 2))
+		self.assertEqual(self.names(supplier_group="Wholesale"), ([self.wholesale], 1))
+
+	def test_hidden_consignors_do_not_fill_pages(self):
+		# Paging counts only visible suppliers: page size 1 returns the wholesale supplier.
+		data = self.search(filters={"search": self.prefix}, limit=1, sort_by="supplier_name")
+		self.assertEqual([r.name for r in data["rows"]], [self.wholesale])
+		self.assertEqual(data["total"], 1)
+
+	def test_invalid_show_consignors_is_rejected(self):
+		with self.assertRaises(frappe.ValidationError):
+			self.search(filters={"show_consignors": "maybe"})

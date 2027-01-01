@@ -13,6 +13,10 @@ from frappe import _
 
 from retail_store.pos.access import parse_json, require_catalog
 
+# Consignors are kept as Suppliers (External POS lists them as suppliers), but the
+# suppliers page is for wholesale suppliers, so this group is hidden unless asked for.
+CONSIGNOR_GROUP = "Consignor"
+
 SORT_COLUMNS = {
 	"supplier_name": "supplier_name",
 	"contact_name": "contact_name",
@@ -224,7 +228,10 @@ def search_suppliers(
 	filters = parse_json(filters, {}) or {}
 	if not isinstance(filters, dict):
 		frappe.throw(_("Invalid supplier filters."))
-	allowed = {"search", "has_email", "has_phone", "has_contact", "status", "supplier_group", "supplier_type", "has_products"}
+	allowed = {
+		"search", "has_email", "has_phone", "has_contact", "status", "supplier_group", "supplier_type",
+		"has_products", "show_consignors",
+	}
 	if set(filters) - allowed:
 		frappe.throw(_("Invalid supplier filters."))
 
@@ -286,6 +293,15 @@ def search_suppliers(
 		if value:
 			conditions.append(f"d.`{key}`=%({key})s")
 			params[key] = value
+
+	# Hide the Consignor group by default. "Show consignors" or choosing the
+	# Consignor group in the group filter includes it. Applied in SQL, so totals,
+	# sorting and paging stay server-side.
+	show_consignors = _choice(filters.get("show_consignors"), {"", "yes", "no"}, _("show consignors"), "")
+	group_filter = filters.get("supplier_group") or ""
+	if show_consignors != "yes" and group_filter != CONSIGNOR_GROUP:
+		conditions.append("COALESCE(d.supplier_group, '') <> %(consignor_group)s")
+		params["consignor_group"] = CONSIGNOR_GROUP
 
 	where = " AND ".join(conditions)
 	total = int(frappe.db.sql(cte + f"SELECT COUNT(*) FROM supplier_data d WHERE {where}", params)[0][0])
