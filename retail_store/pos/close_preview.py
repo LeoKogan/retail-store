@@ -79,11 +79,11 @@ def get_open_close_context(pos_profile: str | None = None) -> dict:
 
 
 def _closing(opening):
-	"""What ERPNext's own POS Closing Entry will hold for this shift. Read once per request."""
-	from erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry import make_closing_entry_from_opening
+	"""What the POS Closing Entry will hold for this shift. Read once per request."""
+	from retail_store.pos.shared_closing import make_closing_entry
 
 	if not opening.flags.get("retail_closing"):
-		opening.flags.retail_closing = make_closing_entry_from_opening(opening)
+		opening.flags.retail_closing = make_closing_entry(opening)
 	return opening.flags.retail_closing
 
 

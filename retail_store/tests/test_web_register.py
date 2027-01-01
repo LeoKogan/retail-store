@@ -14,7 +14,7 @@ except ImportError as error:
 from frappe.utils import add_to_date, flt, now, today
 
 from retail_store import store_credit
-from retail_store.pos import cash, cash_rounding, close_preview, customer, exchange, gift_cards, layaway, register, till_cash
+from retail_store.pos import cash, cash_rounding, close_preview, customer, exchange, gift_cards, layaway, register, shared_closing, till_cash
 from retail_store.pos.gift_card_setup import set_up_gift_cards
 from retail_store.pos.permissions import grant_till_rights
 from retail_store.store_credit_setup import set_up_store_credit
@@ -474,6 +474,56 @@ class TestWebRegister(IntegrationTestCase):
 		self.assertEqual(1, len(links))
 
 	# Closing
+
+	def second_cashier(self):
+		name = "web-register-second@example.com"
+		if not frappe.db.exists("User", name):
+			frappe.set_user("Administrator")
+			user = frappe.get_doc(doctype="User", email=name, first_name="Second", send_welcome_email=0)
+			user.append("roles", {"role": "Sales Associate"})
+			user.append("roles", {"role": "Employee"})
+			user.insert()
+			profile = frappe.get_doc("POS Profile", self.profile)
+			profile.append("applicable_for_users", {"user": name, "default": 1})
+			profile.save()
+			frappe.set_user(CASHIER)
+		return name
+
+	def test_closing_counts_a_colleagues_sales_on_the_register(self):
+		def expected():
+			opening = frappe.get_doc("POS Opening Entry", self.opening)
+			return next(row["expected_amount"] for row in close_preview.expected_rows(opening) if row["is_cash"])
+
+		second = self.second_cashier()
+		before = expected()
+		own = self.sell(given=20)
+		frappe.set_user(second)
+		shared = self.sell(given=20)
+		frappe.set_user(CASHIER)
+		self.assertEqual(20, flt(expected() - before, 2))
+
+		# ERPNext's own form gets the same sales.
+		opening = frappe.get_doc("POS Opening Entry", self.opening)
+		form = shared_closing.get_invoices(str(opening.period_start_date), now(), self.profile, CASHIER)
+		self.assertLessEqual({own.name, shared.name}, {row["name"] for row in form["invoices"]})
+
+		# A closing without the colleague's sale is refused.
+		partial = shared_closing.make_closing_entry(opening)
+		partial.sales_invoices = [row for row in partial.sales_invoices if row.sales_invoice != shared.name]
+		partial.validate_sales_invoices()
+		with self.assertRaisesRegex(frappe.ValidationError, shared.name):
+			partial.validate_session_invoices_are_included()
+
+		amount = expected()
+		cash.close_register(self.opening, cash_amounts={"Cash": amount})
+		closing = frappe.get_last_doc("POS Closing Entry", {"pos_opening_entry": self.opening})
+		row = next(row for row in closing.payment_reconciliation if row.mode_of_payment == "Cash")
+		self.assertEqual((1, CASHIER, amount, 0), (closing.docstatus, closing.user, row.expected_amount, row.difference))
+		self.assertEqual(
+			flt(sum(row.grand_total for row in closing.sales_invoices), 2), flt(closing.grand_total, 2)
+		)
+		for sale in (own, shared):
+			self.assertEqual(closing.name, frappe.db.get_value("Sales Invoice", sale.name, "pos_closing_entry"))
 
 	def test_closing_expects_what_is_in_the_drawer(self):
 		opening = frappe.get_doc("POS Opening Entry", self.opening)
