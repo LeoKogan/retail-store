@@ -46,3 +46,19 @@ body:has(.rs-web-catalog) .page_content { padding: 0 !important; margin: 0 !impo
 .rs-web-catalog .banner { background: transparent; padding: 0; margin: 0 0 16px; width: 100%; }
 .rs-web-catalog .banner > div { color: var(--text-muted); font-size: 13px; }
 .rs-web-catalog .main { width: 100%; max-width: none; }
+
+/* Supplier catalog: filters, column sorting and pagination. */
+.rs-web-catalog .supplier-table { overflow-x: auto; max-width: 100%; }
+.rs-web-catalog .supplier-table td { vertical-align: top; overflow-wrap: anywhere; }
+.rs-web-catalog .supplier-description { max-width: 32ch; margin-top: 4px; color: var(--text-muted); font-size: 12px; white-space: pre-line; }
+.rs-web-catalog .supplier-sort { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.rs-web-catalog .supplier-sort:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.rs-web-catalog .supplier-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.rs-web-catalog .supplier-pagination .row-actions { align-items: center; flex-wrap: wrap; }
+.rs-web-catalog .supplier-pagination select { width: auto; }
+.rs-web-catalog .supplier-inline-label { margin: 0; }
+.rs-web-catalog .supplier-filter-actions { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.rs-web-catalog #sup-results[aria-busy="true"] { opacity: .6; }
+@media (max-width: 700px) {
+  .rs-web-catalog #supplier-filters .filters { grid-template-columns: 1fr; }
+}
