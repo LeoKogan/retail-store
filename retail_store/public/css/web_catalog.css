@@ -49,7 +49,14 @@ body:has(.rs-web-catalog) .page_content { padding: 0 !important; margin: 0 !impo
 
 /* Supplier catalog: filters, column sorting and pagination. */
 .rs-web-catalog .supplier-table { overflow-x: auto; max-width: 100%; }
-.rs-web-catalog .supplier-table td { vertical-align: top; overflow-wrap: anywhere; }
+.rs-web-catalog .supplier-table td { vertical-align: top; overflow-wrap: break-word; }
+.rs-web-catalog .supplier-table table { min-width: 900px; }
+.rs-web-catalog .supplier-table th:first-child { width: 24%; }
+.rs-web-catalog .supplier-table th:nth-child(3) { width: 23%; }
+.rs-web-catalog .supplier-table td:nth-child(3) a { overflow-wrap: anywhere; }
+.rs-web-catalog .supplier-table td:nth-child(4),
+.rs-web-catalog .supplier-table td:nth-child(6),
+.rs-web-catalog .supplier-table td:nth-child(7) { white-space: nowrap; }
 .rs-web-catalog .supplier-description { max-width: 32ch; margin-top: 4px; color: var(--text-muted); font-size: 12px; white-space: pre-line; }
 .rs-web-catalog .supplier-sort { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .rs-web-catalog .supplier-sort:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
