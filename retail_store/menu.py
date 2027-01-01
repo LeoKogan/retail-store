@@ -83,6 +83,15 @@ def get_menu():
 		query = raw_query.decode()
 	else:
 		query = str(raw_query or "")
+	# A hidden Price books link opens the default Products view.
+	if path == "catalog":
+		from urllib.parse import parse_qs
+
+		from retail_store.catalog_features import SHOW_PRICE_BOOKS
+
+		if not SHOW_PRICE_BOOKS and parse_qs(query).get("page") == ["pricebooks"]:
+			query = "page=products"
+
 	built = []
 	for title in order:
 		rows = sections[title]
