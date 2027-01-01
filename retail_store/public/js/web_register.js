@@ -1481,7 +1481,7 @@ ${p.card_draft ? '<button class="rs-btn" data-discard-card="' + esc(p.name) + '"
 ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <= 0 ? '<button class="rs-btn primary" id="finish-saved-sale">Finish saved sale</button>' : ''}
         <p>Edit to make a partial payment</p>
         <div class="rs-modes" style="margin-top:16px">
-          ${modes.map((m) => `<button ${m.accepted ? "" : "disabled title='Not available on the web register yet'"} data-mode="${esc(m.mode_of_payment)}" data-cash="${m.is_cash ? 1 : 0}" data-card="${m.is_card ? 1 : 0}" data-gift="${m.is_gift_card || m.is_expired_gift_card ? 1 : 0}">${m.n} - ${esc(m.mode_of_payment).toUpperCase()}</button>`).join("")}
+          ${modes.map((m) => `<button ${m.card_off ? `class="rs-mode-off" aria-disabled="true" data-off="${esc(m.off_reason)}"` : m.accepted ? "" : "disabled title='Not available on the web register yet'"} data-mode="${esc(m.mode_of_payment)}" data-cash="${m.is_cash ? 1 : 0}" data-card="${m.is_card ? 1 : 0}" data-gift="${m.is_gift_card || m.is_expired_gift_card ? 1 : 0}">${esc((m.label || m.mode_of_payment).toUpperCase())}</button>`).join("")}
         </div>
         ${hasCustomer ? "" : '<p style="margin-top:16px">Add a customer to pay with the following options:</p>'}
         <div class="rs-modes">
@@ -2059,6 +2059,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
   }
 
   async function takeMode(btn) {
+    if (btn.dataset.off) { showPayNotice(btn.dataset.off); return; }
     if (!(await ensureOpeningCurrent())) return;
     const mode = btn.dataset.mode;
     const amount = Number(state.payAmount || (state.priced && (state.priced.remaining || state.priced.grand_total)) || 0);

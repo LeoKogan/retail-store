@@ -34,6 +34,29 @@ def is_card_mode(mode) -> bool:
 	return bool(mode) and mode == card_mode()
 
 
+def chosen_card_mode() -> str | None:
+	"""The method in Helcim Settings, also while Helcim is turned off."""
+	if not frappe.db.exists("DocType", "Helcim Settings"):
+		return None
+	return frappe.db.get_single_value("Helcim Settings", "mode_of_payment") or None
+
+
+def card_off_reason(mode) -> str:
+	"""Why the register's Helcim button can't charge a card, and what a manager has to change."""
+	if not frappe.db.exists("DocType", "Helcim Settings"):
+		return _("No card was charged. The Helcim app isn't installed on this site.")
+	if not frappe.db.get_single_value("Helcim Settings", "enabled"):
+		return _(
+			"No card was charged. Helcim is turned off. Ask a manager to open Helcim Settings, tick Enabled and check the API token."
+		)
+	chosen = chosen_card_mode()
+	if not chosen:
+		return _("No card was charged. Ask a manager to choose {0} as the Mode of Payment in Helcim Settings.").format(mode)
+	return _(
+		"No card was charged. Helcim Settings uses {0}, which can't be used on this register. Ask a manager to choose {1} there, or to add {0} to this register's POS Profile."
+	).format(chosen, mode)
+
+
 def timeout_seconds() -> int:
 	if not frappe.db.exists("DocType", "Helcim Settings"):
 		return DEFAULT_TIMEOUT_SECONDS

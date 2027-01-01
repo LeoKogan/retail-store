@@ -24,12 +24,15 @@ from retail_store.pos.exchange import EXCHANGE_MODE, clearing_of, check_returnab
 from retail_store.pos.helcim import (
 	assert_no_live_card_attempt,
 	assert_no_open_card_attempts,
+	card_off_reason,
+	chosen_card_mode,
 	has_live_card_attempt,
 	is_card_mode,
 	timeout_seconds,
 )
 from retail_store.pos.line_pricing import require_item_prices
 from retail_store.pos.opening_status import opening_status, require_current_opening
+from retail_store.pos.pay_buttons import arrange
 from retail_store.pos.payments import cap_non_cash, change_due, money, remaining
 from retail_store.pos.tenders import check_payments, is_accepted, is_drawer_cash, receive_cash
 from retail_store.store_credit import get_mode_of_payment as store_credit_mode
@@ -581,17 +584,18 @@ def _payment_modes(profile) -> list[dict]:
 	gift = gift_card_mode()
 	expired = get_expired_mode()
 	credit = store_credit_mode()
-	n = 0
 	for mode in modes:
 		mode["hidden"] = _mode_hidden(profile, mode["mode_of_payment"])
-		n += not mode["hidden"]
-		mode["n"] = n
 		mode["accepted"] = is_accepted(mode["mode_of_payment"])
 		mode["is_card"] = is_card_mode(mode["mode_of_payment"])
 		mode["is_gift_card"] = mode["mode_of_payment"] == gift
 		mode["is_expired_gift_card"] = mode["mode_of_payment"] == expired
 		mode["is_store_credit"] = mode["mode_of_payment"] == credit
 		mode["needs_customer"] = mode["is_store_credit"]
+	arrange(modes, chosen_card_mode())
+	for mode in modes:
+		if mode["card_off"]:
+			mode["off_reason"] = card_off_reason(mode["mode_of_payment"])
 	return modes
 
 
@@ -603,6 +607,8 @@ def _mode_hidden(profile, mode_of_payment: str) -> bool:
 	names = {part.strip().lower() for part in hidden.split(",") if part.strip()}
 	if mode_of_payment.lower() in names:
 		return True
+	if is_card_mode(mode_of_payment):
+		return False  # chosen in Helcim Settings, so Helcim charges it
 	# These belong to other systems. The web till never takes them.
 	name = mode_of_payment.strip().lower()
 	return "clover" in name or "ecom" in name or name in ("credit card", "other")
