@@ -113,7 +113,7 @@ body:has(.rs-web-pos) .page_content { padding: 0 !important; margin: 0 !importan
 .rs-pay-right { background: var(--rs-card); }
 .rs-modes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
 .rs-modes button { min-height: 64px; border: 0; border-radius: 8px; background: var(--rs-primary); color: var(--rs-on-primary); font-weight: 700; cursor: pointer; }
-.rs-modes button:disabled { background: var(--subtle-fg); color: var(--rs-muted); }
+.rs-modes button:is(:disabled, .rs-mode-off) { background: var(--subtle-fg); color: var(--rs-muted); }
 .rs-seg { display: inline-flex; border: 1px solid var(--rs-border); border-radius: 8px; overflow: hidden; }
 .rs-seg button { border: 0; background: var(--rs-card); padding: 6px 12px; cursor: pointer; }
 .rs-seg button.active { background: var(--rs-primary); color: var(--rs-on-primary); }

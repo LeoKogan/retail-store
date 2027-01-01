@@ -232,8 +232,8 @@ body #rs-register .rs-page.rs-cash-page {
   font-weight: 500;
   padding: 12px;
 }
-#rs-register .rs-modes button:hover:not(:disabled) { background: var(--crafted-slate-dark); }
-#rs-register .rs-modes button:disabled {
+#rs-register .rs-modes button:hover:not(:disabled, .rs-mode-off) { background: var(--crafted-slate-dark); }
+#rs-register .rs-modes button:is(:disabled, .rs-mode-off) {
   background: var(--subtle-fg, var(--card-bg));
   border-color: var(--crafted-border);
   color: var(--text-muted);
