@@ -307,8 +307,9 @@ def setup_payment_gateways(company: str, preserve_credentials: bool = False) -> 
 	result = {}
 	abbr = _abbr(company)
 	helcim_account = f"Helcim Clearing - {abbr}"
-	if frappe.db.exists("DocType", "Helcim Online Settings"):
-		_ensure_gateway("Helcim", "Helcim Online Settings")
+	helcim_settings = _helcim_settings_doctype()
+	if helcim_settings:
+		_ensure_gateway("Helcim", helcim_settings)
 		helcim_account = ensure_clearing_account(company, "Helcim")
 		result["Helcim"] = _ensure_gateway_account("Helcim", company, helcim_account, default=True)
 		if not preserve_credentials:
@@ -363,8 +364,22 @@ def setup_payment_gateways(company: str, preserve_credentials: bool = False) -> 
 	return result
 
 
+def _helcim_settings_doctype() -> str | None:
+	"""Older versions of the Helcim app keep the online shop on a page of its own."""
+	for doctype in ("Helcim Online Settings", "Helcim Settings"):
+		if frappe.db.exists("DocType", doctype):
+			return doctype
+	return None
+
+
 def _enable_helcim_online() -> None:
-	"""Turn on Helcim online payments, reusing the POS Helcim API token if none is set."""
+	"""Turn on Helcim online payments, with the register's API token if the shop has none."""
+	if _helcim_settings_doctype() == "Helcim Settings":
+		# This runs on every migrate. Only the first setup turns the shop on, so a
+		# switch that someone turned off stays off.
+		if frappe.db.get_singles_dict("Helcim Settings").get("online_enabled") is None:
+			frappe.db.set_single_value("Helcim Settings", "online_enabled", 1)
+		return
 	settings = frappe.get_single("Helcim Online Settings")
 	changed = False
 	if not cint(settings.enabled):
