@@ -83,6 +83,15 @@ def get_menu():
 		query = raw_query.decode()
 	else:
 		query = str(raw_query or "")
+	# A hidden Price books link opens the default Products view.
+	if path == "catalog":
+		from urllib.parse import parse_qs
+
+		from retail_store.catalog_features import SHOW_PRICE_BOOKS
+
+		if not SHOW_PRICE_BOOKS and parse_qs(query).get("page") == ["pricebooks"]:
+			query = "page=products"
+
 	built = []
 	for title in order:
 		rows = sections[title]
@@ -148,7 +157,10 @@ def get_menu_items():
 		items.append(item("Catalog", "Catalog", "/catalog?page=products", "Products, promotions and gift cards"))
 		items.append(item("Catalog", "Customers", "/customers", "Look up a customer"))
 		items.append(item("Catalog", "Promotions", "/catalog?page=promotions"))
-		items.append(item("Catalog", "Price books", "/catalog?page=pricebooks"))
+		from retail_store.catalog_features import SHOW_PRICE_BOOKS
+
+		if SHOW_PRICE_BOOKS:
+			items.append(item("Catalog", "Price books", "/catalog?page=pricebooks"))
 		items.append(item("Catalog", "Brands", "/catalog?page=brands"))
 		items.append(item("Catalog", "Suppliers", "/catalog?page=suppliers"))
 		items.append(item("Catalog", "Gift cards", "/catalog?page=giftcards"))
