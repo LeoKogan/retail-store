@@ -3,7 +3,7 @@
 {% include "retail_store/templates/includes/crafted_fonts.html" %}
 <link rel="stylesheet" href="{{ retail_asset('css/web_catalog.css') }}">
 <link rel="stylesheet" href="{{ retail_asset('css/crafted_brand.css') }}">
-<div id="rs-catalog" class="rs-web-catalog" data-csrf="{{ csrf_token }}"></div>
+<div id="rs-catalog" class="rs-web-catalog" data-csrf="{{ csrf_token }}" data-show-price-books="{{ 1 if show_price_books else 0 }}"></div>
 <script src="{{ retail_asset('js/web_dialog.js') }}"></script>
 <script src="{{ retail_asset('js/web_catalog.js') }}"></script>
 {% endblock %}

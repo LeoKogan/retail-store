@@ -56,6 +56,14 @@ class MenuTest(unittest.TestCase):
 		self.assertIn("Employees", titles)
 		self.assertNotIn("Time Off Requests", titles)
 
+	def test_price_books_hidden_until_enabled(self):
+		self.roles("Store Manager")
+		self.assertNotIn("Price books", self.titles())
+		from retail_store import catalog_features
+
+		with mock.patch.object(catalog_features, "SHOW_PRICE_BOOKS", True):
+			self.assertIn("Price books", self.titles())
+
 	def test_website_login_gets_nothing_from_the_desk(self):
 		self.roles("Store Manager")
 		self.f.db.get_value.return_value = "Website User"

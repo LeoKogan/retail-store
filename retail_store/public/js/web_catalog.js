@@ -2,6 +2,7 @@
 (function () {
   const root = document.getElementById("rs-catalog");
   const csrf = root.dataset.csrf;
+  const showPriceBooks = root.dataset.showPriceBooks === "1";
   const NAV = [
     ["products", "Products"],
     ["promotions", "Promotions"],
@@ -11,9 +12,15 @@
     ["tags", "Product tags"],
     ["categories", "Product categories"],
     ["giftcards", "Gift cards"],
-  ];
+  ].filter(([key]) => key !== "pricebooks" || showPriceBooks);
   const requested = new URLSearchParams(location.search).get("page");
-  const pages = ["products", "promotions", "pricebooks", "brands", "suppliers", "tags", "categories", "giftcards"];
+  const pages = ["products", "promotions", "pricebooks", "brands", "suppliers", "tags", "categories", "giftcards"]
+    .filter((key) => key !== "pricebooks" || showPriceBooks);
+  if (requested === "pricebooks" && !showPriceBooks) {
+    const url = new URL(location.href);
+    url.searchParams.set("page", "products");
+    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+  }
   const state = { page: pages.includes(requested) ? requested : "products", boot: null, filters: { channel_status: "Active" }, rows: [], selected: {} };
 
   async function call(method, args) {
@@ -39,6 +46,7 @@
   }
 
   async function render() {
+    if (state.page === "pricebooks" && !showPriceBooks) state.page = "products";
     const page = state.page;
     let body = "";
     if (page === "products") body = await productsPage();

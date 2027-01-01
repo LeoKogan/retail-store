@@ -148,7 +148,10 @@ def get_menu_items():
 		items.append(item("Catalog", "Catalog", "/catalog?page=products", "Products, promotions and gift cards"))
 		items.append(item("Catalog", "Customers", "/customers", "Look up a customer"))
 		items.append(item("Catalog", "Promotions", "/catalog?page=promotions"))
-		items.append(item("Catalog", "Price books", "/catalog?page=pricebooks"))
+		from retail_store.catalog_features import SHOW_PRICE_BOOKS
+
+		if SHOW_PRICE_BOOKS:
+			items.append(item("Catalog", "Price books", "/catalog?page=pricebooks"))
 		items.append(item("Catalog", "Brands", "/catalog?page=brands"))
 		items.append(item("Catalog", "Suppliers", "/catalog?page=suppliers"))
 		items.append(item("Catalog", "Gift cards", "/catalog?page=giftcards"))
