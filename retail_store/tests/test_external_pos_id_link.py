@@ -100,8 +100,6 @@ class IDLinkTest(unittest.TestCase):
 		names = {f"{dt}-{fn}" for dt, fn in self.created}
 		for expected in (
 			"Item-product_id",
-			"Consignor Product-item",
-			"Consignor Product-product_id",
 			"Customer-custom_external_id",
 			"Customer-custom_external_customer_id",
 			"Supplier-supplier_id",
@@ -130,10 +128,18 @@ class IDLinkTest(unittest.TestCase):
 		self.assertEqual([], second["custom_fields"])
 		self.assertEqual([], second["property_setters"])
 
-	def test_skips_doctype_not_installed(self):
-		self.f.db.doctypes.discard("Consignor Product")
+	def test_consignor_product_fields_are_left_to_consignor_app(self):
+		db = self.f.db
+		db.custom_fields[("Consignor Product", "item")] = {"module": "Retail Consignor Management"}
+		db.custom_fields[("Consignor Product", "product_id")] = {"module": "Retail Consignor Management"}
+		db.property_setters["Consignor Product-main-search_fields"] = {"module": "Retail Consignor Management"}
+		db.property_setters["Item-main-autoname"] = {"module": "Retail Consignor Management"}
 		self.link.setup_id_link_fields()
-		self.assertNotIn(("Consignor Product", "item"), self.created)
+		self.assertEqual("Retail Consignor Management", db.custom_fields[("Consignor Product", "item")]["module"])
+		self.assertEqual("Retail Consignor Management", db.custom_fields[("Consignor Product", "product_id")]["module"])
+		self.assertEqual("Retail Consignor Management", db.property_setters["Consignor Product-main-search_fields"]["module"])
+		self.assertEqual("Retail Store", db.property_setters["Item-main-autoname"]["module"])
+		self.assertFalse([c for c in self.created if c[0] == "Consignor Product"])
 
 	def _doc(self, new, is_new=False, name="SKU-1"):
 		return types.SimpleNamespace(name=name, is_new=lambda: is_new, get=lambda k: new)

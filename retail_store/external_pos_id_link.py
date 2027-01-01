@@ -5,7 +5,6 @@ retired. Every synced record keeps the ID it has in the External POS, so later s
 checks can find the same record again:
 
 * Item.product_id                              External POS product ID
-* Consignor Product.item / .product_id         consignor product -> Item, and its product ID
 * Customer.custom_external_id                  External POS customer ID (customer sync)
 * Customer.custom_external_customer_code       External POS customer code
 * Customer.custom_external_customer_id         External POS customer ID (sales, loyalty, store credit)
@@ -21,6 +20,9 @@ uninstalled after the cutover, so retail_store now owns them: same fieldnames, s
 stored IDs are adopted, never duplicated. Frappe deletes every Custom Field and Property
 Setter whose ``module`` belongs to an app when that app is uninstalled, so ownership here
 means ``module = "Retail Store"``.
+
+The Consignor Product fields (item, product_id) and their Property Setters stay owned by
+the consignor app (Leonardo, 2027-01-01); retail_store does not create or take them over.
 
 No imports from temp_mig or any other custom app.
 """
@@ -57,37 +59,6 @@ ID_LINK_FIELDS = {
 				"Stable external product ID (External POS today; Shopify later). "
 				"Unique. Filled by sync, not edited by hand. Once set, it cannot be changed."
 			),
-		},
-	],
-	"Consignor Product": [
-		{
-			"fieldname": "item",
-			"label": "Item",
-			"fieldtype": "Link",
-			"options": "Item",
-			"insert_after": "product_sku",
-			"in_standard_filter": 1,
-			"reqd": 0,
-			"read_only": 0,
-			"hidden": 0,
-			"translatable": 0,
-			"description": "ERPNext Item for this consignor SKU. product_id is fetched from this Item.",
-		},
-		{
-			"fieldname": "product_id",
-			"label": "Product ID",
-			"fieldtype": "Data",
-			"insert_after": "item",
-			"fetch_from": "item.product_id",
-			"fetch_if_empty": 0,
-			"read_only": 1,
-			"in_standard_filter": 1,
-			"search_index": 1,
-			"translatable": 0,
-			"reqd": 0,
-			"hidden": 0,
-			"no_copy": 1,
-			"description": "Fetched from Item.product_id. Same External POS (later Shopify) ID as the Item. Not edited by hand.",
 		},
 	],
 	"Customer": [
@@ -177,8 +148,6 @@ LEGACY_ID_FIELDS = (
 ID_LINK_PROPERTY_SETTERS = (
 	"Item-main-autoname",
 	"Item-main-search_fields",
-	"Consignor Product-external_product_id-hidden",
-	"Consignor Product-main-search_fields",
 )
 
 
@@ -191,7 +160,7 @@ def ensure_id_link_fields() -> list[str]:
 
 	An existing field is adopted as it is: its definition and data are not changed here,
 	only its module (see take_over_id_link_fields). Fields on a DocType that is not
-	installed (for example Consignor Product without the consignor app) are skipped.
+	installed are skipped.
 	"""
 	created = []
 	for doctype, fields in ID_LINK_FIELDS.items():
@@ -258,6 +227,7 @@ def setup_id_link_fields() -> dict:
 # Mapping exported as a backup before temp_mig is uninstalled.
 MAPPING = (
 	("Item", "product_id"),
+	# Read only for the backup, and only if the consignor app's DocType exists.
 	("Consignor Product", "product_id"),
 	("Customer", "custom_external_id"),
 	("Customer", "custom_external_customer_id"),
