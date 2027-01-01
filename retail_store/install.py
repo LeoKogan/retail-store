@@ -72,6 +72,11 @@ def after_install():
 
     setup_all_till_cash()
 
+    # Patches don't run on a fresh install: create the External POS ID-link fields.
+    from retail_store.external_pos_id_link import setup_id_link_fields
+
+    setup_id_link_fields()
+
     company = frappe.db.get_single_value("Global Defaults", "default_company")
     if not company:
         companies = frappe.get_all("Company", pluck="name", limit=2)
@@ -212,3 +217,9 @@ def after_migrate():
             setup_all()
         except Exception:
             frappe.log_error(title="Webshop setup")
+
+    # External POS ID link: keep the ID fields owned by retail_store on every migrate,
+    # so they survive uninstalling the temporary migration app temp_mig. Idempotent.
+    from retail_store.external_pos_id_link import setup_id_link_fields
+
+    setup_id_link_fields()

@@ -41,6 +41,10 @@ class TestTillCashMigration(unittest.TestCase):
 			module = types.ModuleType(name)
 			setattr(module, attr, mock.Mock())
 			sys.modules[name] = module
+		# The External POS ID-link setup has its own tests (test_external_pos_id_link.py).
+		id_link = types.ModuleType("retail_store.external_pos_id_link")
+		id_link.setup_id_link_fields = mock.Mock()
+		sys.modules["retail_store.external_pos_id_link"] = id_link
 		sys.modules.pop("retail_store.install", None)
 		self.install = importlib.import_module("retail_store.install")
 

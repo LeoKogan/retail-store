@@ -252,7 +252,12 @@ doc_events = {
     # Uppercase SKU rule: new Items get item_code (and name) in capital letters.
     "Item": {
         "before_insert": "retail_store.sku_case.before_insert",
-        "validate": "retail_store.sku_case.validate",
+        "validate": [
+            "retail_store.sku_case.validate",
+            # External POS ID link: a stored Item.product_id can never be changed,
+            # because syncs find the Item by this ID while both systems run.
+            "retail_store.item_product_id.validate_product_id_immutable",
+        ],
     },
     "Comment": {
         "validate": "retail_store.pos.helcim_close_check.protect_audit",

@@ -30,3 +30,7 @@ retail_store.patches.v0_8.seed_report_settings_defaults
 retail_store.patches.v0_8.seed_register_discrepancy_notification
 retail_store.patches.v0_8.setup_webshop_variants
 retail_store.patches.v0_8.enable_blind_cash_count
+
+# retail_store owns the External POS ID-link fields (Item.product_id, customer,
+# supplier and sale IDs) so they survive uninstalling the temporary app temp_mig.
+retail_store.patches.v0_9.take_over_external_pos_id_link
