@@ -49,10 +49,16 @@ body:has(.rs-web-catalog) .page_content { padding: 0 !important; margin: 0 !impo
 
 /* Supplier catalog: filters, column sorting and pagination. */
 .rs-web-catalog .supplier-table { overflow-x: auto; max-width: 100%; }
+.rs-web-catalog .supplier-table table { min-width: 980px; table-layout: fixed; }
+.rs-web-catalog .supplier-table th { white-space: normal; }
 .rs-web-catalog .supplier-table td { vertical-align: top; overflow-wrap: break-word; }
-.rs-web-catalog .supplier-table table { min-width: 900px; }
-.rs-web-catalog .supplier-table th:first-child { width: 24%; }
-.rs-web-catalog .supplier-table th:nth-child(3) { width: 23%; }
+.rs-web-catalog .supplier-table th:nth-child(1) { width: 19%; }
+.rs-web-catalog .supplier-table th:nth-child(2) { width: 13%; }
+.rs-web-catalog .supplier-table th:nth-child(3) { width: 24%; }
+.rs-web-catalog .supplier-table th:nth-child(4) { width: 15%; }
+.rs-web-catalog .supplier-table th:nth-child(5) { width: 10%; }
+.rs-web-catalog .supplier-table th:nth-child(6) { width: 11%; }
+.rs-web-catalog .supplier-table th:nth-child(7) { width: 8%; }
 .rs-web-catalog .supplier-table td:nth-child(3) a { overflow-wrap: anywhere; }
 .rs-web-catalog .supplier-table td:nth-child(4),
 .rs-web-catalog .supplier-table td:nth-child(6),

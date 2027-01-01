@@ -183,7 +183,7 @@
     const lines = (values, scheme) => (values || []).length
       ? values.map((v) => {
           const href = scheme === "tel" ? String(v).replace(/[^0-9+*#]/g, "") : encodeURIComponent(v).replace(/%40/g, "@");
-          return `<div><a href="${scheme}:${supplierEsc(href)}">${supplierEsc(v)}</a></div>`;
+          return `<div><a href="${scheme}:${supplierEsc(href)}">${scheme === 'mailto' ? String(v).split('@').map(supplierEsc).join('@<wbr>') : supplierEsc(v)}</a></div>`;
         }).join("")
       : "—";
     const body = rows.map((r) => `<tr>
