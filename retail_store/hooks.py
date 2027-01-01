@@ -345,6 +345,7 @@ override_whitelisted_methods = {
 }
 
 extend_doctype_class = {
+    "Item": ["retail_store.webshop.item.ItemPreviousVersionMixin"],
     "POS Invoice": ["retail_store.pos.address.TillAddressMixin"],
     "Sales Invoice": ["retail_store.pos.address.TillAddressMixin"],
 }
