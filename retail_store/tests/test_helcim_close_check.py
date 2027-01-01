@@ -114,6 +114,7 @@ class TestHelcimCloseCheck(unittest.TestCase):
 		self.db = SimpleNamespace(
 			get_value=get_value, set_value=set_value, exists=lambda *a, **k: True,
 			get_single_value=lambda dt, field: settings.get(field), commit=Mock(),
+			sql=lambda *a, **k: [("0",)],  # Blind Cash Count is off
 		)
 
 		def get_doc(dt, name=None, **kw):
@@ -145,6 +146,7 @@ class TestHelcimCloseCheck(unittest.TestCase):
 		}.get(user or frappe.session.user, []), create=True))
 		put(patch.object(helcim_reconciliation, "now_datetime", return_value="2026-12-29 23:00:00"))
 		put(patch.object(self.c, "now_datetime", return_value="2026-12-29 23:00:00"))
+		put(patch.object(self.c, "now", return_value="2026-12-29 23:00:00"))
 		put(patch.object(self.c, "get_system_timezone", return_value="America/Edmonton"))
 		put(patch.object(close_preview, "session_invoices", side_effect=lambda o: [
 			i.name for i in self.data["Sales Invoice"] if i.docstatus == 1
