@@ -149,7 +149,7 @@ run(
     return [headerButton,summaryButton];
   }};
   c.discardSale=run("discardSale");
-  run(extract('    root.querySelectorAll("#discard', '    const taxPick ='));
+  run(extract('    root.querySelectorAll("#discard', '    const goOpen ='));
   assert.equal(headerButton.onclick,c.discardSale);
   assert.equal(summaryButton.onclick,c.discardSale);
   c.root=previousRoot;
