@@ -89,6 +89,20 @@ class TestWebCatalog(IntegrationTestCase):
 		self.assertEqual(page(50)["start"], 4)  # past the end: the last page
 		self.assertEqual(list_products({"search": "ZZ-NOT-THERE"})["total"], 0)
 
+	def test_search_by_barcode_and_supplier_code(self):
+		from retail_store.pos.catalog import list_products
+
+		supplier = frappe.get_doc({"doctype": "Supplier", "supplier_name": "ZZ Supplier"}).insert().name
+		self.make_item("ZZ-MUG", barcodes=[{"barcode": "ZZ99887766"}])
+		self.make_item("ZZ-CUP", supplier_items=[{"supplier": supplier, "supplier_part_no": "QQ99887766"}])
+		# The search also matches this one's name.
+		self.make_item("ZZ-BOWL", item_name="Bowl 99887766")
+		found = lambda **filters: {row["item_code"] for row in list_products(filters)["rows"]}
+		self.assertEqual(found(search="ZZ99887766"), {"ZZ-MUG"})
+		self.assertEqual(found(search="QQ99887766"), {"ZZ-CUP"})
+		self.assertEqual(found(search="99887766"), {"ZZ-MUG", "ZZ-CUP", "ZZ-BOWL"})
+		self.assertEqual(found(search="99887766", supplier=supplier), {"ZZ-CUP"})
+
 	def test_product_page_lists_every_variant(self):
 		from retail_store.pos.catalog import get_product_page
 
