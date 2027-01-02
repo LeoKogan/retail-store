@@ -198,6 +198,21 @@ class TestWebRegister(IntegrationTestCase):
 			self.assertEqual([(row["item_code"], row["exact"]) for row in rows], [("DS-TTF-01", True)])
 		self.assertFalse(register.search_items("ds-ttf-0", self.profile)[0].get("exact"))
 
+	def test_a_product_that_is_not_sold_does_not_hide_the_others(self):
+		frappe.set_user("Administrator")
+		group = frappe.db.get_value("Item Group", {"is_group": 0})
+		codes = [f"ZQ-{number:02}" for number in range(1, 31)]
+		for code, values in {"ZQ": {"disabled": 1}, "ZQX": {"is_sales_item": 0}, **{code: {} for code in codes}}.items():
+			item = frappe.get_doc(doctype="Item", item_code=code, item_group=group, stock_uom="Nos", **values).insert()
+			self.addCleanup(self.as_administrator, frappe.delete_doc, "Item", item.name, force=1)
+		frappe.set_user(CASHIER)
+		for query in ("z", "zq", "ZQ", "zq-"):
+			rows = register.search_items(query, self.profile)
+			self.assertEqual(20, len(rows), query)
+			self.assertEqual("zq" == query.lower(), rows[0].get("exact") is False, query)
+		self.assertEqual(codes[:20], [row["item_code"] for row in register.search_items("zq", self.profile)])
+		self.assertEqual([], register.search_items("zqx", self.profile))
+
 	def as_administrator(self, run, *args, **kwargs):
 		frappe.set_user("Administrator")
 		run(*args, **kwargs)

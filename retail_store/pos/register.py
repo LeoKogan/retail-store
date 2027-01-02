@@ -659,11 +659,15 @@ def search_items(query: str = "", pos_profile: str | None = None, limit: int = 2
 
 	exact = find_exact(query)
 	item = exact and frappe.db.get_value("Item", exact, ["disabled", "is_sales_item", "has_variants"], as_dict=True)
-	if item and not item.has_variants:  # a main product lists its variants instead
-		if item.disabled or not item.is_sales_item:
-			return []
+	if item and not item.has_variants and not item.disabled and item.is_sales_item:
 		return [{**_serialize_item(exact, profile), "exact": True}]
-	return [_serialize_item(code, profile) for code in find_items(query, cint(limit) or 20)]
+	rows = [_serialize_item(code, profile) for code in find_items(query, cint(limit) or 20)]
+	if item and not item.has_variants:
+		# The code is one of a product that isn't sold, such as an old "DS". List what else matches,
+		# but the register must not add one of those by itself when that code is scanned.
+		for row in rows:
+			row["exact"] = False
+	return rows
 
 
 @frappe.whitelist()
