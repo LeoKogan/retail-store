@@ -305,6 +305,50 @@ class TestWebRegister(IntegrationTestCase):
 		priced, cart = self.choose(first, cart)
 		self.assertEqual((9.02, 0), (priced["grand_total"], flt(cart.get("manual_sale_discount_percentage"))))
 
+	def test_discounts_come_off_only_when_picked_except_for_their_products(self):
+		sale = self.promotion("Friends Discount", 20)
+		group = self.promotion("Group Discount", 30, apply_on="Item Group", item_groups=[{"item_group": "All Item Groups"}])
+		self.assertEqual(10.02, register.price_cart(self.cart())["grand_total"])
+		self.assertEqual(10.02, self.sell().grand_total)
+		for rule, total in ((sale, 8.02), (group, 7.01)):
+			priced, cart = self.choose(rule)
+			self.assertEqual(total, priced["grand_total"])
+			self.assertEqual(total, self.sell(cart).grand_total)
+		_, cart = self.choose(group)
+		priced, cart = self.choose(sale, cart)  # the group's discount goes when another is picked
+		self.assertEqual(8.02, priced["grand_total"])
+
+		self.promotion("Product Sale", 50, apply_on="Item Code", items=[{"item_code": ITEM}])
+		cart = self.cart()
+		cart["items"].append({"item_code": SMALL, "qty": 1, "rate": 4.99})
+		lines = register.price_cart(cart)["items"]
+		self.assertEqual([(10.02, 5.01), (4.99, 4.99)], [(line["price_list_rate"], line["rate"]) for line in lines])
+		self.assertEqual(["Product Sale", ""], [line["promotion_title"] for line in lines])
+		edited = self.cart()
+		edited["items"][0].update(line_edited=1, line_discount_type="%", discount_percentage=20)
+		self.assertEqual("Product Sale", register.price_cart(edited)["items"][0]["promotion_title"])  # the larger discount stays
+		self.assertEqual(10.0, self.sell(cart, given=20).grand_total)
+
+	def test_the_list_has_every_discount_to_pick_and_says_why_not(self):
+		def listed(customer=None, **values):
+			rows = register_discounts.list_selectable_discounts(self.profile, customer or self.walk_in, **values)
+			return {row["title"]: row["reason"] for row in rows}
+
+		self.promotion("Friends Discount", 20)
+		product = self.promotion("Product Sale", 50, apply_on="Item Code", items=[{"item_code": ITEM}])
+		self.promotion("Old Discount", 10, valid_from="2020-01-01", valid_upto="2020-01-31")
+		employees = self.promotion("Employee Discount", 30, applicable_for="Customer", customer=self.customer)
+		rows = listed()
+		self.assertIsNone(rows["Friends Discount"])
+		self.assertNotIn("Product Sale", rows)
+		self.assertIn("Ended on", rows["Old Discount"])
+		self.assertIn("Only for customer", rows["Employee Discount"])
+		self.assertIn("Product Sale", listed(with_products=1))
+		self.remove_promotion(product)
+		self.assertRaisesRegex(frappe.ValidationError, "not available", self.choose, employees)
+		self.assertIsNone(listed(self.customer)["Employee Discount"])
+		self.assertEqual(7.01, self.choose(employees, self.cart(customer=self.customer))[0]["grand_total"])
+
 	def test_a_discount_that_takes_nothing_off_is_refused(self):
 		rule = self.promotion("Five Or More", 10, "FIVE", min_qty=5)
 		self.assertRaisesRegex(frappe.ValidationError, "doesn't apply", self.choose, rule)

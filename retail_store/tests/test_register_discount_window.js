@@ -16,7 +16,7 @@ const c = {
 };
 vm.createContext(c);
 vm.runInContext(extract("  function typedDiscount()", "  async function saveNewCustomer") +
-  "\nObject.assign(this,{typedDiscount,hasSaleDiscount,changeDiscount,applyDiscount});", c);
+  "\nObject.assign(this,{typedDiscount,hasSaleDiscount,withoutPicked,withoutTyped,changeDiscount,applyDiscount});", c);
 const open = (kind) => { state.modal = { type: "discount", kind: kind || "%" }; error.textContent = ""; };
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
@@ -53,6 +53,24 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
   assert.equal(state.cart.additional_discount_percentage, 15);
   assert.equal(state.cart.manual_sale_discount_percentage, 10);
   assert(c.hasSaleDiscount());
+
+  // Each discount comes off on its own.
+  state.cart.discount_log = JSON.stringify([{ source: "pricing_rule" }, { source: "manual" }]);
+  const both = plain(state.cart);
+  await c.changeDiscount(c.withoutPicked());
+  assert.equal(state.cart.pricing_rule, null);
+  assert.deepEqual(plain(c.typedDiscount()), { kind: "%", value: 10 });
+  assert.deepEqual(plain(state.cart.discount_log), [{ source: "manual" }]);
+  state.cart = both;
+  await c.changeDiscount(c.withoutTyped());
+  assert.equal(state.cart.additional_discount_percentage, 15);
+  assert.equal(c.typedDiscount().value, "");
+  state.cart = { coupon_code: "CFM10", pricing_rule: "P", additional_discount_percentage: 10 };
+  await c.changeDiscount(c.withoutPicked());
+  assert.equal(state.cart.coupon_code, "");
+  assert.equal(state.cart.additional_discount_percentage, 10);
+  await c.changeDiscount(c.withoutTyped());
+  assert(!c.hasSaleDiscount());
 
   // A gift card can't be discounted: nothing is sent, and the window says why.
   const before = priced;

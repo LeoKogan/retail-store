@@ -300,6 +300,7 @@ doc_events = {
         "before_validate": [
             "retail_store.pos.gift_card_sales.prepare_rows",
             "retail_store.pos.line_pricing.restore_line_prices",
+            "retail_store.pos.register_discounts.before_validate_invoice",
         ],
         "validate": [
             "retail_store.backfill.validate_invoice",  # past sales from another system

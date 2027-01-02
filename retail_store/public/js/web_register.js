@@ -126,16 +126,12 @@
     state.cart.customer_name = customerName;
     if (state.cart.coupon_code || state.cart.pricing_rule) {
       try {
-        const rules = await call("retail_store.pos.register_discounts.list_selectable_discounts", { pos_profile: state.boot.pos_profile, customer: customer || state.boot.customer });
+        const rules = await call("retail_store.pos.register_discounts.list_selectable_discounts", { pos_profile: state.boot.pos_profile, customer: customer || state.boot.customer, with_products: 1 });
         const code = (state.cart.coupon_code || "").toUpperCase();
         const rule = state.cart.pricing_rule;
-        const ok = (rules || []).some((r) => (rule && r.name === rule) || (code && String(r.coupon_code || "").toUpperCase() === code));
+        const ok = (rules || []).some((r) => !r.reason && ((rule && r.name === rule) || (code && String(r.coupon_code || "").toUpperCase() === code)));
         if (!ok) {
-          state.cart.coupon_code = "";
-          state.cart.pricing_rule = null;
-          state.cart.pricing_rule_title = null;
-          state.cart.additional_discount_percentage = 0;
-          state.cart.discount_amount = 0;
+          Object.assign(state.cart, withoutPicked());
           rsAlert("The discount was removed because it is not available for this customer.");
         }
       } catch (e) { rsAlert(e.message); }
@@ -967,7 +963,7 @@
     const each = Number(i.qty) !== 1 ? " each" : "";
     const tag = d.fixed ? "−" + money(d.perUnit) + each :
       "−" + percentText(d.percent) + "% / −" + money(d.perUnit) + each;
-    return '<span class="rs-line-discount">' + esc(tag) + "</span>";
+    return '<span class="rs-line-discount">' + esc((i.promotion_title ? i.promotion_title + " · " : "") + tag) + "</span>";
   }
   function giftCardTag(i) {
     return i.gift_card ? '<small class="rs-gift-number">Number ' + esc(i.gift_card) + "</small>" : "";
@@ -1195,11 +1191,27 @@
     if (items.length) return items.reduce((n, i) => n + Number(i.amount || 0), 0);
     return Number((p && p.net_total) || 0) + saleDiscount(p);
   }
-  function discountLine(p) {
-    const amount = saleDiscount(p);
-    if (!amount) return "";
-    const title = state.cart.pricing_rule_title || (state.cart.coupon_code ? state.cart.coupon_code + " discount" : "Discount");
-    return '<div class="rs-total-row"><span>' + esc(title) + '</span><span>−' + money(amount) + '</span></div>';
+  // One row for each discount the cashier put on the sale. With removable, each can be taken off.
+  function discountLine(p, removable) {
+    const amount = saleDiscount(p), c = state.cart, rows = [];
+    const typed = typedDiscount(), hasTyped = Number(typed.value) > 0;
+    const row = (title, value, which) => rows.push('<div class="rs-total-row rs-discount-row"><span>' + esc(title) +
+      (removable && which ? ' <button type="button" class="rs-link rs-discount-off" data-discount-off="' + which +
+        '" aria-label="Remove ' + esc(title) + '">Remove</button>' : "") +
+      '</span><span>' + (value ? "−" + money(value) : "on the products") + '</span></div>');
+    // The invoice has room for one discount on the whole sale. The other one is in the prices of the products.
+    const picked = c.pricing_rule || c.coupon_code;
+    const typedOnProducts = !!(p && p.typed_on_products);
+    if (picked) {
+      row(c.pricing_rule_title || (c.coupon_code ? c.coupon_code + " discount" : "Discount"),
+        hasTyped && !typedOnProducts ? 0 : amount, "picked");
+    }
+    if (hasTyped) {
+      row(picked ? "Your discount of " + (typed.kind === "$" ? money(typed.value) : percentText(typed.value) + "%") : "Discount",
+        typedOnProducts ? 0 : amount, "typed");
+    }
+    if (!rows.length && amount) row("Discount", amount);
+    return rows.join("");
   }
   function cashRoundingLine(p) {
     const adj = Number((p && p.rounding_adjustment) || 0);
@@ -1263,7 +1275,8 @@
     const each = Number(i.qty) !== 1 ? `<small class="rs-line-each">${money(shown.rate)} each</small>` : "";
     const note = i.note && !open ? `<small class="rs-line-each">Note: ${esc(i.note)}</small>` : "";
     return `<div class="rs-line${open ? " open" : ""}">
-      ${picture(i.image)}<span class="rs-line-name">${name}<small class="rs-line-sku">${esc(i.item_code)}</small>${each}${lineDiscountTag(shown)}${giftCardTag(i)}${note}</span>
+      ${picture(i.image)}<span class="rs-line-name">${name}<small class="rs-line-sku">${esc(i.item_code)}</small>${each}${lineDiscountTag(shown)}${lineDiscountInfo(cartLineValues(i)) && !shown.promotion_title ?
+        ` <button type="button" class="rs-link rs-discount-off" data-line-discount-off="${idx}" aria-label="Remove the discount from ${name}">Remove</button>` : ""}${giftCardTag(i)}${note}</span>
       ${i.gift_card ? `<span class="rs-line-qty">${esc(i.qty)}</span>` : `<span class="rs-line-qty">
         <button type="button" class="rs-btn" data-qty="${idx}" data-step="-1" aria-label="One less ${name}" ${Number(i.qty) <= 1 ? "disabled" : ""}>−</button>
         <input data-qty-input="${idx}" type="number" min="1" inputmode="numeric" aria-label="Quantity of ${name}" value="${esc(i.qty)}">
@@ -1329,7 +1342,7 @@
           <div class="rs-footer">
             <div class="rs-notice-slot" data-register-notice></div>
             <div class="rs-total-row"><span>Subtotal</span><span>${money(p.discount_amount ? preDiscountSubtotal(p) : (p.net_total || 0))}</span></div>
-            ${discountLine(p)}
+            ${discountLine(p, true)}
             ${(p.taxes || []).map((t) => `<div class="rs-total-row"><span>${esc(taxLabel(t))}</span><span>${money(t.tax_amount)}</span></div>`).join("") || `<div class="rs-total-row"><span>Tax</span><span>${money(0)}</span></div>`}
             ${cashRoundingLine(p)}
             <div class="rs-total-row rs-grand-total"><span>Total</span><span>${money(p.grand_total || 0)}</span></div>
@@ -1582,7 +1595,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     if (m.type === "retrieve") return overlay(`<h2>Retrieve sale</h2>${parkedList()}`);
     if (m.type === "discount") return overlay(`<h2>Add discount</h2>
       <div class="rs-disc-list">
-        ${(m.rules || []).map((r) => `<button class="rs-btn" data-rule="${esc(r.name)}">${esc(r.title)}${r.discount_percentage ? " · " + r.discount_percentage + "%" : ""}${r.coupon_code ? " · " + esc(r.coupon_code) : ""}</button>`).join("") || "<p>No predefined discounts for this customer.</p>"}
+        ${(m.rules || []).map((r) => `<button class="rs-btn" ${r.reason ? "disabled" : `data-rule="${esc(r.name)}"`}>${esc(r.title)}${r.discount_percentage ? " · " + r.discount_percentage + "%" : r.discount_amount ? " · " + money(r.discount_amount) : ""}${r.coupon_code ? " · " + esc(r.coupon_code) : ""}${r.reason ? `<small>${esc(r.reason)}</small>` : ""}</button>`).join("") || "<p>No discounts are set up.</p>"}
       </div>
       <p>Or enter a discount</p>
       <div class="rs-disc-entry">
@@ -1786,6 +1799,10 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       state.modal.kind = b.dataset.dtype; render();
     });
     const discAdd = root.querySelector("#disc-add"); if (discAdd) discAdd.onclick = applyDiscount;
+    root.querySelectorAll("[data-discount-off]").forEach((b) => b.onclick = () =>
+      changeDiscount(b.dataset.discountOff === "picked" ? withoutPicked() : withoutTyped()));
+    root.querySelectorAll("[data-line-discount-off]").forEach((b) => b.onclick = () =>
+      editCartLine(Number(b.dataset.lineDiscountOff), "discount", "0"));
     const discClear = root.querySelector("#disc-clear"); if (discClear) discClear.onclick = () => changeDiscount({
       additional_discount_percentage: 0, discount_amount: 0,
       manual_sale_discount_percentage: 0, manual_sale_discount_amount: 0, manual_whole_sale: 0,
@@ -2268,24 +2285,42 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     return !Number(percent) && Number(amount) ? { kind: "$", value: amount } : { kind: "%", value: percent || "" };
   }
   function hasSaleDiscount() {
-    const c = state.cart;
-    return !!(c.pricing_rule || c.coupon_code || Number(c.additional_discount_percentage) || Number(c.discount_amount) ||
-      Number(c.manual_sale_discount_percentage) || Number(c.manual_sale_discount_amount));
+    return !!(state.cart.pricing_rule || state.cart.coupon_code || Number(typedDiscount().value));
+  }
+  // The changes that take off the picked discount or promo code, and keep the typed one.
+  function withoutPicked() {
+    const c = state.cart, changes = { pricing_rule: null, pricing_rule_title: null, coupon_code: "", discount_log: keptLog("manual") };
+    if (c.coupon_code) return changes;
+    return Object.assign(changes, {
+      additional_discount_percentage: Number(c.manual_sale_discount_percentage) || 0,
+      discount_amount: Number(c.manual_sale_discount_amount) || 0,
+      manual_sale_discount_percentage: 0, manual_sale_discount_amount: 0,
+    });
+  }
+  function withoutTyped() {
+    const changes = { manual_sale_discount_percentage: 0, manual_sale_discount_amount: 0, manual_whole_sale: 0, discount_log: keptLog("picked") };
+    if (!state.cart.pricing_rule || state.cart.coupon_code) Object.assign(changes, { additional_discount_percentage: 0, discount_amount: 0 });
+    return changes;
+  }
+  function keptLog(which) {
+    let log = state.cart.discount_log;
+    if (typeof log === "string") { try { log = JSON.parse(log); } catch (e) { log = []; } }
+    return (log || []).filter((entry) => (entry.source === "manual") === (which === "manual"));
   }
   // Prices the sale with the changed discount. If it is refused, the sale goes back to how it
   // was and the window stays open with the reason, so the cashier can correct it.
   async function changeDiscount(changes) {
     const cart = state.cart, modal = state.modal, before = { ...cart };
-    if (!modal || modal.saving) return;
-    modal.saving = true;
+    if (state.discountSaving) return;
+    state.discountSaving = true;
     try {
       Object.assign(cart, changes);
       await price();
-      if (state.modal === modal) { state.modal = null; render(); }
+      if (modal && state.modal === modal) { state.modal = null; render(); }
     } catch (e) {
       Object.keys(changes).forEach((key) => { cart[key] = before[key]; });
-      rsAlert(e.message); // shown at the top of the window
-    } finally { modal.saving = false; }
+      rsAlert(e.message);
+    } finally { state.discountSaving = false; }
   }
   async function applyDiscount() {
     const modal = state.modal;

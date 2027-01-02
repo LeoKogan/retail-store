@@ -17,7 +17,7 @@ class CustomerMatchTest(unittest.TestCase):
 		utils = types.ModuleType("frappe.utils")
 		utils.cint = lambda v: int(float(v or 0))
 		utils.flt = lambda v, precision=None: round(float(v or 0), precision if precision is not None else 9)
-		utils.getdate = lambda v: v
+		utils.getdate = utils.formatdate = lambda v: v
 		utils.nowdate = lambda: "2026-12-29"
 		utils.now_datetime = lambda: "2026-12-29 12:00:00"
 		patcher = mock.patch.dict(sys.modules, {"frappe": frappe, "frappe.utils": utils})

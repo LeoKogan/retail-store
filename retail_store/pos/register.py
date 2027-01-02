@@ -190,6 +190,17 @@ def _display_pricing(doc):
 	return discount, taxes
 
 
+def _line_promotion(row) -> str:
+	"""The names of the Pricing Rules that lowered this line's price."""
+	flags = getattr(row, "flags", None)
+	if flags is not None and flags.get("retail_price_by_hand"):
+		return ""
+	if flt(row.get("rate")) >= flt(row.get("price_list_rate")):
+		return ""
+	rules = parse_json(row.get("pricing_rules"), []) or []
+	return ", ".join(frappe.get_cached_value("Pricing Rule", rule, "title") or rule for rule in rules)
+
+
 def _invoice_payload(doc) -> dict:
 	items = []
 	for row in doc.items:
@@ -203,6 +214,7 @@ def _invoice_payload(doc) -> dict:
 				"discount_percentage": row.discount_percentage,
 				"discount_amount": row.get("discount_amount"),
 				"is_free_item": cint(row.get("is_free_item")),
+				"promotion_title": _line_promotion(row),
 				"gift_card": row.get(GIFT_CARD_FIELD),
 				"amount": row.amount,
 			}
@@ -238,6 +250,10 @@ def _invoice_payload(doc) -> dict:
 		"grand_total": doc.grand_total,
 		"discount_amount": doc.discount_amount,
 		"display_discount_amount": display_discount,
+		# A typed discount beside a picked one is in the products' prices, see manual_sale_discount.py.
+		"typed_on_products": bool(
+			flt(doc.get("retail_manual_discount_percentage")) or flt(doc.get("retail_manual_discount_amount"))
+		),
 		"additional_discount_percentage": doc.additional_discount_percentage,
 		# The page works with the code on the coupon, the invoice with the coupon's name.
 		"coupon_code": doc.get("coupon_code")
@@ -300,6 +316,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	from retail_store.pos.manual_sale_discount import apply_manual_sale_discount
 	from retail_store.pos.register_discounts import (
 		ensure_manual_discount_logged,
+		keep_choices_manual,
 		keep_manual_beside_coupon,
 		validate_selected_discount,
 		write_discount_log,
@@ -309,6 +326,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	ensure_manual_discount_logged(data)
 	write_discount_log(doc, data)
 	keep_manual_beside_coupon(data)
+	keep_choices_manual()
 	if data.get("additional_discount_percentage"):
 		doc.additional_discount_percentage = flt(data.get("additional_discount_percentage"))
 		doc.apply_discount_on = data.get("apply_discount_on") or "Grand Total"
