@@ -145,6 +145,18 @@ class TestWebRegister(IntegrationTestCase):
 
 	# A sale is the same document as on the desk till
 
+	def test_products_found_at_the_till_have_pictures(self):
+		frappe.set_user("Administrator")
+		frappe.db.set_value("Item", ITEM, "image", "/files/item.jpg")
+		# A variant without a picture shows its main product's.
+		frappe.db.set_value("Item", SMALL, {"image": None, "variant_of": frappe.db.get_value("Item", ITEM, "name")})
+		self.addCleanup(frappe.db.set_value, "Item", ITEM, "image", None)
+		self.addCleanup(frappe.db.set_value, "Item", SMALL, "variant_of", None)
+		frappe.set_user(CASHIER)
+		for code in (ITEM, SMALL):
+			self.assertEqual(register.get_item(code, self.profile)["image"], "/files/item.jpg")
+			self.assertEqual(register.search_items(code, self.profile)[0]["image"], "/files/item.jpg")
+
 	def test_sale_is_a_till_sales_invoice(self):
 		doc = self.sell(given=20)
 		self.assertEqual((1, 1, 1, "Paid", CASHIER), (doc.docstatus, doc.is_pos, doc.is_created_using_pos, doc.status, doc.owner))
@@ -345,14 +357,15 @@ class TestWebRegister(IntegrationTestCase):
 		self.assertEqual(10.02, self.ledger(spent)[self.gift_account()])
 		self.assertEqual(39.98, gift_cards.get_balance(code))
 
-	def test_a_gift_card_has_no_tax_beside_taxed_goods(self):
+	def charge_gst(self):
+		name = "Test GST " + frappe.generate_hash(length=6)
 		frappe.set_user("Administrator")
 		gst = frappe.get_doc(
-			doctype="Account", account_name="Gift Test GST", company=COMPANY, account_type="Tax",
+			doctype="Account", account_name=name, company=COMPANY, account_type="Tax",
 			parent_account=frappe.db.get_value("Account", {"company": COMPANY, "root_type": "Liability", "is_group": 1, "account_name": "Duties and Taxes"}),
 		).insert().name
 		tax = frappe.get_doc(
-			doctype="Sales Taxes and Charges Template", title="Gift Test GST", company=COMPANY,
+			doctype="Sales Taxes and Charges Template", title=name, company=COMPANY,
 			taxes=[{"charge_type": "On Net Total", "account_head": gst, "description": "GST", "rate": 5}],
 		).insert().name
 		frappe.db.set_value("POS Profile", self.profile, "taxes_and_charges", tax)
@@ -360,6 +373,17 @@ class TestWebRegister(IntegrationTestCase):
 		self.addCleanup(frappe.clear_document_cache, "POS Profile", self.profile)
 		self.addCleanup(frappe.db.set_value, "POS Profile", self.profile, "taxes_and_charges", None)
 		frappe.set_user(CASHIER)
+		return gst
+
+	def test_a_blank_tax_still_charges_gst(self):
+		gst = self.charge_gst()
+		for blank in ("", None):
+			self.assertEqual(10.52, register.price_cart(self.cart(taxes_and_charges=blank))["grand_total"])
+		sale = self.sell(self.cart(taxes_and_charges=""), given=10.50)
+		self.assertEqual(-0.50, self.ledger(sale.name)[gst])
+
+	def test_a_gift_card_has_no_tax_beside_taxed_goods(self):
+		gst = self.charge_gst()
 		cart = self.gift_cart(100, items=self.cart()["items"])
 		self.assertEqual(110.52, register.price_cart(cart)["grand_total"])
 		self.pay(cart, "Cash", 110.50)

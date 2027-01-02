@@ -133,5 +133,8 @@ vm.runInContext(
   modal.children[0].children[1].onclick();
   assert.equal(modal.children.length, 0);
   assert(!src.includes("rs-global-error"));
+
+  // All sales charge the register's tax: no tax-exempt choice and no window to change it.
+  assert(!/tax.?exempt|tax-pick|tax-template/i.test(src));
   console.log("register follow-up frontend tests passed");
 })().catch(e => { console.error(e); process.exit(1); });
