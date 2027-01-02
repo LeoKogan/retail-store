@@ -89,6 +89,43 @@ def _coupon_for_rule(rule_name: str) -> dict | None:
 	return row
 
 
+def coupon_document(value: str | None) -> str | None:
+	"""The name of a Coupon Code, from the code the cashier sees or from the name itself.
+
+	ERPNext names a coupon after its title, so the two differ ("CFM10" and "CFM Vendor's
+	Discount"). An invoice links to the name: with the code it finds no promotion to apply
+	and the sale can't be saved.
+	"""
+	if not value:
+		return None
+	return frappe.db.get_value("Coupon Code", {"coupon_code": value}, "name") or frappe.db.get_value(
+		"Coupon Code", value, "name"
+	)
+
+
+def coupon_rule(value: str | None) -> str | None:
+	name = coupon_document(value)
+	return frappe.db.get_value("Coupon Code", name, "pricing_rule") if name else None
+
+
+def keep_manual_beside_coupon(data: dict) -> None:
+	"""Move a typed whole-sale discount to the lines when the coupon discounts the whole sale.
+
+	ERPNext puts such a coupon in the invoice's own discount, which would replace the typed one.
+	"""
+	if not data.get("coupon_code") or not data.get("manual_whole_sale"):
+		return
+	percent, amount = flt(data.get("additional_discount_percentage")), flt(data.get("discount_amount"))
+	if not percent and not amount:
+		return
+	rule = coupon_rule(data["coupon_code"])
+	if not rule or frappe.db.get_value("Pricing Rule", rule, "apply_on") != "Transaction":
+		return
+	data["manual_sale_discount_percentage"] = percent
+	data["manual_sale_discount_amount"] = 0 if percent else amount
+	data["additional_discount_percentage"] = data["discount_amount"] = 0
+
+
 def _coupon_valid(coupon) -> bool:
 	if not coupon:
 		return False
@@ -184,6 +221,13 @@ def apply_rule_to_cart(data: dict, rule_name: str) -> dict:
 		if limit is not None and percent and percent > limit + 0.01:
 			frappe.throw(discount_limit_message(limit, "promotion"), title=_("Manager needed"))
 
+	# A chosen promotion replaces the one before it. The typed discount stays.
+	if data.get("pricing_rule") and not data.get("coupon_code"):
+		data["additional_discount_percentage"], data["discount_amount"] = (
+			flt(data.get("manual_sale_discount_percentage")), flt(data.get("manual_sale_discount_amount"))
+		)
+		data["manual_sale_discount_percentage"] = data["manual_sale_discount_amount"] = 0
+	data["coupon_code"] = ""
 	data["pricing_rule"] = rule.name
 	data["pricing_rule_title"] = rule.title or rule.name
 	data["discount_applied_by"] = frappe.session.user
@@ -304,9 +348,7 @@ def validate_selected_discount(doc, method=None) -> None:
 		return
 	rule_name = doc.get("retail_pricing_rule")
 	if not rule_name and doc.get("coupon_code"):
-		rule_name = frappe.db.get_value("Coupon Code", {"coupon_code": doc.coupon_code}, "pricing_rule") or frappe.db.get_value(
-			"Coupon Code", doc.coupon_code, "pricing_rule"
-		)
+		rule_name = coupon_rule(doc.coupon_code)
 	if not rule_name:
 		return
 	if not frappe.db.exists("Pricing Rule", rule_name):
@@ -363,6 +405,21 @@ def add_closing_discount_summary(doc, method=None) -> None:
 		doc.add_comment("Comment", _("Discounts by cashier this shift:<br>{0}").format(html))
 
 
+def _took_effect(data: dict, rule_name: str, priced: dict) -> bool:
+	"""False when the chosen discount took nothing off, for example below its minimum quantity."""
+	rule = frappe.get_cached_doc("Pricing Rule", rule_name)
+	if rule.apply_on == "Transaction":
+		if flt(rule.discount_percentage):
+			return flt(priced.get("additional_discount_percentage")) == flt(rule.discount_percentage)
+		return flt(priced.get("discount_amount")) == flt(rule.discount_amount)
+	if data.get("coupon_code"):
+		return any(
+			flt(row.get("rate")) < flt(row.get("price_list_rate")) or row.get("is_free_item")
+			for row in priced.get("items") or []
+		)
+	return any(_line_matches_rule(rule, row.get("item_code")) for row in data.get("items") or [])
+
+
 @frappe.whitelist(methods=["POST"])
 def apply_selectable_discount(cart=None, pricing_rule: str | None = None) -> dict:
 	require_till()
@@ -373,5 +430,7 @@ def apply_selectable_discount(cart=None, pricing_rule: str | None = None) -> dic
 		frappe.throw(_("Choose a discount."))
 	data = apply_rule_to_cart(data, pricing_rule)
 	priced = price_cart(data)
+	if not _took_effect(data, pricing_rule, priced):
+		frappe.throw(_("This discount doesn't apply to the items in this sale."))
 	priced["cart"] = data
 	return priced

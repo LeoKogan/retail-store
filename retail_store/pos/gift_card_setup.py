@@ -12,13 +12,17 @@ def set_up_gift_cards(company: str) -> dict:
 	frappe.has_permission("Retail Store Settings", "write", throw=True)
 	settings = frappe.get_doc("Retail Store Settings")
 	mode = _ensure_mode(settings.gift_card_mode_of_payment or NAME, company)
+	from retail_store.pos.gift_card_sales import ensure_item
+
+	item = ensure_item()
+	settings.reload()
 	expired = _ensure_mode(settings.expired_gift_card_mode_of_payment or EXPIRED_NAME, company)
 	settings.gift_card_mode_of_payment = mode
 	settings.expired_gift_card_mode_of_payment = expired
 	settings.save()
 	_add_to_tills(mode, company)
 	_add_to_tills(expired, company)
-	return {"mode_of_payment": mode, "expired_mode_of_payment": expired}
+	return {"mode_of_payment": mode, "expired_mode_of_payment": expired, "item": item}
 
 
 def _ensure_mode(name, company):

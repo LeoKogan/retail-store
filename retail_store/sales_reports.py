@@ -140,6 +140,8 @@ def setting(settings, field, default=None):
 
 
 def _invoice_rows(doctype, from_date, to_date):
+	from retail_store.pos.gift_card_sales import take_gift_cards_off
+
 	invoice = frappe.qb.DocType(doctype)
 	original = frappe.qb.DocType(doctype).as_("original")
 	item = frappe.qb.DocType(f"{doctype} Item")
@@ -179,7 +181,7 @@ def _invoice_rows(doctype, from_date, to_date):
 	else:
 		query = query.where(invoice.is_pos == 1)
 	rows = []
-	for row in query.run(as_dict=True):
+	for row in take_gift_cards_off(query.run(as_dict=True), doctype):
 		data = dict(row)
 		data["doctype"] = doctype
 		rows.append(frappe._dict(data))

@@ -172,10 +172,14 @@ def shipping_methods(subtotal: float, province: str | None, postal_code: str | N
 def _gateway_ready(kind: str) -> bool:
 	try:
 		if kind == "Helcim":
-			if not frappe.db.exists("DocType", "Helcim Online Settings"):
+			if frappe.db.exists("DocType", "Helcim Online Settings"):  # Helcim app before the single page
+				s = frappe.get_single("Helcim Online Settings")
+				return bool(cint(s.enabled) and s.get_password("api_token", raise_exception=False))
+			if not frappe.db.exists("DocType", "Helcim Settings"):
 				return False
-			s = frappe.get_single("Helcim Online Settings")
-			return bool(cint(s.enabled) and s.get_password("api_token", raise_exception=False))
+			from helcim_integration.api.online import is_ready
+
+			return is_ready()
 		if kind == "PayPal":
 			if not frappe.db.exists("DocType", "PayPal Settings"):
 				return False

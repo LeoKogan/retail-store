@@ -32,12 +32,12 @@ def check_cart_discounts(data, profile):
 	changed page could leave that out, so compare the cart with the price list and the promotion.
 	"""
 	from retail_store.pos.register import _item_price
-	from retail_store.pos.register_discounts import _line_matches_rule
+	from retail_store.pos.register_discounts import _line_matches_rule, coupon_rule
 
 	rule = None
 	name = data.get("pricing_rule")
 	if data.get("coupon_code"):
-		name = frappe.db.get_value("Coupon Code", {"coupon_code": data["coupon_code"]}, "pricing_rule") or name
+		name = coupon_rule(data["coupon_code"]) or name
 	if name and frappe.db.exists("Pricing Rule", name):
 		rule = frappe.get_cached_doc("Pricing Rule", name)
 
@@ -119,7 +119,7 @@ def apply_lines(prepared):
 	for item, values in prepared:
 		current_percent = flt(item.get("discount_percentage"))
 		# A pricing rule that gives a larger discount on this line remains in effect.
-		if item.get("pricing_rules") and item.get("pricing_rules") not in ("[]", ""):
+		if not item.get("retail_gift_card") and item.get("pricing_rules") and item.get("pricing_rules") not in ("[]", ""):
 			list_rate = flt(values["price_list_rate"])
 			current_rate = flt(item.get("rate"))
 			if current_percent and current_rate < values["rate"] and current_rate >= 0:

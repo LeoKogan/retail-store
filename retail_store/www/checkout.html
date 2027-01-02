@@ -148,7 +148,7 @@
 	</div>
 	{% endif %}
 </div>
-<script src="{% if retail_asset %}{{ retail_asset('/assets/retail_store/js/shop_shipping.js') }}{% else %}/assets/retail_store/js/shop_shipping.js?v=1{% endif %}"></script>
+<script src="{% if retail_asset %}{{ retail_asset('/assets/retail_store/js/shop_shipping.js') }}{% else %}/assets/retail_store/js/shop_shipping.js{% endif %}"></script>
 <script>
 (function () {
 	// This block is rendered before the jQuery bundle loads, so wait for it.

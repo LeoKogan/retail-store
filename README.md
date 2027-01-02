@@ -16,6 +16,11 @@ business data.
   Open and close the shift, search or scan items, park and retrieve sales
   on the same browser, take split payments, and print or email the receipt.
   Cashiers can change a line's price or discount within the limit of their role.
+- **Gift card sales** on the web register: scan a printed card or create a number,
+  enter the amount and take payment. The amount is recorded as money owed to
+  the customer: no tax, no discount, no loyalty points, and it doesn't count for
+  sales goals or commissions until the card is spent. An unused card can be
+  returned. Turn it on with **Retail Store Settings > Set Up Gift Cards**.
 - **Returns and exchanges** on the web register: pick the sale in Sales history.
   Returned items pay for the new ones, and only the difference is paid or
   refunded, in cash, to the gift card it was paid with, or as store credit.
@@ -287,8 +292,11 @@ field.
 ## Tests
 
 \`\`\`bash
-python3 -m unittest discover -s retail/tests -t .   # no site needed
+python3 -m unittest discover -s retail_store/tests -t .   # no site needed
+bench --site <site> run-tests --module retail_store.tests.test_web_register   # one file on a site
 \`\`\`
+
+GitHub runs both kinds on every pull request, on a new ERPNext v16 site. See .github/workflows/ci.yml.
 
 ## Contributing
 

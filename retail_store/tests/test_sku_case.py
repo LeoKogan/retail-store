@@ -8,6 +8,7 @@ import sys
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -65,6 +66,11 @@ def autoname(doc, naming_by_series=False):
 
 class ItemSkuCaseTests(unittest.TestCase):
 	def setUp(self):
+		# Put the real modules back afterwards, so the fakes don't reach other tests.
+		patcher = mock.patch.dict(sys.modules)
+		patcher.start()
+		self.addCleanup(patcher.stop)
+		sys.modules.pop("retail_store.sku_case", None)
 		install_fakes()
 		from retail_store import sku_case
 

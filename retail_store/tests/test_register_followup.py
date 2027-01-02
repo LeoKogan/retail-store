@@ -124,7 +124,7 @@ class TestRegisterFollowup(unittest.TestCase):
 			self.assertTrue(discounts.manager_can_give_larger_discount())
 
 	def test_close_lists_only_open_price_session_sales(self):
-		from retail_store.pos import close_preview
+		from retail_store.pos import close_preview, gift_card_sales
 		for doctype in ("Sales Invoice",):
 			with self.subTest(doctype=doctype):
 				invoices = [
@@ -141,6 +141,8 @@ class TestRegisterFollowup(unittest.TestCase):
 					Row(parent="S1", item_code="STANDARD", item_name="Standard", qty=1, price_list_rate=10, rate=10, amount=10),
 					Row(parent="S2", item_code="MISC", item_name="Misc", qty=1, price_list_rate=12, rate=12, amount=12),
 					Row(parent="S3", item_code="ZERO", item_name="Zero price", qty=1, price_list_rate=7, rate=7, amount=7),
+					# A gift card's amount is typed in too, but it isn't an open-price sale.
+					Row(parent="S3", item_code="GIFT-CARD", item_name="Gift Card", qty=1, price_list_rate=50, rate=50, amount=50),
 					Row(parent="R1", item_code="MISC", item_name="Misc", qty=-1, price_list_rate=20, rate=20, amount=-20),
 					Row(parent="D1", item_code="MISC", item_name="Misc", qty=1, price_list_rate=99, rate=99, amount=99),
 					Row(parent="OTHER", item_code="MISC", item_name="Misc", qty=1, price_list_rate=88, rate=88, amount=88),
@@ -169,6 +171,7 @@ class TestRegisterFollowup(unittest.TestCase):
 				db = MagicMock()
 				db.get_value.side_effect = get_value
 				with patch.object(close_preview, "session_invoices", return_value=["S1", "S2", "S3", "R1", "D1"]), \
+					patch.object(gift_card_sales, "get_gift_card_item", return_value="GIFT-CARD"), \
 					patch.object(frappe, "get_all", side_effect=get_all, create=True), \
 					patch.object(frappe, "db", db, create=True), \
 					patch.object(frappe.utils, "get_fullname", side_effect=lambda u: u.split("@")[0].upper(), create=True):

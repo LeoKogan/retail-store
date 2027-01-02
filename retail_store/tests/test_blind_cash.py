@@ -148,15 +148,8 @@ class BlindCashTest(unittest.TestCase):
 			)
 			return self.closing
 
-		erp = [
-			"erpnext.accounts", "erpnext.selling",
-			"erpnext.accounts.doctype", "erpnext.accounts.doctype.pos_closing_entry",
-			"erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry",
-		]
-		for name in erp:
-			if name not in sys.modules:
-				sys.modules[name] = base.module(name)
-		sys.modules[erp[-1]].make_closing_entry_from_opening = make
+		sys.modules["retail_store.pos.shared_closing"] = base.module(
+			"retail_store.pos.shared_closing", make_closing_entry=make)
 		sys.modules["retail_store.pos.helcim_close_check"].enforce_close = Mock()
 		self.enforce = sys.modules["retail_store.pos.helcim_close_check"].enforce_close
 		env = functions("pos/cash.py", {"close_register"}, dict(

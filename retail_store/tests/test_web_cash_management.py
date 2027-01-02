@@ -86,10 +86,12 @@ class TestWebCashManagement(unittest.TestCase):
 		db = SimpleNamespace(
 			get_value=lambda dt, name=None, field=None, **kw: ("Cash" if name == "Cash" else "Bank") if dt == "Mode of Payment" else None,
 			exists=lambda *a, **k: True,
+			sql=lambda *a, **k: [("0",)],  # Blind Cash Count is off
 		)
 		self.add(patch.object(frappe, "get_all", side_effect=get_all, create=True))
 		self.add(patch.object(frappe, "get_doc", side_effect=get_doc, create=True))
 		self.add(patch.object(frappe, "db", db))
+		self.add(patch.object(frappe, "get_system_settings", return_value="Banker's Rounding", create=True))
 		self.add(patch.object(frappe, "throw", side_effect=throw, create=True))
 		self.add(patch.object(frappe, "PermissionError", Denied, create=True))
 		self.add(patch.object(frappe, "session", Row(user="a@example.com"), create=True))
