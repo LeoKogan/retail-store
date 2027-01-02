@@ -52,13 +52,17 @@ def require_till() -> None:
 		frappe.has_permission("Sales Invoice", "create", throw=True)
 
 
+def can_edit_catalog() -> bool:
+	return frappe.session.user == "Administrator" or bool(CATALOG_ROLES.intersection(frappe.get_roles()))
+
+
 def require_catalog(write: bool = False) -> None:
 	require_login()
 	if frappe.session.user == "Administrator":
 		return
 	if not is_staff():
 		frappe.throw(_("The catalog is only available to staff."), frappe.PermissionError)
-	if write and not set(frappe.get_roles()).intersection(CATALOG_ROLES):
+	if write and not can_edit_catalog():
 		frappe.throw(_("Only store managers can change the catalog."), frappe.PermissionError)
 
 

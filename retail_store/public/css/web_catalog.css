@@ -77,3 +77,28 @@ body:has(.rs-web-catalog) .page_content { padding: 0 !important; margin: 0 !impo
 @media (max-width: 700px) {
   .rs-web-catalog #supplier-filters .filters { grid-template-columns: 1fr; }
 }
+
+/* Product pictures, and the page of one product. */
+.rs-web-catalog .rs-table-scroll { overflow-x: auto; max-width: 100%; }
+.rs-web-catalog .rs-thumb { display: block; width: 48px; height: 48px; border-radius: 6px; object-fit: cover; }
+.rs-web-catalog .rs-no-picture { display: block; background: var(--subtle-fg); border: 1px solid var(--border-color); }
+.rs-web-catalog .product-row { cursor: pointer; }
+.rs-web-catalog .product-row:hover, .rs-web-catalog .product-row.current { background: var(--subtle-fg); }
+.rs-web-catalog .product-row.current td:first-child { box-shadow: inset 3px 0 0 var(--btn-primary, var(--primary)); }
+.rs-web-catalog .num { text-align: right; }
+.rs-web-catalog .rs-product-page { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.rs-web-catalog .rs-product-picture { width: 100%; aspect-ratio: 1; border-radius: 8px; object-fit: contain; background: var(--card-bg); border: 1px solid var(--border-color); }
+.rs-web-catalog .rs-product-picture.rs-no-picture { display: grid; place-items: center; background: var(--subtle-fg); color: var(--text-muted); }
+.rs-web-catalog .rs-product-picture.rs-no-picture::after { content: "No picture"; }
+.rs-web-catalog .rs-product-price { font-size: 20px; font-weight: 600; margin: 0; }
+.rs-web-catalog .rs-product-inactive { color: var(--text-muted); }
+.rs-web-catalog .rs-product-page dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 16px 0 0; }
+.rs-web-catalog .rs-product-page dt { font-weight: 400; color: var(--text-muted); }
+.rs-web-catalog .rs-product-page dd { margin: 0; overflow-wrap: anywhere; }
+.rs-web-catalog .rs-product-text { white-space: pre-line; max-width: 75ch; }
+.rs-web-catalog h2 { margin: 24px 0 8px; }
+.rs-web-catalog .rs-stock { max-width: 480px; }
+@media (max-width: 700px) {
+  .rs-web-catalog .rs-product-page { grid-template-columns: minmax(0, 1fr); }
+  .rs-web-catalog .rs-product-picture { max-width: 280px; }
+}

@@ -21,7 +21,7 @@
     url.searchParams.set("page", "products");
     history.replaceState(history.state, "", url.pathname + url.search + url.hash);
   }
-  const state = { page: pages.includes(requested) ? requested : "products", boot: null, filters: { channel_status: "Active" }, rows: [], selected: {} };
+  const state = { page: pages.includes(requested) ? requested : "products", boot: null, product: new URLSearchParams(location.search).get("product") || "", filters: { channel_status: "Active" }, rows: [], scroll: [0, 0], request: 0 };
 
   async function call(method, args) {
     const res = await fetch("/api/method/" + method, {
@@ -48,8 +48,10 @@
   async function render() {
     if (state.page === "pricebooks" && !showPriceBooks) state.page = "products";
     const page = state.page;
+    const request = ++state.request;
     let body = "";
-    if (page === "products") body = await productsPage();
+    if (page === "products" && state.product) body = await productPage(state.product);
+    else if (page === "products") body = await productsPage();
     else if (page === "promotions") body = await promotionsPage();
     else if (page === "pricebooks") body = await priceBooksPage();
     else if (page === "brands") body = await simpleList("Brands", "retail_store.pos.catalog.list_brands", "brand", "save_brand");
@@ -57,10 +59,114 @@
     else if (page === "tags") body = await tagsPage();
     else if (page === "categories") body = await simpleList("Product categories", "retail_store.pos.catalog.list_categories", "item_group_name", "save_category");
     else if (page === "giftcards") body = await giftCardsPage();
+    // Another page was opened while this one was loading.
+    if (request !== state.request) return;
     root.innerHTML = `
 
       <main class="main">${body}</main>`;
     bind();
+  }
+
+  function productUrl(sku) {
+    const url = new URL(location.href);
+    url.searchParams.set("page", "products");
+    if (sku) url.searchParams.set("product", sku);
+    else url.searchParams.delete("product");
+    return url.pathname + url.search;
+  }
+
+  // The part that scrolls is the page body or the window, depending on the website's theme.
+  const scrollers = () => [document.body, document.documentElement];
+
+  async function openProduct(sku) {
+    if (!state.product) state.scroll = scrollers().map((el) => el.scrollTop);
+    history.pushState(null, "", productUrl(sku));
+    await showAddress();
+  }
+
+  // Shows the product, or the list, that the page's address names.
+  async function showAddress() {
+    const params = new URLSearchParams(location.search);
+    state.product = params.get("product") || "";
+    state.page = pages.includes(params.get("page")) ? params.get("page") : "products";
+    await render();
+    scrollers().forEach((el, i) => { el.scrollTop = state.product ? 0 : state.scroll[i]; });
+  }
+
+  // "#" would cut the address of a picture short.
+  const picture = (src, cls) => src
+    ? `<img class="${cls}" src="${esc(src).replace(/#/g, "%23")}" alt="" loading="lazy">`
+    : `<span class="${cls} rs-no-picture"></span>`;
+  const quantity = (v) => (Number(v) || 0).toLocaleString("en-CA");
+  const productLink = (sku, html) => `<a class="open-product" href="${esc(productUrl(sku))}" data-sku="${esc(sku)}">${html}</a>`;
+
+  async function productPage(sku) {
+    const back = `<p><a class="open-product" href="${esc(productUrl(""))}" data-sku="">← All products</a></p>`;
+    let p;
+    try {
+      p = await call("retail_store.pos.catalog.get_product_page", { item_code: sku });
+    } catch (e) {
+      return `${back}<h1>Product</h1><p role="alert">${esc(e.message)}</p>`;
+    }
+    const own = p.rows.find((r) => r.item_code === p.item_code);
+    const prices = p.rows.map((r) => r.retail_price);
+    const low = Math.min(...prices), high = Math.max(...prices);
+    const price = own ? money(own.retail_price) : low === high ? money(low) : `${money(low)} to ${money(high)}`;
+    const total = own ? own.available_to_sell : p.rows.reduce((sum, r) => sum + r.available_to_sell, 0);
+    const chosen = own ? own.options : [];
+    const details = [
+      ["SKU", esc(p.item_code)],
+      ...chosen.map((o) => [esc(o.name), esc(o.value)]),
+      ["Barcode", p.barcodes.map(esc).join("<br>")],
+      ["Brand", esc(p.brand)],
+      ["Category", esc(p.item_group)],
+      ["Supplier", p.suppliers.map((s) => esc(s.supplier) + (s.supplier_part_no ? ` (${esc(s.supplier_part_no)})` : "")).join("<br>")],
+      ["Tags", p.tags.map(esc).join(", ")],
+      ["Channels", esc(p.channels)],
+      ["Created", esc(p.created)],
+    ].filter(([, value]) => value);
+    return `${back}
+      <div class="rs-product-page">
+        ${picture(p.image, "rs-product-picture")}
+        <div>
+          <div class="rs-page-head">
+            <h1>${esc(p.is_family ? p.main_name : p.item_name)}</h1>
+            ${p.can_edit && !p.has_variants ? `<button class="btn edit-item" data-sku="${esc(p.item_code)}">Edit</button>` : ""}
+          </div>
+          ${p.disabled ? '<p class="rs-product-inactive">This product is inactive.</p>' : ""}
+          <p class="rs-product-price">${price}</p>
+          <p>${quantity(total)} available to sell</p>
+          <dl>${details.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join("")}</dl>
+        </div>
+      </div>
+      ${p.description ? `<h2>Description</h2><p class="rs-product-text">${esc(p.description)}</p>` : ""}
+      ${p.is_family ? variantsTable(p) : stockTable(p)}`;
+  }
+
+  function variantsTable(p) {
+    const names = [...new Set(p.rows.flatMap((r) => r.options.map((o) => o.name)))];
+    const option = (r, name) => (r.options.find((o) => o.name === name) || {}).value || "";
+    return `<h2>Variants (${p.rows.length})</h2>
+      <div class="rs-table-scroll"><table>
+        <thead><tr><th></th>${names.map((n) => `<th>${esc(n)}</th>`).join("")}<th>SKU</th><th>Retail price</th>${p.stores.map((s) => `<th class="num">${esc(s)}</th>`).join("")}<th class="num">Available to sell</th></tr></thead>
+        <tbody>${p.rows.map((r) => `<tr class="product-row${r.item_code === p.item_code ? " current" : ""}" ${r.item_code === p.item_code ? 'aria-current="true"' : ""}>
+          <td>${picture(r.image, "rs-thumb")}</td>
+          ${names.map((n) => `<td>${esc(option(r, n))}</td>`).join("")}
+          <td>${productLink(r.item_code, esc(r.item_code))}${r.disabled ? " (inactive)" : ""}</td>
+          <td>${money(r.retail_price)}</td>
+          ${r.stock.map((q) => `<td class="num">${quantity(q)}</td>`).join("")}<td class="num">${quantity(r.available_to_sell)}</td>
+        </tr>`).join("")}</tbody>
+      </table></div>`;
+  }
+
+  function stockTable(p) {
+    const row = p.rows[0];
+    if (!p.stores.length || p.has_variants) return "";
+    return `<h2>Stock</h2>
+      <div class="rs-table-scroll"><table class="rs-stock">
+        <thead><tr><th>Store</th><th class="num">Available to sell</th></tr></thead>
+        <tbody>${p.stores.map((s, i) => `<tr><td>${esc(s)}</td><td class="num">${quantity(row.stock[i])}</td></tr>`).join("")}</tbody>
+      </table></div>`;
   }
 
   async function productsPage() {
@@ -82,8 +188,8 @@
         <div><label>Tags</label><input id="f-tag" placeholder="Enter tags" value="${esc(state.filters.tag || "")}"></div>
         <div><label>Supplier</label><select id="f-sup"><option value="">Select a supplier</option>${(b.suppliers || []).map((c) => `<option ${state.filters.supplier === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
         <div><label>Brand</label><select id="f-brand"><option value="">Select a brand</option>${(b.brands || []).map((c) => `<option ${state.filters.brand === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
-        <div><label>Channel status</label><select id="f-status"><option>Active</option><option>Inactive</option><option>All</option></select></div>
-        <div><label>Channel</label><select id="f-channel"><option value="">Any channel</option><option>In-store</option><option>Online</option></select></div>
+        <div><label>Channel status</label><select id="f-status">${["Active", "Inactive", "All"].map((c) => `<option ${state.filters.channel_status === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
+        <div><label>Channel</label><select id="f-channel"><option value="">Any channel</option>${["In-store", "Online"].map((c) => `<option ${state.filters.channel === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
         <div><label>Purchase order number</label><input id="f-po" placeholder="Enter order numbers" value="${esc(state.filters.purchase_order || "")}"></div>
       </div>
       <div class="row-actions">
@@ -91,19 +197,19 @@
         <button class="btn primary" id="search-btn">Search</button>
       </div>
       <div class="row-actions"><span>Displaying ${state.rows.length} products</span><button class="btn" id="export-btn">Export list</button></div>
-      <table>
+      <div class="rs-table-scroll"><table>
         <thead><tr><th></th><th>Product</th><th>Brand</th><th>Supplier</th><th>Available to sell</th><th>Retail price</th><th>Channels</th><th>Created</th><th></th></tr></thead>
         <tbody>
-          ${state.rows.map((r) => `<tr>
-            <td><input type="checkbox" data-sku="${esc(r.item_code)}"></td>
-            <td>${esc(r.item_name)}<div style="color:var(--text-muted);font-size:12px">${esc(r.item_code)}</div></td>
+          ${state.rows.map((r) => `<tr class="product-row">
+            <td>${picture(r.image, "rs-thumb")}</td>
+            <td>${productLink(r.item_code, esc(r.item_name))}<div style="color:var(--text-muted);font-size:12px">${esc(r.item_code)}</div></td>
             <td>${esc(r.brand || "")}</td><td>${esc(r.supplier || "")}</td>
             <td>${r.available_to_sell}</td><td>${money(r.retail_price)}</td>
             <td>${esc(r.channels)}</td><td>${esc(r.created)}</td>
             <td><button class="btn edit-item" data-sku="${esc(r.item_code)}">Edit</button></td>
           </tr>`).join("")}
         </tbody>
-      </table>`;
+      </table></div>`;
   }
 
   async function promotionsPage() {
@@ -388,6 +494,16 @@
     };
     const add = root.querySelector("#add-btn");
     if (add) add.onclick = () => editProduct();
+    root.querySelectorAll(".open-product").forEach((link) => link.onclick = (e) => {
+      // Ctrl, Cmd or Shift click opens a new tab or window, as on any link.
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      openProduct(link.dataset.sku);
+    });
+    root.querySelectorAll(".product-row").forEach((row) => row.onclick = (e) => {
+      if (e.target.closest("a, button") || String(window.getSelection())) return;
+      row.querySelector(".open-product").click();
+    });
     root.querySelectorAll(".edit-item").forEach((btn) => btn.onclick = () => editProduct(btn.dataset.sku));
     const imp = root.querySelector("#import-btn");
     if (imp) imp.onclick = async () => {
@@ -437,5 +553,13 @@
 
   function val(sel) { const el = root.querySelector(sel); return el ? el.value : ""; }
   window.addEventListener("unhandledrejection", (e) => { const message = (e.reason && e.reason.message) || "Something went wrong."; if (window.rsAlert) window.rsAlert(message); });
+  window.addEventListener("popstate", showAddress);
+  // A picture whose file is gone, or that this person may not see, becomes an empty tile.
+  root.addEventListener("error", (e) => {
+    if (e.target.tagName !== "IMG") return;
+    const tile = document.createElement("span");
+    tile.className = e.target.className + " rs-no-picture";
+    e.target.replaceWith(tile);
+  }, true);
   load().catch((e) => { root.innerHTML = "<p style='padding:24px'>" + esc(e.message) + "</p>"; });
 })();
