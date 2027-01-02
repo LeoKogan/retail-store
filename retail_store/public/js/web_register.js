@@ -1899,7 +1899,8 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     const input = root.querySelector("#search");
     if (!input) return;
     // A full code is added without Enter too, because not every scanner sends one.
-    if (rows.length === 1 && (entered || rows[0].exact)) {
+    // exact is false when the code is of a product that isn't sold: then the cashier chooses.
+    if (rows.length === 1 && (rows[0].exact || (entered && rows[0].exact !== false))) {
       if (!entered) { input.value = ""; searchRound++; }
       closeList("#results");
       await addItem(rows[0]);
