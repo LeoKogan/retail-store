@@ -541,7 +541,7 @@
         });
       }
       const controls = root.querySelectorAll(
-        ".rs-main button, .rs-main input, .rs-main select, .rs-main textarea, " +
+        "#sell-gift-card, .rs-main button, .rs-main input, .rs-main select, .rs-main textarea, " +
         ".rs-pay-screen button, .rs-pay-screen input, .rs-pay-screen select, .rs-pay-screen textarea"
       );
       controls.forEach((el) => {
@@ -586,7 +586,7 @@
       root.addEventListener(type, (e) => {
         if (!state.boot) return;
         const target = e.target;
-        if (!target || !target.closest || !target.closest(".rs-main, .rs-pay-screen")) return;
+        if (!target || !target.closest || !target.closest("#sell-gift-card, .rs-main, .rs-pay-screen")) return;
         if (target.closest("#discard-header, #back-cart, #go-open")) return;
         if (openingCrossedMidnight()) lockIfOpeningDayChanged();
         if (!openingLocked()) return;
@@ -913,6 +913,15 @@
       registerHead.appendChild(change);
     }
     addReprintButton(registerHead);
+    if (registerHead && state.page === "sell" && state.boot.sells_gift_cards) {
+      const giftCard = document.createElement("button");
+      giftCard.type = "button";
+      giftCard.className = "rs-btn primary";
+      giftCard.id = "sell-gift-card";
+      giftCard.textContent = "Sell gift card";
+      giftCard.disabled = !registerIsOpen();
+      registerHead.appendChild(giftCard);
+    }
     const page = root.querySelector(":scope > .rs-page");
     const title = page && page.querySelector(":scope > h1");
     if (page && state.page === "cash") page.classList.add("rs-cash-page");
@@ -1300,7 +1309,6 @@
           ${closed && !openingLocked() ? `<div class="rs-banner">Open the register before selling. <button class="rs-btn primary" id="go-open">Open register</button></div>` : ""}
           <div class="rs-tiles">
             ${(state.boot.quick_tiles || []).map((t) => `<button class="rs-tile" data-item="${esc(t.item)}">${esc(t.label)}</button>`).join("")}
-            ${state.boot.sells_gift_cards ? `<button class="rs-tile" id="sell-gift-card" ${closed ? "disabled" : ""}>Sell gift card</button>` : ""}
           </div>
           ${state.returnSource ? `<div class="rs-banner rs-return-source"><strong>Return or exchange for ${esc(state.returnSource.name)}</strong>
             <p>Choose what comes back. Add new items to the sale to exchange them.</p>

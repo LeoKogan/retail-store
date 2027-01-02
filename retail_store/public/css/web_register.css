@@ -975,6 +975,8 @@ body #rs-register #cash-box .rs-cash-popup .rs-cash-badge { padding: 0 6px; font
 
 
 #rs-register .rs-register-head .rs-link { margin-left: 10px; font-size: 13px; }
+#rs-register .rs-register-head #sell-gift-card { min-height: 32px; margin-left: 10px; padding: 4px 14px; font-size: 13px; white-space: nowrap; }
+#rs-register .rs-register-head:has(#sell-gift-card) { flex-wrap: wrap; }
 #rs-register #cash-box .rs-cash-popup .rs-cash-header small { margin-left: 4px; }
 
 /* Receipt slip: 80 mm printer. */
