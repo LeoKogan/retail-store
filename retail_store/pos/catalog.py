@@ -18,6 +18,7 @@ from frappe import _
 from frappe.utils import cint, flt, strip_html
 
 from retail_store.pos.access import allow_add_product, can_edit_catalog, parse_json, require_catalog
+from retail_store.pos.pictures import get_images
 
 
 def _selling_price_list() -> str | None:
@@ -46,27 +47,6 @@ def _available(item_code: str) -> float:
 
 def _supplier(item_code: str) -> str | None:
 	return frappe.db.get_value("Item Supplier", {"parent": item_code}, "supplier")
-
-
-def _image_url(image: str | None) -> str | None:
-	"""A picture address that is safe to show on the page, or None."""
-	image = (image or "").strip()
-	if image.startswith(("files/", "private/files/")):
-		image = "/" + image
-	if image.startswith(("/files/", "/private/files/", "/assets/", "https://")):
-		return image
-	return None
-
-
-def _images(items) -> dict[str, str | None]:
-	"""{item: picture}. A variant without a picture shows its main product's."""
-	templates = {item.variant_of for item in items if item.variant_of and not _image_url(item.image)}
-	shared = {}
-	if templates:
-		shared = dict(
-			frappe.get_all("Item", filters={"name": ["in", list(templates)]}, fields=["name", "image"], as_list=True)
-		)
-	return {item.name: _image_url(item.image) or _image_url(shared.get(item.variant_of)) for item in items}
 
 
 def _published_item_codes() -> set[str]:
@@ -214,7 +194,7 @@ def list_products(filters=None, start: int = 0, limit: int = 50) -> dict:
 			frappe.get_all("Item", filters=item_filters, or_filters=or_filters, pluck="name", limit=5000)
 		)
 	price_list = _selling_price_list()
-	images = _images(rows)
+	images = get_images(rows)
 	out = []
 	for item in rows:
 		out.append(
@@ -305,7 +285,7 @@ def get_product_page(item_code: str) -> dict:
 
 	published = _published_item_codes()
 	price_list = _selling_price_list()
-	images = _images([*members, item])
+	images = get_images([*members, item])
 	rows = [
 		{
 			"item_code": row.name,
