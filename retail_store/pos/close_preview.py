@@ -164,8 +164,10 @@ def exchange_clearing_summary(opening) -> dict:
 
 def open_price_sales_by_cashier(opening) -> list[dict]:
 	"""Submitted open-price lines in this session, grouped by invoice owner."""
+	from retail_store.pos.gift_card_sales import get_gift_card_item
 	from retail_store.pos.register import _item_price
 
+	gift_card = get_gift_card_item()
 	names = session_invoices(opening)
 	if not names:
 		return []
@@ -191,7 +193,7 @@ def open_price_sales_by_cashier(opening) -> list[dict]:
 	open_items = {}
 	for line in lines:
 		code = line.get("item_code")
-		if not code or flt(line.get("qty")) < 0:
+		if not code or code == gift_card or flt(line.get("qty")) < 0:
 			continue
 		if code not in open_items:
 			open_items[code] = _item_price(code, price_list) <= 0

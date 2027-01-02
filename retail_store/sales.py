@@ -4,7 +4,7 @@
   made without a till from its warehouse.
 * Store Sales By Employee.sales: an employee's till sales on a day.
 
-Sales are before tax, after discounts, and returns are taken off on the day of the
+Sales are before tax, after discounts, without sold gift cards (what they buy counts), and returns are taken off on the day of the
 return. The store is the outlet linked to the register's warehouse (POS Profile), or
 to the warehouse on the invoice; for past sales the item rows decide. The employee is the one whose user made the sale; a
 return counts against whoever made the original sale. Past sales copied from another system
@@ -56,6 +56,8 @@ def fill_sales_from_till():
 
 def get_till_invoices(from_date):
 	"""Till invoices, cancelled ones too, so that a cancelled sale brings its day back down."""
+	from retail_store.pos.gift_card_sales import take_gift_cards_off
+
 	rows = []
 	for doctype in ("Sales Invoice", "POS Invoice"):
 		invoice = frappe.qb.DocType(doctype)
@@ -71,6 +73,7 @@ def get_till_invoices(from_date):
 			.left_join(profile)
 			.on(profile.name == invoice.pos_profile)
 			.select(
+				invoice.name,
 				invoice.docstatus,
 				invoice.posting_date,
 				invoice.base_net_total,
@@ -89,7 +92,7 @@ def get_till_invoices(from_date):
 			# These repeat POS Invoices that are already counted.
 			query = query.where(invoice.is_consolidated == 0)
 			query = query.select(invoice[MARKER].as_("backfilled"), original[MARKER].as_("original_backfilled"))
-		rows += query.run(as_dict=True)
+		rows += take_gift_cards_off(query.run(as_dict=True), doctype)
 	return rows
 
 
@@ -113,9 +116,11 @@ def add_up_sales(invoices, outlet_by_warehouse, employee_by_user):
 
 def get_invoiced_rows(from_date):
 	"""Rows of invoices made without a till, such as online orders. Cancelled ones too, as above."""
+	from retail_store.pos.gift_card_sales import without_gift_cards
+
 	invoice = frappe.qb.DocType("Sales Invoice")
 	item = frappe.qb.DocType("Sales Invoice Item")
-	return (
+	query = (
 		frappe.qb.from_(item)
 		.join(invoice)
 		.on(invoice.name == item.parent)
@@ -126,7 +131,8 @@ def get_invoiced_rows(from_date):
 		.where(invoice.docstatus > 0)
 		.where(invoice.posting_date >= from_date)
 		.where(invoice.posting_date <= today())
-	).run(as_dict=True)
+	)
+	return without_gift_cards(query, item).run(as_dict=True)
 
 
 def add_invoiced_sales(outlets, rows, outlet_by_warehouse):

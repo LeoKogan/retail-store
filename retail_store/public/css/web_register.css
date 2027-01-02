@@ -487,6 +487,7 @@ body[data-path="register-display"] nav.navbar .container {
 .rs-line-discount-control .rs-seg { flex: 0 0 auto; }
 .rs-line-discount-control .rs-seg button { padding: 4px 7px; color: var(--text-color); }
 .rs-line-discount-control .rs-seg button.active { color: var(--white, var(--fg-color)); }
+.rs-gift-number { display: block; color: var(--text-muted); }
 .rs-line-help { margin: 6px 0 10px; font-size: 12px; color: var(--text-muted); }
 .rs-line-discount { display: inline-block; margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--green-700, var(--text-color)); }
 .rs-line-amount { display: inline-flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }

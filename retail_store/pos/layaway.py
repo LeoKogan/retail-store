@@ -31,6 +31,8 @@ def create_layaway(pos_profile: str, customer: str, items=None, deposit=0, mode_
 	items = parse_json(items, [])
 	if not items:
 		frappe.throw(_("Add at least one item to the layaway."))
+	if any(row.get("gift_card") for row in items):
+		frappe.throw(_("A gift card has to be paid in full at the register. It can't go on account or on layaway."))
 
 	profile = frappe.get_cached_doc("POS Profile", pos_profile)
 	so = frappe.new_doc("Sales Order")

@@ -23,7 +23,7 @@ return submit/cancel, so this hook runs again) and consolidated invoices
 
 Formula
 -------
-    pre_tax   = grand_total - total_taxes_and_charges
+    pre_tax   = grand_total - total_taxes_and_charges - gift cards sold
     eligible  = pre_tax * (1 - loyalty_amount / grand_total)    # points-paid part earns nothing
               - sum(pre_tax of submitted returns against the invoice)
     points    = floor(eligible / collection_factor)
@@ -62,6 +62,7 @@ def earn_on_pre_tax_amount(doc, method=None):
 
 	pre_tax = flt(inv.grand_total) - flt(inv.total_taxes_and_charges)
 	# Part of the bill paid with points earns nothing; its pre-tax share is pro-rata.
+	pre_tax -= _gift_cards(doc.invoice_type, [doc.invoice])
 	eligible = pre_tax * (1 - flt(inv.loyalty_amount) / flt(inv.grand_total))
 	eligible -= _returned_pre_tax(doc.invoice_type, doc.invoice)
 
@@ -83,9 +84,19 @@ def _returned_pre_tax(doctype, name):
 	rows = frappe.get_all(
 		doctype,
 		filters={"docstatus": 1, "is_return": 1, "return_against": name},
-		fields=["grand_total", "total_taxes_and_charges"],
+		fields=["name", "grand_total", "total_taxes_and_charges"],
 	)
-	return abs(sum(flt(r.grand_total) - flt(r.total_taxes_and_charges) for r in rows))
+	returned = sum(flt(r.grand_total) - flt(r.total_taxes_and_charges) for r in rows)
+	return abs(returned - _gift_cards(doctype, [r.name for r in rows]))
+
+
+def _gift_cards(doctype, names):
+	"""Buying a gift card earns nothing. What it buys later does."""
+	if doctype != "Sales Invoice":
+		return 0
+	from retail_store.pos.gift_card_sales import gift_card_amounts
+
+	return sum(gift_card_amounts(names, doctype).values())
 
 
 def _points(eligible, collection_factor):

@@ -360,6 +360,7 @@
         <div><label>Card number</label><input id="gc-code"></div>
         <div><label>Amount</label><input id="gc-amt" type="number" step="0.01"></div>
       </div>
+      <p class="rs-page-desc">This adds a card without a payment, such as a replacement, and nothing is recorded in the accounts. To sell a gift card, use Sell gift card on the register.</p>
       <button class="btn primary" id="issue-gc">Issue gift card</button>
       <table><thead><tr><th>Card</th><th>Status</th><th>Balance</th><th>Customer</th></tr></thead>
       <tbody>${rows.map((r) => `<tr><td>${esc(r.card_code)}</td><td>${esc(r.status)}</td><td>${money(r.current_balance)}</td><td>${esc(r.customer || "")}</td></tr>`).join("")}</tbody></table>`;
