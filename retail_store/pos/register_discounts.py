@@ -17,7 +17,7 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import cint, flt, getdate, now_datetime, nowdate
+from frappe.utils import cint, flt, formatdate, getdate, now_datetime, nowdate
 
 from retail_store.pos.access import check_profile, parse_json, require_till
 from retail_store.pos.discounts import (
@@ -165,37 +165,100 @@ def serialize_rule(rule, coupon=None) -> dict:
 	}
 
 
+RULE_FIELDS = (
+	"name", "title", "apply_on", "price_or_product_discount", "rate_or_discount", "discount_percentage",
+	"discount_amount", "rate", "selling", "disable", "valid_from", "valid_upto", "company", "warehouse",
+	"applicable_for", "customer", "customer_group", "territory", "coupon_code_based", "for_price_list",
+)
+
+
+def is_cashiers_choice(rule) -> bool:
+	"""True for a discount the cashier picks. One for specific products applies by itself."""
+	if rule.get("apply_on") == "Item Code" or (rule.get("price_or_product_discount") or "Price") != "Price":
+		return False
+	return bool(flt(rule.get("discount_percentage")) or flt(rule.get("discount_amount")) or flt(rule.get("rate")))
+
+
+def unavailable_reason(rule, coupon, profile, customer: str | None) -> str | None:
+	"""Why this sale can't use the discount, in words for the cashier. None when it can."""
+	today = _today()
+	if rule.get("valid_from") and getdate(rule.valid_from) > today:
+		return _("Starts on {0}").format(formatdate(rule.valid_from))
+	if rule.get("valid_upto") and getdate(rule.valid_upto) < today:
+		return _("Ended on {0}").format(formatdate(rule.valid_upto))
+	if rule.get("company") and rule.company != profile.company:
+		return _("Only for {0}").format(rule.company)
+	if rule.get("warehouse") and rule.warehouse != profile.warehouse:
+		return _("Only for {0}").format(rule.warehouse)
+	if rule.get("for_price_list") and rule.for_price_list != profile.selling_price_list:
+		return _("Only for price list {0}").format(rule.for_price_list)
+	if not customer_matches_rule(rule, customer):
+		kind = rule.get("applicable_for")
+		value = {
+			"Customer": rule.get("customer"),
+			"Customer Group": rule.get("customer_group"),
+			"Territory": rule.get("territory"),
+		}.get(kind)
+		return _("Only for {0} {1}").format(_(kind).lower(), value) if value else _("Not for this customer")
+	if cint(rule.get("coupon_code_based")) and not coupon:
+		return _("Needs a coupon code, and none is set up")
+	if coupon and not _coupon_valid(coupon):
+		if cint(coupon.get("maximum_use")) and cint(coupon.get("used")) >= cint(coupon.maximum_use):
+			return _("The code is used up")
+		return _("The code is not valid today")
+	return None
+
+
 @frappe.whitelist()
-def list_selectable_discounts(pos_profile: str, customer: str | None = None) -> list[dict]:
-	"""Active Pricing Rules the current customer may use on this till."""
+def list_selectable_discounts(pos_profile: str, customer: str | None = None, with_products: int = 0) -> list[dict]:
+	"""The discounts a cashier can pick, each with the reason if this sale can't use it.
+
+	with_products adds the discounts for specific products. They are not picked, but a promo code
+	can carry one, and the page asks whether a changed customer may keep it.
+	"""
 	require_till()
 	check_profile(pos_profile)
 	profile = frappe.get_cached_doc("POS Profile", pos_profile)
-	fields = [
-		"name", "title", "apply_on", "price_or_product_discount", "rate_or_discount",
-		"discount_percentage", "discount_amount", "selling", "disable", "valid_from",
-		"valid_upto", "company", "warehouse", "applicable_for", "customer",
-		"customer_group", "territory", "coupon_code_based",
-	]
-	meta = frappe.get_meta("Pricing Rule")
-	fields = [f for f in fields if meta.has_field(f) or f == "name"]
-	rules = frappe.get_all("Pricing Rule", filters={"disable": 0, "selling": 1}, fields=fields)
+	rules = frappe.get_all("Pricing Rule", filters={"disable": 0, "selling": 1}, fields=list(RULE_FIELDS))
 	out = []
 	for rule in rules:
-		if rule.get("price_or_product_discount") and rule.price_or_product_discount != "Price":
-			continue
-		if not _rule_valid_today(rule) or not _rule_matches_profile(rule, profile):
-			continue
-		if not customer_matches_rule(rule, customer):
+		if not is_cashiers_choice(rule) and not cint(with_products):
 			continue
 		coupon = _coupon_for_rule(rule.name)
-		if cint(rule.get("coupon_code_based")) and not _coupon_valid(coupon):
-			continue
-		if coupon and not _coupon_valid(coupon):
-			continue
-		out.append(serialize_rule(rule, coupon))
-	out.sort(key=lambda r: (r["title"] or "").lower())
+		out.append({**serialize_rule(rule, coupon), "reason": unavailable_reason(rule, coupon, profile, customer)})
+	out.sort(key=lambda r: (bool(r["reason"]), (r["title"] or "").lower()))
 	return out
+
+
+def keep_choices_manual() -> None:
+	"""On the web register, apply a discount the cashier picks only when it was picked.
+
+	ERPNext gives every Pricing Rule without a coupon to each sale that matches it, so "Friends
+	Discount" would come off every sale. It has no setting or hook for this, only one function
+	that every selection of rules goes through, for the lines and for the whole sale.
+	"""
+	from erpnext.accounts.doctype.pricing_rule import utils
+
+	original = utils.filter_pricing_rule_based_on_condition
+	if getattr(original, "keeps_choices_manual", False):
+		return
+
+	def filter_rules(pricing_rules, doc=None):
+		if doc and doc.get("retail_web_register"):
+			chosen = doc.get("retail_pricing_rule")
+			pricing_rules = [
+				rule for rule in pricing_rules
+				if rule.name == chosen or cint(rule.get("coupon_code_based")) or not is_cashiers_choice(rule)
+			]
+		return original(pricing_rules, doc)
+
+	filter_rules.keeps_choices_manual = True
+	utils.filter_pricing_rule_based_on_condition = filter_rules
+
+
+def before_validate_invoice(doc, method=None) -> None:
+	if doc.get("retail_web_register"):
+		keep_choices_manual()
 
 
 def apply_rule_to_cart(data: dict, rule_name: str) -> dict:
@@ -245,16 +308,7 @@ def apply_rule_to_cart(data: dict, rule_name: str) -> dict:
 		elif amount:
 			data["discount_amount"] = amount
 			data["additional_discount_percentage"] = 0
-	else:
-		# Item / group / brand: put the rule's percent on matching lines.
-		for row in data.get("items") or []:
-			if _line_matches_rule(rule, row.get("item_code")):
-				if percent:
-					row["discount_percentage"] = percent
-					if row.get("line_discount_type") == "$":
-						row["line_discount_type"] = "%"
-						row["discount_amount"] = 0
-					row["line_discount_applied_by"] = frappe.session.user
+	# ERPNext takes a discount for an item group or brand off the lines it covers.
 	data["discount_log"] = _append_log(
 		data.get("discount_log"),
 		source="coupon" if coupon else "pricing_rule",
@@ -412,12 +466,10 @@ def _took_effect(data: dict, rule_name: str, priced: dict) -> bool:
 		if flt(rule.discount_percentage):
 			return flt(priced.get("additional_discount_percentage")) == flt(rule.discount_percentage)
 		return flt(priced.get("discount_amount")) == flt(rule.discount_amount)
-	if data.get("coupon_code"):
-		return any(
-			flt(row.get("rate")) < flt(row.get("price_list_rate")) or row.get("is_free_item")
-			for row in priced.get("items") or []
-		)
-	return any(_line_matches_rule(rule, row.get("item_code")) for row in data.get("items") or [])
+	return any(
+		flt(row.get("rate")) < flt(row.get("price_list_rate")) or row.get("is_free_item")
+		for row in priced.get("items") or []
+	)
 
 
 @frappe.whitelist(methods=["POST"])

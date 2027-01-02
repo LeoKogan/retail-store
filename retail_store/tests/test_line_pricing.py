@@ -115,6 +115,7 @@ class TestLinePricing(unittest.TestCase):
 		self.add(patch.dict(register.validate_discount.__globals__, {"get_discount_limit": lambda *a: self.limit}))
 		pricing = types.ModuleType("erpnext.accounts.doctype.pricing_rule.utils")
 		pricing.apply_pricing_rule_on_transaction = lambda doc: None
+		pricing.filter_pricing_rule_based_on_condition = lambda rules, doc=None: rules
 		self.pricing = pricing
 		self.add(patch.dict(sys.modules, {"erpnext.accounts.doctype.pricing_rule.utils": pricing}))
 

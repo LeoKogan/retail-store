@@ -117,6 +117,7 @@ def prepare_lines(doc, data, profile):
 
 def apply_lines(prepared):
 	for item, values in prepared:
+		typed = values
 		current_percent = flt(item.get("discount_percentage"))
 		# A pricing rule that gives a larger discount on this line remains in effect.
 		if not item.get("retail_gift_card") and item.get("pricing_rules") and item.get("pricing_rules") not in ("[]", ""):
@@ -130,6 +131,8 @@ def apply_lines(prepared):
 		for key, value in values.items():
 			item.set(key, value)
 		flags = getattr(item, "flags", None)
+		if flags is not None:
+			flags.retail_price_by_hand = values is typed
 		if values["rate"] == 0 and flags is not None:
 			flags.keep_zero_rate = True
 

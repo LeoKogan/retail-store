@@ -27,6 +27,7 @@ const c = {
   rsAlert: m => shown.push(m),
   lineDiscountInfo: () => ({amount: 8.4}),
   roundMoney: v => Math.round(v * 100) / 100,
+  percentText: String,
   formatInvoiceTime: l => l.posting_date + " " + l.posting_time,
   csrf: "test",
 };
@@ -38,7 +39,7 @@ vm.runInContext(
   extract("  function saleDiscount", "  function cashRoundingLine") +
   extract("  function savingsLine", "  function displayedCartLine") +
   extract("  function discountLimitMessage", "  function zeroPriceLine") +
-  extract("  async function applyDiscount", "  async function saveNewCustomer") +
+  extract("  function typedDiscount", "  async function saveNewCustomer") +
   "const closeExpanded = {};\n" + extract("  function openPriceCloseView", "  function denomTable") +
   "\nObject.assign(this,{call,price,discountLine,savingsLine,discountLimitMessage,applyDiscount,openPriceCloseView});",
   c
