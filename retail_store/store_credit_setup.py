@@ -53,7 +53,7 @@ def _ensure_mode(name, company):
 	return doc.name
 
 
-def _ensure_account(company, account_name, root_type, parent_name, account_type=None):
+def _ensure_account(company, account_name, root_type, parent_name, account_type=None, ignore_permissions=False):
 	existing = frappe.db.get_value(
 		"Account",
 		{"company": company, "account_name": account_name},
@@ -63,7 +63,7 @@ def _ensure_account(company, account_name, root_type, parent_name, account_type=
 	if existing:
 		if existing.is_group or existing.root_type != root_type or (existing.account_type or None) != account_type:
 			frappe.throw(
-				_("Account {0} already exists but can't be used for store credit. Rename it, then try again.").format(
+				_("Account {0} already exists but can't be used for this. Rename it, then try again.").format(
 					frappe.bold(existing.name)
 				)
 			)
@@ -85,7 +85,7 @@ def _ensure_account(company, account_name, root_type, parent_name, account_type=
 				"account_type": account_type,
 			}
 		)
-		.insert()
+		.insert(ignore_permissions=ignore_permissions)
 		.name
 	)
 

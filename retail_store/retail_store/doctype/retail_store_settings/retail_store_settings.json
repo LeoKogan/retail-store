@@ -20,6 +20,7 @@
   "allow_add_product",
   "gift_card_mode_of_payment",
   "gift_card_item",
+  "gift_card_offset_account",
   "expired_gift_card_mode_of_payment",
   "quick_add_tiles",
   "till_cash_section",
@@ -155,6 +156,13 @@
    "label": "Gift Card Item",
    "options": "Item",
    "description": "Item on the invoice when the register sells a gift card. It must not be a stock item. Set Up Gift Cards creates it."
+  },
+  {
+   "fieldname": "gift_card_offset_account",
+   "fieldtype": "Link",
+   "label": "Gift Cards Given Account",
+   "options": "Account",
+   "description": "Expense account for gift cards a manager issues without a sale. If empty, the account Gift Cards Given is created and used."
   },
   {
    "fieldname": "expired_gift_card_mode_of_payment",

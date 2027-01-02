@@ -1582,6 +1582,8 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     if (m.type === "sell-gift") return overlay(`<div role="dialog" aria-modal="true" aria-labelledby="sell-gift-title"><h2 id="sell-gift-title">Sell a gift card</h2>
       <label for="sell-gift-code">Card number</label>
       <input id="sell-gift-code" autocomplete="off" placeholder="Scan or type the number on the card">
+      <div id="sell-gift-camera"></div>
+      <p><button type="button" class="rs-link" id="sell-gift-scan">Scan with the camera</button></p>
       <p><button type="button" class="rs-link" id="sell-gift-new">No printed card? Create a number</button></p>
       <label for="sell-gift-amount">Amount ($)</label>
       <input id="sell-gift-amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Enter amount">
@@ -1896,14 +1898,22 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     const input = root.querySelector("#sell-gift-code");
     if (input) input.focus();
   }
+  let giftScan = null;
+  function stopGiftScan() { if (giftScan) giftScan(); giftScan = null; }
   function bindSellGiftCard() {
+    if (!state.modal || state.modal.type !== "sell-gift") stopGiftScan();
     const tile = root.querySelector("#sell-gift-card");
     if (tile) tile.onclick = async () => { if (await ensureOpeningCurrent()) openSellGiftCard(); };
     const code = root.querySelector("#sell-gift-code"), amount = root.querySelector("#sell-gift-amount");
     if (!code) return;
+    stopGiftScan();
+    root.querySelector("#sell-gift-scan").onclick = () => {
+      stopGiftScan();
+      giftScan = window.rsScan(root.querySelector("#sell-gift-camera"), (text) => { code.value = window.rsCardNumber(text); amount.focus(); });
+    };
     code.oninput = amount.oninput = () => { root.querySelector("#sell-gift-err").textContent = ""; };
     // A scanner types the number and presses Enter.
-    code.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); amount.focus(); } };
+    code.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); code.value = window.rsCardNumber(code.value); amount.focus(); } };
     amount.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); confirmSellGiftCard(); } };
     root.querySelector("#sell-gift-new").onclick = async () => {
       code.value = await call("retail_store.pos.gift_card_sales.new_card_number");
@@ -1917,7 +1927,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       const modal = state.modal;
       if (!modal || modal.type !== "sell-gift") return;
       const codeInput = root.querySelector("#sell-gift-code"), amountInput = root.querySelector("#sell-gift-amount");
-      const code = codeInput.value.trim(), amount = roundMoney(amountInput.value);
+      const code = window.rsCardNumber(codeInput.value), amount = roundMoney(amountInput.value);
       const refuse = (message, input) => { root.querySelector("#sell-gift-err").textContent = message; input.focus(); };
       if (!code) return refuse("Scan or type the card number.", codeInput);
       if (!(amount > 0)) return refuse("Enter an amount greater than 0.", amountInput);
@@ -2207,7 +2217,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     const code = root.querySelector("#gift-code").value;
     const card = await call("retail_store.pos.gift_cards.lookup_gift_card", { code, allow_expired: /expired/i.test(state.modal.mode) ? 1 : 0 });
     const amount = Math.min(state.modal.amount, card.balance);
-    await submitTender(state.modal.mode, amount, code);
+    await submitTender(state.modal.mode, amount, card.card_code);
   }
   function showPayNotice(message) {
     const box = root.querySelector("#pay-notice");
