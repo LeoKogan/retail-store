@@ -38,6 +38,7 @@ from retail_store.pos.item_search import find_exact, find_items
 from retail_store.pos.pay_buttons import arrange, is_cheque
 from retail_store.pos.payments import cap_non_cash, change_due, money, remaining
 from retail_store.pos.pictures import get_images, get_images_of
+from retail_store.pos.stock import stock_left, with_stock_left
 from retail_store.pos.tenders import check_payments, is_accepted, is_drawer_cash, receive_cash
 from retail_store.store_credit import get_mode_of_payment as store_credit_mode
 from retail_store.store_credit import get_till_credit, is_walk_in_customer
@@ -111,12 +112,6 @@ def _item_price(item_code: str, price_list: str | None) -> float:
 	return flt(frappe.db.get_value("Item", item_code, "standard_rate"))
 
 
-def _available_qty(item_code: str, warehouse: str | None) -> float:
-	if not warehouse:
-		return 0.0
-	return flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": warehouse}, "actual_qty"))
-
-
 def _serialize_item(item_code: str, profile) -> dict:
 	item = frappe.db.get_value(
 		"Item",
@@ -135,7 +130,8 @@ def _serialize_item(item_code: str, profile) -> dict:
 		"rate": rate,
 		"open_price": rate <= 0,  # the cashier types the price
 		"is_gift_card": item.item_code == get_gift_card_item(),
-		"available_qty": _available_qty(item.item_code, profile.warehouse),
+		# None: a product that ERPNext doesn't count, such as a service.
+		"stock_left": stock_left([item.name], profile.warehouse).get(item.name.lower()),
 		"disabled": item.disabled,
 	}
 
@@ -724,7 +720,7 @@ def price_cart(cart=None) -> dict:
 		exchange["refund"] = money(exchange["credit"] - exchange["applied"])
 		payload["exchange"] = exchange
 	_publish_display(data["pos_profile"], payload)
-	return payload
+	return with_stock_left(payload, _profile_doc(data["pos_profile"]).warehouse)
 
 
 def _opening_name(pos_profile: str | None = None) -> str | None:

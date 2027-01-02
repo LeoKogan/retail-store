@@ -71,6 +71,14 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
   await wait(30);
   assert.deepEqual(added, ["SOAP"]);
 
+  // Something the store has none left of is marked, and can still be picked. A service has no stock.
+  found.stock = [{ ...soap, stock_left: 0 }, { ...mug, stock_left: 3 }, { item_code: "WRAP", item_name: "Gift wrap", rate: 2, stock_left: null }];
+  search.value = "stock";
+  c.enterSearch();
+  await wait(30);
+  assert.equal(box.innerHTML.match(/None/g).length, 1);
+  assert.match(box.innerHTML, /data-add="SOAP".*None left.*data-add="MUG".*3 in stock/s);
+
   // Several matches are listed, not guessed.
   search.value = "s";
   c.enterSearch();

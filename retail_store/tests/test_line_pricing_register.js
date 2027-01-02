@@ -13,7 +13,7 @@ const elements = {};
 const root = {querySelector(sel) { return elements[sel] || (elements[sel] = {value:"", textContent:"", focus(){this.focused=true;}}); }};
 const alerts = [], calls = [];
 let reject = false;
-const state = {boot:{user:"cashier@example.com", discount_limit:25}, cart:{items:[]}, priced:null, modal:null, page:"sell"};
+const state = {boot:{user:"cashier@example.com", discount_limit:25}, cart:{items:[]}, priced:null, modal:null, page:"sell", stock:{}};
 const c = {
   state, root, console,
   money: v => "$" + Number(v || 0).toFixed(2),
@@ -33,11 +33,26 @@ vm.createContext(c);
 vm.runInContext(
  extract("  const roundMoney", "  function preDiscountSubtotal") +
  extract("  async function addItem", "  async function doPark") +
- "\nObject.assign(this,{addItem,confirmOpenPrice,editCartLine,cartLineValues,lineDetail,lineAmount,lineDiscountTag,savingsLine,checkOpenPrices,hasZeroPrice});",
+ "\nObject.assign(this,{addItem,confirmOpenPrice,editCartLine,cartLineValues,lineDetail,lineAmount,lineDiscountTag,savingsLine,checkOpenPrices,hasZeroPrice,rememberStock,stockWarning});",
  c
 );
 
 (async()=>{
+ // Stock: the line warns once the sale holds more than the store has, on any number of lines.
+ const tote={item_code:"TOTE",qty:1};
+ state.cart.items=[tote,{item_code:"TOTE",qty:1}];
+ assert.equal(c.stockWarning(tote),""); // not known yet
+ c.rememberStock([{item_code:"TOTE",stock_left:2},{item_code:"WRAP",stock_left:null}]);
+ assert.equal(c.stockWarning(tote),"");
+ tote.qty=2;
+ assert.match(c.stockWarning(tote),/Only 2 left/);
+ c.rememberStock([{item_code:"TOTE"}]); // an answer without stock keeps what was known
+ assert.match(c.stockWarning(tote),/Only 2 left/);
+ c.rememberStock([{item_code:"TOTE",stock_left:-1}]);
+ assert.match(c.stockWarning(tote),/None left/);
+ assert.equal(c.stockWarning({item_code:"WRAP",qty:5}),"");
+ state.cart.items=[];
+
  const misc={item_code:"MISC",item_name:"Generic / Misc",rate:0,open_price:true};
  await c.addItem(misc);
  assert.equal(state.modal.type,"open-price");

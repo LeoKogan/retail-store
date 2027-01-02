@@ -198,6 +198,103 @@ class TestWebRegister(IntegrationTestCase):
 			self.assertEqual([(row["item_code"], row["exact"]) for row in rows], [("DS-TTF-01", True)])
 		self.assertFalse(register.search_items("ds-ttf-0", self.profile)[0].get("exact"))
 
+	def new_item(self, code, stock=0, **values):
+		"""A product of its own for one test, with `stock` of it in the register's store."""
+		user = frappe.session.user
+		frappe.set_user("Administrator")
+		frappe.get_doc(
+			doctype="Item", item_code=code, item_group=frappe.db.get_value("Item Group", {"is_group": 0}),
+			stock_uom="Nos", **{"is_stock_item": 1, **values},
+		).insert()
+		frappe.get_doc(doctype="Item Price", item_code=code, price_list="Standard Selling", price_list_rate=10).insert()
+		if stock:
+			self.receive(code, stock)
+		frappe.set_user(user)
+		return code
+
+	def receive(self, code, qty):
+		doc = frappe.get_doc(
+			doctype="Stock Entry", stock_entry_type="Material Receipt", company=COMPANY,
+			items=[{"item_code": code, "qty": qty, "t_warehouse": self.warehouse, "basic_rate": 4}],
+		).insert()
+		doc.submit()
+		return doc
+
+	def in_store(self, code):
+		return flt(frappe.db.get_value("Bin", {"item_code": code, "warehouse": self.warehouse}, "actual_qty"))
+
+	def sell_item(self, code, qty):
+		return self.sell(self.cart(items=[{"item_code": code, "qty": qty, "rate": 10}]), given=10 * qty)
+
+	def test_the_cashier_sees_what_is_left_and_the_customer_does_not(self):
+		code = self.new_item("WR-LEFT-2", stock=2)
+		service = self.new_item("WR-SERVICE", is_stock_item=0)
+		cart = self.cart(items=[{"item_code": code, "qty": 3, "rate": 10}, {"item_code": service, "qty": 1, "rate": 10}])
+		self.assertEqual([2, None], [row["stock_left"] for row in register.price_cart(cart)["items"]])
+		for row in register.get_customer_display(self.profile)["items"]:
+			self.assertNotIn("stock_left", row)
+		left = {row["item_code"]: row["stock_left"] for row in register.search_items("WR-", self.profile)}
+		self.assertEqual((2, None), (left[code], left[service]))
+
+	def test_a_sale_goes_through_with_none_left(self):
+		self.assertFalse(frappe.db.get_single_value("Stock Settings", "allow_negative_stock"))
+		code = self.new_item("WR-NONE-LEFT", stock=2)
+		sale = self.sell_item(code, 5)
+		self.assertEqual((1, -3), (sale.docstatus, self.in_store(code)))
+		frappe.set_user("Administrator")
+		# A delivery that doesn't bring the store back above zero is not refused.
+		self.receive(code, 1)
+		self.assertEqual(-2, self.in_store(code))
+		# Stock that isn't there can't be moved or sold elsewhere.
+		move = frappe.get_doc(
+			doctype="Stock Entry", stock_entry_type="Material Issue", company=COMPANY,
+			items=[{"item_code": code, "qty": 1, "s_warehouse": self.warehouse}],
+		)
+		self.assertRaises(frappe.ValidationError, lambda: move.insert().submit())
+		desk = frappe.copy_doc(sale)
+		desk.retail_web_register = 0
+		self.assertRaises(frappe.ValidationError, lambda: desk.insert().submit())
+		self.assertFalse(frappe.db.get_single_value("Stock Settings", "allow_negative_stock"))
+
+	def test_cancelling_and_counting_below_zero(self):
+		code = self.new_item("WR-CANCEL", stock=1)
+		first, second = self.sell_item(code, 2), self.sell_item(code, 2)
+		self.assertEqual(-3, self.in_store(code))
+		frappe.set_user("Administrator")
+		frappe.get_doc("Sales Invoice", first.name).cancel()
+		self.assertEqual(-1, self.in_store(code))
+		frappe.get_doc(
+			doctype="Stock Reconciliation", purpose="Stock Reconciliation", company=COMPANY,
+			items=[
+				{"item_code": name, "warehouse": self.warehouse, "qty": 2, "valuation_rate": 4}
+				for name in (code, self.new_item("WR-COUNTED", stock=5))
+			],
+		).insert().submit()
+		self.assertEqual((2, 2), (self.in_store(code), self.in_store("WR-COUNTED")))
+
+	def test_a_product_that_was_never_received_can_be_sold(self):
+		code = self.new_item("WR-NEVER")
+		sale = self.sell_item(code, 1)
+		self.assertEqual(-1, self.in_store(code))
+		self.assertEqual(1, sale.items[0].allow_zero_valuation_rate)
+		# Its cost is used when ERPNext knows one.
+		known = self.sell_item(self.new_item("WR-NEVER-COST", valuation_rate=4), 1)
+		self.assertEqual(0, known.items[0].allow_zero_valuation_rate)
+
+	def test_a_return_below_zero(self):
+		code = self.new_item("WR-RETURN", stock=1)
+		sale = self.sell_item(code, 4)
+		row = sale.items[0].name
+		cart = self.cart(items=[], exchange={"original": sale.name, "return_items": [{"row": row, "qty": 1}], "refund_mode": "Cash"})
+		register.submit_sale(cart)
+		self.assertEqual(-2, self.in_store(code))
+
+	def test_batch_products_still_need_stock(self):
+		frappe.db.set_single_value("Stock Settings", "enable_serial_and_batch_no_for_item", 1)
+		code = self.new_item("WR-BATCH", has_batch_no=1, create_new_batch=1, batch_number_series="WRB-.#####")
+		with self.assertRaises(frappe.ValidationError):
+			self.sell_item(code, 1)
+
 	def as_administrator(self, run, *args, **kwargs):
 		frappe.set_user("Administrator")
 		run(*args, **kwargs)
