@@ -1263,7 +1263,7 @@
     const each = Number(i.qty) !== 1 ? `<small class="rs-line-each">${money(shown.rate)} each</small>` : "";
     const note = i.note && !open ? `<small class="rs-line-each">Note: ${esc(i.note)}</small>` : "";
     return `<div class="rs-line${open ? " open" : ""}">
-      ${picture(i.image)}<span class="rs-line-name">${name}${each}${lineDiscountTag(shown)}${giftCardTag(i)}${note}</span>
+      ${picture(i.image)}<span class="rs-line-name">${name}<small class="rs-line-sku">${esc(i.item_code)}</small>${each}${lineDiscountTag(shown)}${giftCardTag(i)}${note}</span>
       ${i.gift_card ? `<span class="rs-line-qty">${esc(i.qty)}</span>` : `<span class="rs-line-qty">
         <button type="button" class="rs-btn" data-qty="${idx}" data-step="-1" aria-label="One less ${name}" ${Number(i.qty) <= 1 ? "disabled" : ""}>−</button>
         <input data-qty-input="${idx}" type="number" min="1" inputmode="numeric" aria-label="Quantity of ${name}" value="${esc(i.qty)}">
@@ -1307,7 +1307,7 @@
             <div>${(state.returnSource.items || []).map((i) => `<button class="rs-btn" data-return-item="${esc(i.row)}" ${i.returnable_qty > returnedQty(i.row) ? "" : "disabled"}>Return ${esc(i.item_name)}${i.gift_card ? " " + esc(i.gift_card) : ""} (${esc(roundMoney(i.returnable_qty - returnedQty(i.row)))} left)</button>`).join(" ")}</div></div>` : ""}
           <div class="rs-lines">
             ${returnLines().map((i) => `<div class="rs-line rs-return-line">
-              ${picture(i.image)}<span class="rs-line-name">${esc(i.item_name)} <small>Return</small></span>
+              ${picture(i.image)}<span class="rs-line-name">${esc(i.item_name)}${i.item_code ? `<small class="rs-line-sku">${esc(i.item_code)}</small>` : ""}<small>Return</small></span>
               <span class="rs-line-qty">−${esc(i.qty)}</span><span class="rs-line-total">${returnAmount(i)}</span><span></span>
               <button type="button" class="rs-link rs-line-remove" data-return-del="${esc(i.row)}" title="Don't return" aria-label="Don't return ${esc(i.item_name)}">${icon("remove")}</button>
             </div>`).join("")}
@@ -1873,9 +1873,8 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     if (!entered && round !== searchRound) return;
     const input = root.querySelector("#search");
     if (!input) return;
-    // A scanner that sends no Enter: one match for something that looks like a barcode.
-    const barcode = q.length >= 8 && /\d/.test(q) && !/\s/.test(q);
-    if (rows.length === 1 && (entered || q === rows[0].item_code || barcode)) {
+    // A full code is added without Enter too, because not every scanner sends one.
+    if (rows.length === 1 && (entered || rows[0].exact)) {
       if (!entered) { input.value = ""; searchRound++; }
       closeList("#results");
       await addItem(rows[0]);
@@ -1888,7 +1887,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     if (entered) { input.value = q; input.select(); } // the next scan replaces it
     const box = root.querySelector("#results");
     box.hidden = false;
-    box.innerHTML = rows.map((r) => `<button type="button" data-add="${esc(r.item_code)}">${picture(r.image)}<span class="rs-result-name">${esc(r.item_name)}<small>${esc(r.item_code)}${Number(r.available_qty) > 0 ? " · " + esc(r.available_qty) + " in stock" : ""}</small></span><span>${money(r.rate)}</span></button>`).join("") ||
+    box.innerHTML = rows.map((r) => `<button type="button" data-add="${esc(r.item_code)}">${picture(r.image)}<span class="rs-result-name">${esc(r.item_name)}<small>${esc(r.item_code)}${Number(r.available_qty) > 0 ? " · " + esc(r.available_qty) + " in stock" : ""}</small></span><span>${money(r.rate)}</span></button>`).join("") + (rows.length >= 20 ? "<p>These are the first 20 matches. Keep typing to narrow them down.</p>" : "") ||
       `<p>No product found for “${esc(q)}”.</p>`;
     box.querySelectorAll("[data-add]").forEach((btn) => btn.onclick = async () => {
       if (!(await ensureOpeningCurrent())) return;
@@ -1992,7 +1991,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       const lines = state.cart.exchange.return_items;
       const line = lines.find((i) => i.row === src.row);
       if (line) line.qty = roundMoney(Number(line.qty) + Math.min(1, left));
-      else lines.push({ row: src.row, item_name: src.item_name, image: src.image, rate: src.rate, qty: Math.min(1, left) });
+      else lines.push({ row: src.row, item_code: src.item_code, item_name: src.item_name, image: src.image, rate: src.rate, qty: Math.min(1, left) });
       await price();
     });
     root.querySelectorAll("[data-return-del]").forEach((b) => b.onclick = async () => {

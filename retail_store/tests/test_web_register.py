@@ -157,6 +157,38 @@ class TestWebRegister(IntegrationTestCase):
 			self.assertEqual(register.get_item(code, self.profile)["image"], "/files/item.jpg")
 			self.assertEqual(register.search_items(code, self.profile)[0]["image"], "/files/item.jpg")
 
+	def test_products_are_found_by_any_code_in_any_letter_case(self):
+		frappe.set_user("Administrator")
+		supplier = frappe.get_doc(doctype="Supplier", supplier_name=frappe.generate_hash(length=10)).insert().name
+		group = frappe.db.get_value("Item Group", {"is_group": 0})
+		for code, values in {
+			"DS-TTF-01": {"barcodes": [{"barcode": "WR55443322"}]},
+			"YYCL-DST-01": {"supplier_items": [{"supplier": supplier, "supplier_part_no": "QX-771"}]},
+			"KIDSCARF-9": {"item_name": "Red wool scarf"},
+			"YYCL-HAT-02": {"item_name": "Blue beads hat"},
+			"YYCL-DST-OLD": {"disabled": 1},
+		}.items():
+			item = frappe.get_doc(doctype="Item", item_code=code, item_group=group, stock_uom="Nos", **values).insert()
+			self.addCleanup(self.as_administrator, frappe.delete_doc, "Item", item.name, force=1)
+		frappe.set_user(CASHIER)
+		found = lambda query: [row["item_code"] for row in register.search_items(query, self.profile)]
+		for query in ("DS", "ds"):
+			codes = [code for code in found(query) if code in ("DS-TTF-01", "YYCL-DST-01", "KIDSCARF-9", "YYCL-HAT-02")]
+			self.assertEqual(codes, ["DS-TTF-01", "YYCL-DST-01", "KIDSCARF-9", "YYCL-HAT-02"])
+			self.assertNotIn("YYCL-DST-OLD", found(query))
+		self.assertEqual(found("qx-77"), ["YYCL-DST-01"])
+		self.assertEqual(found("R55443"), ["DS-TTF-01"])
+		self.assertEqual(found("scarf RED"), ["KIDSCARF-9"])
+		self.assertEqual(found("DS_TTF"), [])  # _ and % are ordinary characters
+		for query in ("wr55443322", "ds-ttf-01"):
+			rows = register.search_items(query, self.profile)
+			self.assertEqual([(row["item_code"], row["exact"]) for row in rows], [("DS-TTF-01", True)])
+		self.assertFalse(register.search_items("ds-ttf-0", self.profile)[0].get("exact"))
+
+	def as_administrator(self, run, *args, **kwargs):
+		frappe.set_user("Administrator")
+		run(*args, **kwargs)
+
 	def test_sale_is_a_till_sales_invoice(self):
 		doc = self.sell(given=20)
 		self.assertEqual((1, 1, 1, "Paid", CASHIER), (doc.docstatus, doc.is_pos, doc.is_created_using_pos, doc.status, doc.owner))

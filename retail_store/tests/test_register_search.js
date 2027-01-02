@@ -11,7 +11,7 @@ function extract(start, end) {
 }
 const soap = { item_code: "SOAP", item_name: "Soap", rate: 12 };
 const mug = { item_code: "MUG", item_name: "Mug", rate: 28 };
-const found = { "062012345678": [soap], "062087654321": [mug], lavender: [soap], s: [soap, mug] };
+const found = { "062012345678": [{ ...soap, exact: true }], "062087654321": [{ ...mug, exact: true }], "yycl-dst-0": [mug], lavender: [soap], s: [soap, mug] };
 const search = { value: "", select() { this.selected = true; } };
 const box = { hidden: true, innerHTML: "", querySelectorAll: () => [] };
 const added = [], alerts = [];
@@ -49,6 +49,17 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
   assert.match(box.innerHTML, /No product found/);
   assert.equal(search.value, "999");
   assert(search.selected);
+
+  // Part of a SKU is listed while it is typed. A full code is added without Enter.
+  added.length = 0;
+  search.value = "yycl-dst-0";
+  c.typeSearch();
+  await wait(230);
+  assert.deepEqual(added, []);
+  search.value = "062012345678";
+  c.typeSearch();
+  await wait(230);
+  assert.deepEqual(added, ["SOAP"]);
 
   // Typing a word never adds by itself. Enter adds the only match.
   added.length = 0;

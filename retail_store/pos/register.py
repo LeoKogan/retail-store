@@ -34,6 +34,7 @@ from retail_store.pos.helcim import (
 )
 from retail_store.pos.line_pricing import require_item_prices
 from retail_store.pos.opening_status import opening_status, require_current_opening
+from retail_store.pos.item_search import find_exact, find_items
 from retail_store.pos.pay_buttons import arrange, is_cheque
 from retail_store.pos.payments import cap_non_cash, change_due, money, remaining
 from retail_store.pos.pictures import get_images
@@ -617,7 +618,7 @@ def _mode_hidden(profile, mode_of_payment: str) -> bool:
 
 @frappe.whitelist()
 def search_items(query: str = "", pos_profile: str | None = None, limit: int = 20) -> list[dict]:
-	"""Match barcode, item code, or name. A barcode scan is an exact hit."""
+	"""Products by SKU, barcode, any other code, or name. A full code is an exact hit."""
 	require_till()
 	query = (query or "").strip()
 	if not query or not pos_profile:
@@ -625,35 +626,13 @@ def search_items(query: str = "", pos_profile: str | None = None, limit: int = 2
 	profile = _profile_doc(pos_profile)
 	require_current_opening(pos_profile)
 
-	exact = frappe.db.get_value("Item Barcode", {"barcode": query}, "parent")
-	if not exact and frappe.db.exists("Item", query):
-		exact = query
-	if exact:
-		sellable = frappe.db.get_value("Item", exact, ["disabled", "is_sales_item"], as_dict=True)
-		if sellable and not sellable.disabled and sellable.is_sales_item:
-			return [_serialize_item(exact, profile)]
-		return []
-
-	like = f"%{query}%"
-	rows = frappe.get_all(
-		"Item",
-		filters={"disabled": 0, "is_sales_item": 1, "has_variants": 0},
-		or_filters=[
-			["item_code", "like", like],
-			["item_name", "like", like],
-			["description", "like", like],
-		],
-		fields=["item_code"],
-		limit=cint(limit) or 20,
-	)
-	# Supplier part numbers (supplier code).
-	if frappe.db.exists("DocType", "Item Supplier"):
-		for parent in frappe.get_all(
-			"Item Supplier", filters={"supplier_part_no": ["like", like]}, pluck="parent", limit=10
-		):
-			if parent not in {r.item_code for r in rows}:
-				rows.append(frappe._dict(item_code=parent))
-	return [_serialize_item(r.item_code, profile) for r in rows]
+	exact = find_exact(query)
+	item = exact and frappe.db.get_value("Item", exact, ["disabled", "is_sales_item", "has_variants"], as_dict=True)
+	if item and not item.has_variants:  # a main product lists its variants instead
+		if item.disabled or not item.is_sales_item:
+			return []
+		return [{**_serialize_item(exact, profile), "exact": True}]
+	return [_serialize_item(code, profile) for code in find_items(query, cint(limit) or 20)]
 
 
 @frappe.whitelist()
