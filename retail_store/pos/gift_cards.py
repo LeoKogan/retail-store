@@ -91,6 +91,7 @@ def make_entry(gift_card, amount, entry_type, reference_doctype=None, reference_
 		}
 	)
 	doc.flags.ignore_permissions = True
+	doc.flags.ignore_links = True  # a cancelled invoice is a reference too
 	doc.insert()
 	doc.submit()
 	refresh_card_balance(gift_card)
@@ -281,6 +282,11 @@ def on_submit_invoice(doc, method=None) -> None:
 		)
 
 
+def keep_entries(doc) -> None:
+	"""The cards' ledger keeps pointing at a cancelled invoice, so it mustn't stop the cancelling."""
+	doc.ignore_linked_doctypes = [*(doc.get("ignore_linked_doctypes") or []), ENTRY]
+
+
 def on_cancel_invoice(doc, method=None) -> None:
 	if doc.doctype not in ("POS Invoice", "Sales Invoice"):
 		return
@@ -294,7 +300,12 @@ def on_cancel_invoice(doc, method=None) -> None:
 		},
 		fields=["name", "gift_card", "amount"],
 	)
+	keep_entries(doc)
+	# Cards that were sold or returned here are handled in gift_card_sales.py.
+	sold = {row.get("retail_gift_card") for row in doc.get("items") or []}
 	for entry in entries:
+		if entry.gift_card in sold:
+			continue
 		make_entry(
 			entry.gift_card,
 			-flt(entry.amount, 2),

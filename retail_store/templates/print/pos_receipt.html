@@ -33,7 +33,7 @@
   {% set receipt_savings = namespace(line=0) %}
   {% for item in doc.items %}
     <div>{{ item.item_name }} / SKU: {{ item.item_code }}</div>
-    {% if item.retail_line_note %}<div>&nbsp;&nbsp;{{ item.retail_line_note }}</div>{% endif %}
+    {% if item.retail_line_note %}<div>&nbsp;&nbsp;{{ item.retail_line_note }}</div>{% endif %}{% if item.retail_gift_card and not gift %}<div>&nbsp;&nbsp;Card number: {{ item.retail_gift_card | e }}</div>{% endif %}
     {% if gift %}
     <div>&nbsp;&nbsp;{{ item.qty }}</div>
     {% else %}

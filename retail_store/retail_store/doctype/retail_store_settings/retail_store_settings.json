@@ -19,6 +19,7 @@
   "web_pos_section",
   "allow_add_product",
   "gift_card_mode_of_payment",
+  "gift_card_item",
   "expired_gift_card_mode_of_payment",
   "quick_add_tiles",
   "till_cash_section",
@@ -147,6 +148,13 @@
    "label": "Gift Card Payment Method",
    "options": "Mode of Payment",
    "description": "Mode of Payment used when a customer pays with a gift card. Set Up Gift Cards creates it."
+  },
+  {
+   "fieldname": "gift_card_item",
+   "fieldtype": "Link",
+   "label": "Gift Card Item",
+   "options": "Item",
+   "description": "Item on the invoice when the register sells a gift card. It must not be a stock item. Set Up Gift Cards creates it."
   },
   {
    "fieldname": "expired_gift_card_mode_of_payment",

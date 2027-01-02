@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, version-16]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick-tests:
+    name: Quick tests (no site)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - run: pip install jinja2 python-barcode
+      - run: python -m unittest discover -s retail_store/tests -t .
+
+  site-tests:
+    name: Tests on a new ERPNext site
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Install system packages and bench
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y redis-server mariadb-client libmariadb-dev libcups2-dev
+          pip install frappe-bench uv
+      - name: Create a site with Retail Store
+        run: bash .github/helper/install.sh "$GITHUB_WORKSPACE"
+      - name: Update the site (bench migrate)
+        run: cd ~/frappe-bench && bench --site test_site migrate
+      - name: Run the tests
+        run: bash .github/helper/run_site_tests.sh

@@ -417,6 +417,10 @@ def _invoice_discount_is_manual(doc, log, cart):
 		spread = flt(cart.get("manual_sale_discount_percentage")) or flt(cart.get("manual_sale_discount_amount"))
 		if spread and cart.get("pricing_rule") and not cart.get("coupon_code"):
 			return False
+		if spread and cart.get("coupon_code") and not (
+			flt(cart.get("additional_discount_percentage")) or flt(cart.get("discount_amount"))
+		):
+			return False  # the typed discount is on the lines, the coupon's on the invoice
 		if cart.get("manual_whole_sale") and not spread:
 			return True
 		if any(entry.get("source") == "manual" for entry in log):

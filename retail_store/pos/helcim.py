@@ -446,6 +446,7 @@ def _saved_cart(doc) -> dict:
 				"qty": item.qty,
 				"rate": item.rate,
 				"note": item.get("retail_line_note") or "",
+				"gift_card": item.get("retail_gift_card"),
 			}
 			for item in doc.get("items") or []
 		],

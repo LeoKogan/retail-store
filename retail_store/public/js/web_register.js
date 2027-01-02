@@ -680,7 +680,7 @@
     const total = rounding ? Number(inv.rounded_total || p.rounded_total || p.grand_total || 0) : Number(inv.grand_total || p.grand_total || 0);
     return '<div class="rs-pay-screen rs-done-screen">' +
       '<section class="rs-pay-left">' +
-        items.map((i) => '<div class="rs-total-row"><span>' + esc(i.qty) + ' &nbsp; ' + esc(i.item_name) + lineDiscountTag(i) + '</span><span>' + lineAmount(i) + '</span></div>').join("") +
+        items.map((i) => '<div class="rs-total-row"><span>' + esc(i.qty) + ' &nbsp; ' + esc(i.item_name) + lineDiscountTag(i) + giftCardTag(i) + '</span><span>' + lineAmount(i) + '</span></div>').join("") +
         (discount ? '<div class="rs-total-row"><span>' + esc(c.title || "Discount") + '</span><span>−' + money(discount) + '</span></div>' : '') +
         savingsLine({ items: items, discount_amount: discount }) +
         '<div class="rs-total-row"><span>Subtotal</span><span>' + money(subtotal) + '</span></div>' +
@@ -920,6 +920,9 @@
     const tag = d.fixed ? "−" + money(d.perUnit) + each :
       "−" + percentText(d.percent) + "% / −" + money(d.perUnit) + each;
     return '<span class="rs-line-discount">' + esc(tag) + "</span>";
+  }
+  function giftCardTag(i) {
+    return i.gift_card ? '<small class="rs-gift-number">Number ' + esc(i.gift_card) + "</small>" : "";
   }
   function lineAmount(i) {
     const d = lineDiscountInfo(i);
@@ -1210,9 +1213,10 @@
           <div id="results" class="rs-results" hidden></div>
           ${state.returnSource ? `<div class="rs-banner rs-return-source"><strong>Return or exchange for ${esc(state.returnSource.name)}</strong>
             <p>Choose what comes back. Add new items to the sale to exchange them.</p>
-            <div>${(state.returnSource.items || []).map((i) => `<button class="rs-btn" data-return-item="${esc(i.row)}" ${i.returnable_qty > returnedQty(i.row) ? "" : "disabled"}>Return ${esc(i.item_name)} (${esc(roundMoney(i.returnable_qty - returnedQty(i.row)))} left)</button>`).join(" ")}</div></div>` : ""}
+            <div>${(state.returnSource.items || []).map((i) => `<button class="rs-btn" data-return-item="${esc(i.row)}" ${i.returnable_qty > returnedQty(i.row) ? "" : "disabled"}>Return ${esc(i.item_name)}${i.gift_card ? " " + esc(i.gift_card) : ""} (${esc(roundMoney(i.returnable_qty - returnedQty(i.row)))} left)</button>`).join(" ")}</div></div>` : ""}
           <div class="rs-tiles">
             ${(state.boot.quick_tiles || []).map((t) => `<button class="rs-tile" data-item="${esc(t.item)}">${esc(t.label)}</button>`).join("")}
+            ${state.boot.sells_gift_cards ? `<button class="rs-tile" id="sell-gift-card" ${closed ? "disabled" : ""}>Sell gift card</button>` : ""}
           </div>
         </section>
         <aside class="rs-cart">
@@ -1228,9 +1232,9 @@
             </div>`).join("")}
             ${state.cart.items.map((i, idx) => `<div class="rs-line">
               <button class="rs-link" data-expand-line="${idx}">${state.cart.expanded === idx ? "▾" : "▸"}</button>
-              <span>${i.qty}</span><span>${esc(i.item_name || i.item_code)}${lineDiscountTag(displayedCartLine(i, idx))}</span><span>${lineAmount(displayedCartLine(i, idx))}</span>
+              <span>${i.qty}</span><span>${esc(i.item_name || i.item_code)}${lineDiscountTag(displayedCartLine(i, idx))}${giftCardTag(i)}</span><span>${lineAmount(displayedCartLine(i, idx))}</span>
               <button class="rs-link" data-del="${idx}">🗑</button>
-              ${state.cart.expanded === idx ? `<div class="rs-line-detail">
+              ${state.cart.expanded === idx && i.gift_card ? `<div class="rs-line-detail"><p class="rs-line-help">To change the number or the amount, remove this line and add the gift card again.</p></div>` : state.cart.expanded === idx ? `<div class="rs-line-detail">
                 <div class="rs-tabs"><button class="active">Details</button></div>
                 <div class="qty">Quantity
                   <button class="rs-btn" data-qty="${idx}" data-step="-1">−</button>
@@ -1451,7 +1455,7 @@ ${p.card_draft ? '<button class="rs-btn" data-discard-card="' + esc(p.name) + '"
     return `<div class="rs-pay-screen">
       <section class="rs-pay-left">
         <button class="rs-link" id="back-cart">← Sale</button>
-        ${(p.items || []).map((i) => `<div class="rs-total-row"><span>${i.qty} &nbsp; ${esc(i.item_name)}${lineDiscountTag(i)}</span><span>${lineAmount(i)}</span></div>`).join("")}
+        ${(p.items || []).map((i) => `<div class="rs-total-row"><span>${i.qty} &nbsp; ${esc(i.item_name)}${lineDiscountTag(i)}${giftCardTag(i)}</span><span>${lineAmount(i)}</span></div>`).join("")}
         <div class="rs-notice-slot" data-register-notice></div>
         ${discountLine(p)}
         ${savingsLine(p)}
@@ -1514,9 +1518,11 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         ${(m.rules || []).map((r) => `<button class="rs-btn" data-rule="${esc(r.name)}">${esc(r.title)}${r.discount_percentage ? " · " + r.discount_percentage + "%" : ""}${r.coupon_code ? " · " + esc(r.coupon_code) : ""}</button>`).join("") || "<p>No predefined discounts for this customer.</p>"}
       </div>
       <p>Or enter a discount</p>
-      <div class="rs-seg"><button data-dtype="%" class="${m.kind !== "$" ? "active" : ""}">%</button><button data-dtype="$" class="${m.kind === "$" ? "active" : ""}">$</button></div>
-      <input id="disc-val" type="number" step="0.01" value="${esc(m.value || "")}" placeholder="${m.kind === "$" ? "$" : "%"}">
-      <button class="rs-link" id="disc-clear">🗑</button>
+      <div class="rs-disc-entry">
+        <div class="rs-seg"><button type="button" data-dtype="%" aria-pressed="${m.kind !== "$"}" class="${m.kind !== "$" ? "active" : ""}">%</button><button type="button" data-dtype="$" aria-pressed="${m.kind === "$"}" class="${m.kind === "$" ? "active" : ""}">$</button></div>
+        <input id="disc-val" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Discount" value="${esc(m.value || "")}" placeholder="${m.kind === "$" ? "$" : "%"}">
+      </div>
+      ${hasSaleDiscount() ? '<button type="button" class="rs-link" id="disc-clear">Remove discount</button>' : ""}
       <p>This discount will be applied to all items</p>
       <p>Max for your role: ${state.boot.discount_limit == null ? "no limit" : state.boot.discount_limit + "%"}</p>
       <div class="rs-error" id="disc-err"></div>
@@ -1565,6 +1571,15 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       </div>
       <p id="cash-change"></p>
       <div class="row"><button class="rs-btn" id="modal-close">Cancel</button><button class="rs-btn primary" id="cash-confirm">Confirm</button></div>`);
+    if (m.type === "sell-gift") return overlay(`<div role="dialog" aria-modal="true" aria-labelledby="sell-gift-title"><h2 id="sell-gift-title">Sell a gift card</h2>
+      <label for="sell-gift-code">Card number</label>
+      <input id="sell-gift-code" autocomplete="off" placeholder="Scan or type the number on the card">
+      <p><button type="button" class="rs-link" id="sell-gift-new">No printed card? Create a number</button></p>
+      <label for="sell-gift-amount">Amount ($)</label>
+      <input id="sell-gift-amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Enter amount">
+      <div class="rs-quick">${[25, 50, 75, 100].map((n) => `<button type="button" class="rs-btn" data-gift-amount="${n}">$${n}</button>`).join("")}</div>
+      <div class="rs-error" id="sell-gift-err" role="alert"></div>
+      <div class="row"><button type="button" class="rs-btn" id="modal-close">Cancel</button><button type="button" class="rs-btn primary" id="sell-gift-add">Add to sale</button></div></div>`);
     if (m.type === "gift") return overlay(`<h2>Gift card</h2><input id="gift-code" placeholder="Card number">
       <div class="row"><button class="rs-btn" id="modal-close">Cancel</button><button class="rs-btn primary" id="gift-ok">Redeem</button></div>`);
     return "";
@@ -1602,7 +1617,8 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       }, 200);
       search.onkeydown = (e) => { if (e.key === "Enter") search.oninput(); };
     }
-    root.querySelectorAll(".rs-tile").forEach((t) => t.onclick = async () => {
+    bindSellGiftCard();
+    root.querySelectorAll(".rs-tile[data-item]").forEach((t) => t.onclick = async () => {
       if (!registerIsOpen() && !openingLocked()) { state.page = "open"; render(); loadOpenClose(); return; }
       if (!(await ensureOpeningCurrent())) return;
       await addItem(await call("retail_store.pos.register.get_item", { item_code: t.dataset.item, pos_profile: state.boot.pos_profile }));
@@ -1652,7 +1668,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     };
     const discount = root.querySelector("#discount"); if (discount) discount.onclick = async () => {
       const rules = await call("retail_store.pos.register_discounts.list_selectable_discounts", { pos_profile: state.boot.pos_profile, customer: state.cart.customer || state.boot.customer });
-      state.modal = { type: "discount", kind: "%", value: state.cart.additional_discount_percentage || "", rules };
+      state.modal = { type: "discount", ...typedDiscount(), rules };
       render();
     };
     const promo = root.querySelector("#promo"); if (promo) promo.onclick = () => { state.modal = { type: "promo" }; render(); };
@@ -1715,14 +1731,16 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         rsAlert(e.message);
       }
     });
-    root.querySelectorAll("[data-dtype]").forEach((b) => b.onclick = () => { state.modal.kind = b.dataset.dtype; render(); });
+    root.querySelectorAll("[data-dtype]").forEach((b) => b.onclick = () => {
+      state.modal.value = val("#disc-val");
+      state.modal.kind = b.dataset.dtype; render();
+    });
     const discAdd = root.querySelector("#disc-add"); if (discAdd) discAdd.onclick = applyDiscount;
-    const discClear = root.querySelector("#disc-clear"); if (discClear) discClear.onclick = () => {
-      state.cart.additional_discount_percentage = 0; state.cart.discount_amount = 0;
-      state.cart.manual_sale_discount_percentage = 0; state.cart.manual_sale_discount_amount = 0;
-      state.cart.pricing_rule = null; state.cart.pricing_rule_title = null; state.cart.coupon_code = "";
-      state.cart.discount_log = []; state.modal = null; price();
-    };
+    const discClear = root.querySelector("#disc-clear"); if (discClear) discClear.onclick = () => changeDiscount({
+      additional_discount_percentage: 0, discount_amount: 0,
+      manual_sale_discount_percentage: 0, manual_sale_discount_amount: 0, manual_whole_sale: 0,
+      pricing_rule: null, pricing_rule_title: null, coupon_code: "", discount_log: [],
+    });
     root.querySelectorAll("[data-rule]").forEach((b) => b.onclick = async () => {
       try {
         const cart = state.cart;
@@ -1730,7 +1748,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         if (state.cart !== cart) return;
         Object.assign(state.cart, priced.cart || {});
         state.priced = priced; state.modal = null; render();
-      } catch (e) { const err = root.querySelector("#disc-err"); if (err) err.textContent = e.message; else rsAlert(e.message); }
+      } catch (e) { rsAlert(e.message); }
     });
     root.querySelectorAll("[data-cust-tab]").forEach((b) => b.onclick = () => { state.modal.tab = b.dataset.custTab; render(); });
     const custSave = root.querySelector("#cust-save"); if (custSave) custSave.onclick = saveNewCustomer;
@@ -1844,6 +1862,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       if (input) input.focus();
       return;
     }
+    if (item.is_gift_card) { openSellGiftCard(); return; }
     const open = item.open_price === true || (item.open_price == null && Number(item.rate || 0) <= 0);
     if (open) {
       if (state.page !== "sell") state.page = "sell";
@@ -1860,6 +1879,67 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       price_list_rate: item.rate || 0, open_price: false
     });
     await price();
+  }
+
+  function openSellGiftCard() {
+    state.page = "sell";
+    state.modal = { type: "sell-gift", cart: state.cart };
+    render();
+    const input = root.querySelector("#sell-gift-code");
+    if (input) input.focus();
+  }
+  function bindSellGiftCard() {
+    const tile = root.querySelector("#sell-gift-card");
+    if (tile) tile.onclick = async () => { if (await ensureOpeningCurrent()) openSellGiftCard(); };
+    const code = root.querySelector("#sell-gift-code"), amount = root.querySelector("#sell-gift-amount");
+    if (!code) return;
+    code.oninput = amount.oninput = () => { root.querySelector("#sell-gift-err").textContent = ""; };
+    // A scanner types the number and presses Enter.
+    code.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); amount.focus(); } };
+    amount.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); confirmSellGiftCard(); } };
+    root.querySelector("#sell-gift-new").onclick = async () => {
+      code.value = await call("retail_store.pos.gift_card_sales.new_card_number");
+      amount.focus();
+    };
+    root.querySelectorAll("[data-gift-amount]").forEach((b) => b.onclick = () => { amount.value = b.dataset.giftAmount; });
+    root.querySelector("#sell-gift-add").onclick = confirmSellGiftCard;
+  }
+  async function confirmSellGiftCard() {
+    return exclusive(async () => {
+      const modal = state.modal;
+      if (!modal || modal.type !== "sell-gift") return;
+      const codeInput = root.querySelector("#sell-gift-code"), amountInput = root.querySelector("#sell-gift-amount");
+      const code = codeInput.value.trim(), amount = roundMoney(amountInput.value);
+      const refuse = (message, input) => { root.querySelector("#sell-gift-err").textContent = message; input.focus(); };
+      if (!code) return refuse("Scan or type the card number.", codeInput);
+      if (!(amount > 0)) return refuse("Enter an amount greater than 0.", amountInput);
+      const cart = modal.cart;
+      if (cart.items.some((i) => String(i.gift_card || "").toLowerCase() === code.toLowerCase())) return refuse("This card is already on the sale.", codeInput);
+      if (!(await ensureOpeningCurrent())) return;
+      try {
+        await call("retail_store.pos.gift_card_sales.check_new_card", { code, company: state.boot.company });
+      } catch (e) {
+        if (state.modal === modal) refuse(e.message, codeInput);
+        return;
+      }
+      if (state.modal !== modal || state.cart !== cart) return;
+      const line = {
+        item_code: "GIFT-CARD", item_name: "Gift Card", gift_card: code, qty: 1, rate: amount,
+        price_list_rate: amount, open_price: true, line_edited: 1
+      };
+      cart.items.push(line);
+      state.modal = null;
+      render();
+      try {
+        await price();
+        const priced = ((state.priced && state.priced.items) || []).find((i) => i.gift_card === code);
+        if (priced) { line.item_code = priced.item_code; line.item_name = priced.item_name; }
+      } catch (e) {
+        // For example a discount on the sale, which a gift card can't have.
+        cart.items = cart.items.filter((i) => i !== line);
+        if (state.cart === cart) render();
+      }
+    });
   }
 
   async function confirmOpenPrice() {
@@ -1996,31 +2076,57 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     await refreshParked();
     render();
   }
+  // The whole-sale discount typed by the cashier, without what a promotion gives.
+  function typedDiscount() {
+    const cart = state.cart;
+    const beside = Number(cart.manual_sale_discount_percentage) || Number(cart.manual_sale_discount_amount);
+    const promo = cart.pricing_rule && !cart.coupon_code;
+    const percent = beside ? cart.manual_sale_discount_percentage : promo ? 0 : cart.additional_discount_percentage;
+    const amount = beside ? cart.manual_sale_discount_amount : promo ? 0 : cart.discount_amount;
+    return !Number(percent) && Number(amount) ? { kind: "$", value: amount } : { kind: "%", value: percent || "" };
+  }
+  function hasSaleDiscount() {
+    const c = state.cart;
+    return !!(c.pricing_rule || c.coupon_code || Number(c.additional_discount_percentage) || Number(c.discount_amount) ||
+      Number(c.manual_sale_discount_percentage) || Number(c.manual_sale_discount_amount));
+  }
+  // Prices the sale with the changed discount. If it is refused, the sale goes back to how it
+  // was and the window stays open with the reason, so the cashier can correct it.
+  async function changeDiscount(changes) {
+    const cart = state.cart, modal = state.modal, before = { ...cart };
+    if (!modal || modal.saving) return;
+    modal.saving = true;
+    try {
+      Object.assign(cart, changes);
+      await price();
+      if (state.modal === modal) { state.modal = null; render(); }
+    } catch (e) {
+      Object.keys(changes).forEach((key) => { cart[key] = before[key]; });
+      rsAlert(e.message); // shown at the top of the window
+    } finally { modal.saving = false; }
+  }
   async function applyDiscount() {
-    const value = Number(root.querySelector("#disc-val").value || 0);
+    const modal = state.modal;
+    if (!modal) return;
+    const raw = root.querySelector("#disc-val").value, value = Number(raw), percent = modal.kind !== "$";
     const limit = state.boot.discount_limit;
-    const couponName = state.cart.pricing_rule_title || state.cart.coupon_code;
+    const refuse = (message) => { root.querySelector("#disc-err").textContent = message; };
+    if (raw === "" || !Number.isFinite(value) || value < 0) return refuse("Enter a discount.");
+    if (percent && value > 100) return refuse("A discount can't be more than 100%.");
     // Promotions stay on the sale. Only the typed discount is checked against the role limit.
-    const promoHoldsAdditional = state.cart.pricing_rule && !state.cart.coupon_code;
-    if (state.modal.kind === "%") {
-      if (limit != null && value > limit) { root.querySelector("#disc-err").textContent = discountLimitMessage(limit); return; }
-      if (promoHoldsAdditional) {
-        state.cart.manual_sale_discount_percentage = value;
-        state.cart.manual_sale_discount_amount = 0;
-      } else {
-        state.cart.additional_discount_percentage = value; state.cart.discount_amount = 0;
-        state.cart.manual_sale_discount_percentage = 0; state.cart.manual_sale_discount_amount = 0;
-      }
-    } else if (promoHoldsAdditional) {
-      state.cart.manual_sale_discount_amount = value;
-      state.cart.manual_sale_discount_percentage = 0;
-    } else {
-      state.cart.discount_amount = value; state.cart.additional_discount_percentage = 0;
-      state.cart.manual_sale_discount_percentage = 0; state.cart.manual_sale_discount_amount = 0;
+    if (value > 0 && state.cart.items.some((i) => i.gift_card)) {
+      return refuse("Gift cards can't be discounted. Discount the other items one by one, or sell the gift card in a separate sale.");
     }
-    state.cart.manual_whole_sale = value > 0 ? 1 : 0;
-    state.modal = null;
-    try { await price(); } catch (e) { rsAlert(e.message); }
+    if (percent && limit != null && value > limit) return refuse(discountLimitMessage(limit));
+    const typed = { percent: percent ? value : 0, amount: percent ? 0 : value };
+    const beside = state.cart.pricing_rule && !state.cart.coupon_code;
+    const changes = {
+      manual_sale_discount_percentage: beside ? typed.percent : 0,
+      manual_sale_discount_amount: beside ? typed.amount : 0,
+      manual_whole_sale: value > 0 ? 1 : 0,
+    };
+    if (!beside) Object.assign(changes, { additional_discount_percentage: typed.percent, discount_amount: typed.amount });
+    await changeDiscount(changes);
   }
   async function saveNewCustomer() {
     const payload = {

@@ -61,6 +61,8 @@ class TestHelcimFollowup(unittest.TestCase):
 		self.b.put(patch.object(self.r, "_get_draft", side_effect=self.real_get_draft()))
 		self.b.put(patch.object(self.r, "require_till"))
 		self.b.put(patch.object(self.r, "check_profile"))
+		self.b.put(patch("retail_store.pos.access.check_profile"))
+		self.b.put(patch.object(frappe, "format_value", side_effect=lambda value, *a, **kw: str(value), create=True))
 		self.b.put(patch.object(self.r, "_publish_display"))
 		self.b.put(patch.object(self.r, "_opening_name", return_value="OPEN-1"))
 		self.delete = self.b.put(patch.object(frappe, "delete_doc", create=True))

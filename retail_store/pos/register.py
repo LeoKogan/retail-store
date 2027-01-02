@@ -19,6 +19,8 @@ from retail_store.pos.cash_rounding import apply_cash_rounding, rounding_preview
 from retail_store.pos.discounts import get_discount_limit, manager_can_give_larger_discount
 from retail_store.site_branding import customer_defaults
 from retail_store.pos.discounts import validate_invoice as validate_discount
+from retail_store.pos.gift_card_sales import FIELD as GIFT_CARD_FIELD, can_sell, get_gift_card_item, prepare_cart, prepare_rows
+from retail_store.pos.gift_card_sales import validate_invoice as validate_gift_cards
 from retail_store.pos.gift_cards import get_expired_mode, get_mode_of_payment as gift_card_mode
 from retail_store.pos.exchange import EXCHANGE_MODE, clearing_of, check_returnable, quantities_left
 from retail_store.pos.helcim import (
@@ -130,6 +132,7 @@ def _serialize_item(item_code: str, profile) -> dict:
 		"image": item.image,
 		"rate": rate,
 		"open_price": rate <= 0,  # the cashier types the price
+		"is_gift_card": item.item_code == get_gift_card_item(),
 		"available_qty": _available_qty(item.item_code, profile.warehouse),
 		"disabled": item.disabled,
 	}
@@ -198,6 +201,7 @@ def _invoice_payload(doc) -> dict:
 				"discount_percentage": row.discount_percentage,
 				"discount_amount": row.get("discount_amount"),
 				"is_free_item": cint(row.get("is_free_item")),
+				"gift_card": row.get(GIFT_CARD_FIELD),
 				"amount": row.amount,
 			}
 		)
@@ -233,7 +237,9 @@ def _invoice_payload(doc) -> dict:
 		"discount_amount": doc.discount_amount,
 		"display_discount_amount": display_discount,
 		"additional_discount_percentage": doc.additional_discount_percentage,
-		"coupon_code": doc.get("coupon_code"),
+		# The page works with the code on the coupon, the invoice with the coupon's name.
+		"coupon_code": doc.get("coupon_code")
+		and (frappe.db.get_value("Coupon Code", doc.coupon_code, "coupon_code") or doc.coupon_code),
 		"pricing_rule": doc.get("retail_pricing_rule"),
 		"discount_log": doc.get("retail_discount_log"),
 		"remarks": doc.remarks,
@@ -250,6 +256,7 @@ def _invoice_payload(doc) -> dict:
 
 def _build_invoice(data: dict, draft_name: str | None = None):
 	profile = _profile_doc(data["pos_profile"])
+	prepare_cart(data, profile.company)
 	if draft_name:
 		doc = _get_draft(draft_name)
 		doc.items = []
@@ -277,7 +284,11 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	doc.posting_date = today()
 	doc.remarks = (data.get("remarks") or "").strip() or None
 	if data.get("coupon_code") and doc.meta.has_field("coupon_code"):
-		doc.coupon_code = data.get("coupon_code")
+		from retail_store.pos.register_discounts import coupon_document
+
+		doc.coupon_code = coupon_document(data.get("coupon_code"))
+		if not doc.coupon_code:
+			frappe.throw(_("Promo code {0} was not found.").format(data.get("coupon_code")), title=_("Invalid promo code"))
 	from retail_store.pos.line_pricing import (
 		apply_lines,
 		check_cart_discounts,
@@ -287,6 +298,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	from retail_store.pos.manual_sale_discount import apply_manual_sale_discount
 	from retail_store.pos.register_discounts import (
 		ensure_manual_discount_logged,
+		keep_manual_beside_coupon,
 		validate_selected_discount,
 		write_discount_log,
 	)
@@ -294,6 +306,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	check_cart_discounts(data, profile)
 	ensure_manual_discount_logged(data)
 	write_discount_log(doc, data)
+	keep_manual_beside_coupon(data)
 	if data.get("additional_discount_percentage"):
 		doc.additional_discount_percentage = flt(data.get("additional_discount_percentage"))
 		doc.apply_discount_on = data.get("apply_discount_on") or "Grand Total"
@@ -321,6 +334,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 				"discount_percentage": flt(row.get("discount_percentage")),
 				"warehouse": profile.warehouse,
 				"retail_line_note": (row.get("note") or "").strip() or None,
+				GIFT_CARD_FIELD: row.get("gift_card"),
 			},
 		)
 
@@ -348,6 +362,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 			doc.append("taxes", tax)
 	if not doc.taxes_and_charges:
 		doc.taxes = []
+	prepare_rows(doc)
 	doc.calculate_taxes_and_totals()
 	if not doc.ignore_pricing_rule:
 		from erpnext.accounts.doctype.pricing_rule.utils import apply_pricing_rule_on_transaction
@@ -365,6 +380,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	apply_manual_sale_discount(doc, data)
 	validate_discount(doc)
 
+	validate_gift_cards(doc)
 	_refuse_hidden_modes(data.get("payments"), profile)
 	_set_payments(doc, data.get("payments"), _exchange_credit(data))
 	return doc
@@ -558,6 +574,7 @@ def get_boot(pos_profile: str | None = None, opening: str | None = None) -> dict
 				"modes": _payment_modes(profile),
 				"taxes_and_charges": profile.taxes_and_charges,
 				"tax_templates": list_tax_templates(company),
+				"sells_gift_cards": can_sell(company),
 			}
 		)
 		if shift:
@@ -1014,6 +1031,8 @@ def _submit_on_account(data: dict, shift) -> dict:
 	customer = data.get("customer")
 	if not customer or customer == _default_customer(profile) or is_walk_in_customer(customer):
 		frappe.throw(_("Add a customer before putting a sale on account."))
+	if any(row.get("gift_card") for row in data.get("items") or []):
+		frappe.throw(_("A gift card has to be paid in full at the register. It can't go on account or on layaway."))
 	payments = [pay for pay in data.get("payments") or [] if flt(pay.get("amount"))]
 	check_payments(payments, cash_only=True)
 
@@ -1168,7 +1187,7 @@ def sales_history(filters=None, start: int = 0, limit: int = 10) -> dict:
 			fields=[
 				"name", "item_code", "item_name", "qty", "rate", "amount",
 				"price_list_rate", "discount_percentage", "discount_amount",
-				*(["retail_line_note"] if row.doctype == SALE else []),
+				*(["retail_line_note", GIFT_CARD_FIELD] if row.doctype == SALE else []),
 			],
 			order_by="idx asc",
 		)

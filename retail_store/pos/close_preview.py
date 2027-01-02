@@ -79,11 +79,11 @@ def get_open_close_context(pos_profile: str | None = None) -> dict:
 
 
 def _closing(opening):
-	"""What ERPNext's own POS Closing Entry will hold for this shift. Read once per request."""
-	from erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry import make_closing_entry_from_opening
+	"""What the POS Closing Entry will hold for this shift. Read once per request."""
+	from retail_store.pos.shared_closing import make_closing_entry
 
 	if not opening.flags.get("retail_closing"):
-		opening.flags.retail_closing = make_closing_entry_from_opening(opening)
+		opening.flags.retail_closing = make_closing_entry(opening)
 	return opening.flags.retail_closing
 
 
@@ -164,8 +164,10 @@ def exchange_clearing_summary(opening) -> dict:
 
 def open_price_sales_by_cashier(opening) -> list[dict]:
 	"""Submitted open-price lines in this session, grouped by invoice owner."""
+	from retail_store.pos.gift_card_sales import get_gift_card_item
 	from retail_store.pos.register import _item_price
 
+	gift_card = get_gift_card_item()
 	names = session_invoices(opening)
 	if not names:
 		return []
@@ -191,7 +193,7 @@ def open_price_sales_by_cashier(opening) -> list[dict]:
 	open_items = {}
 	for line in lines:
 		code = line.get("item_code")
-		if not code or flt(line.get("qty")) < 0:
+		if not code or code == gift_card or flt(line.get("qty")) < 0:
 			continue
 		if code not in open_items:
 			open_items[code] = _item_price(code, price_list) <= 0
