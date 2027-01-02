@@ -73,7 +73,7 @@ const c = {
   showPayNotice() {},
   loadOpenClose() {},
   roundMoney: n => Number(n),
-  async price() {},
+  async price() {}, rememberStock() {},
   rememberRegister() {},
   bootArgs: () => ({}),
   async fetch(url) {

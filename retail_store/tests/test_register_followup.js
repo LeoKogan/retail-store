@@ -23,7 +23,7 @@ const c = {
   fetch: async () => ({ok: !response.error, json: async () => response}),
   cartEmpty: () => !state.cart.items.length,
   cartPayload: () => state.cart,
-  render() {},
+  render() {}, rememberStock() {},
   rsAlert: m => shown.push(m),
   lineDiscountInfo: () => ({amount: 8.4}),
   roundMoney: v => Math.round(v * 100) / 100,
