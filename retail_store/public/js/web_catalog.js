@@ -353,15 +353,29 @@
       <tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.item_count}</td></tr>`).join("")}</tbody></table>`;
   }
 
+  const giftCardState = { search: "", start: 0, limit: 50 };
+
   async function giftCardsPage() {
-    const rows = await call("retail_store.pos.gift_cards.list_gift_cards");
-    return `<div class="rs-page-head"><div><h1>Gift cards</h1></div></div>
-      <div class="filters">
-        <div><label>Card number</label><input id="gc-code"></div>
-        <div><label>Amount</label><input id="gc-amt" type="number" step="0.01"></div>
+    const s = giftCardState;
+    const d = await call("retail_store.pos.gift_cards.list_gift_cards", s);
+    const rows = d.rows;
+    s.start = d.start;
+    const last = d.start + rows.length;
+    return `<div class="rs-page-head"><div><h1>Gift cards</h1><p class="rs-page-desc">To sell a gift card, use Sell gift card on the <a href="/register">register</a>.${d.can_issue ? " Issue one here to give it out without a payment." : ""}</p></div>
+        ${d.can_issue ? '<button class="btn primary" id="issue-gc">Issue gift card</button>' : ""}</div>
+      <form id="gc-search-form" class="filters">
+        <div><label for="gc-search">Search gift cards</label><input id="gc-search" placeholder="Enter a card number or customer" value="${esc(s.search)}"></div>
+        <div><label>&nbsp;</label><button class="btn">Search</button></div>
+      </form>
+      <div class="supplier-pagination">
+        <span role="status">${d.total ? `Showing ${d.start + 1}–${last} of ${d.total} gift cards` : s.search ? "No gift cards match your search." : "No gift cards yet."}</span>
+        <div class="row-actions">
+          <label for="gc-limit" class="supplier-inline-label">Rows per page</label>
+          <select id="gc-limit">${[25, 50, 100].map((n) => `<option ${n === s.limit ? "selected" : ""}>${n}</option>`).join("")}</select>
+          <button type="button" class="btn" id="gc-prev" ${d.start <= 0 ? "disabled" : ""}>Previous</button>
+          <button type="button" class="btn" id="gc-next" ${last >= d.total ? "disabled" : ""}>Next</button>
+        </div>
       </div>
-      <p class="rs-page-desc">This adds a card without a payment, such as a replacement, and nothing is recorded in the accounts. To sell a gift card, use Sell gift card on the register.</p>
-      <button class="btn primary" id="issue-gc">Issue gift card</button>
       <table><thead><tr><th>Card</th><th>Status</th><th>Balance</th><th>Customer</th></tr></thead>
       <tbody>${rows.map((r) => `<tr><td>${esc(r.card_code)}</td><td>${esc(r.status)}</td><td>${money(r.current_balance)}</td><td>${esc(r.customer || "")}</td></tr>`).join("")}</tbody></table>`;
   }
@@ -421,8 +435,64 @@
       await call("retail_store.pos.catalog.save_tag", { tag });
       render();
     };
+    const gcForm = root.querySelector("#gc-search-form");
+    if (gcForm) {
+      const show = (change) => { Object.assign(giftCardState, change); return render(); };
+      gcForm.onsubmit = (e) => { e.preventDefault(); show({ search: val("#gc-search").trim(), start: 0 }); };
+      root.querySelector("#gc-limit").onchange = (e) => show({ limit: Number(e.target.value), start: 0 });
+      root.querySelector("#gc-prev").onclick = () => show({ start: Math.max(0, giftCardState.start - giftCardState.limit) });
+      root.querySelector("#gc-next").onclick = () => show({ start: giftCardState.start + giftCardState.limit });
+    }
     const gc = root.querySelector("#issue-gc");
-    if (gc) gc.onclick = async () => { await call("retail_store.pos.gift_cards.issue_gift_card", { card_code: val("#gc-code"), amount: val("#gc-amt") }); render(); };
+    if (gc) gc.onclick = issueGiftCard;
+  }
+
+  function issueGiftCard() {
+    const host = document.createElement("div");
+    host.id = "rs-dialog-host";
+    host.innerHTML = `<div class="rs-overlay"><form class="rs-modal" role="dialog" aria-modal="true" aria-labelledby="gc-title">
+      <h2 id="gc-title">Issue a gift card</h2>
+      <p>No payment is taken. The value is recorded as a cost to the store.</p>
+      <label class="rs-dialog-label" for="gc-code">Card number</label>
+      <input class="form-control" id="gc-code" autocomplete="off" placeholder="Scan the QR code or type the number">
+      <div id="gc-camera" style="margin-top:8px"></div>
+      <p style="margin:8px 0"><button type="button" class="btn btn-default" id="gc-scan">Scan with the camera</button></p>
+      <label class="rs-dialog-label" for="gc-amt">Value ($)</label>
+      <input class="form-control" id="gc-amt" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Enter value">
+      <p id="gc-err" role="alert" style="color:var(--red-600, #c0392b);margin:8px 0 0"></p>
+      <div class="rs-dialog-actions"><button type="button" class="btn btn-default" id="gc-cancel">Cancel</button><button class="btn btn-primary" id="gc-save">Issue gift card</button></div>
+    </form></div>`;
+    document.body.appendChild(host);
+    const $ = (id) => host.querySelector("#" + id);
+    const code = $("gc-code"), amount = $("gc-amt"), save = $("gc-save");
+    let stopScan = null;
+    const stop = () => { if (stopScan) stopScan(); stopScan = null; };
+    const close = () => { stop(); host.remove(); };
+    const refuse = (message, input) => { $("gc-err").textContent = message; input.focus(); };
+    $("gc-cancel").onclick = close;
+    host.onkeydown = (e) => { if (e.key === "Escape") close(); };
+    code.oninput = amount.oninput = () => { $("gc-err").textContent = ""; };
+    // A handheld scanner types the code and presses Enter.
+    code.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); code.value = rsCardNumber(code.value); amount.focus(); } };
+    $("gc-scan").onclick = () => { stop(); stopScan = rsScan($("gc-camera"), (text) => { code.value = rsCardNumber(text); amount.focus(); }); };
+    host.querySelector("form").onsubmit = async (e) => {
+      e.preventDefault();
+      const number = rsCardNumber(code.value);
+      if (!number) return refuse("Scan or type the card number.", code);
+      if (!(Number(amount.value) > 0)) return refuse("Enter a value greater than 0.", amount);
+      save.disabled = true;
+      try {
+        await call("retail_store.pos.gift_cards.issue_gift_card", { card_code: number, amount: amount.value });
+      } catch (error) {
+        save.disabled = false;
+        refuse(error.message, code);
+        return;
+      }
+      close();
+      Object.assign(giftCardState, { search: "", start: 0 });
+      await render();
+    };
+    code.focus();
   }
 
   async function editProduct(sku) {

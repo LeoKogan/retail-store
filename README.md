@@ -20,7 +20,8 @@ business data.
   enter the amount and take payment. The amount is recorded as money owed to
   the customer: no tax, no discount, no loyalty points, and it doesn't count for
   sales goals or commissions until the card is spent. An unused card can be
-  returned. Turn it on with **Retail Store Settings > Set Up Gift Cards**.
+  returned. Managers can also issue a card without a sale from **Catalog > Gift
+  cards**; its value is recorded as a cost. Turn it on with **Retail Store Settings > Set Up Gift Cards**.
 - **Returns and exchanges** on the web register: pick the sale in Sales history.
   Returned items pay for the new ones, and only the difference is paid or
   refunded, in cash, to the gift card it was paid with, or as store credit.

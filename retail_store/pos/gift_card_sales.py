@@ -33,11 +33,13 @@ from retail_store.pos.gift_cards import (
 	get_mode_of_payment,
 	keep_entries,
 	make_entry,
+	number_from_scan,
 	payments_with_gift_cards,
 )
 
 ITEM_CODE = "GIFT-CARD"
 ITEM_GROUP = "Gift Cards"
+GIVEN_ACCOUNT = "Gift Cards Given"
 TAX_TEMPLATE = "Gift Card, No Tax"
 FIELD = "retail_gift_card"
 SALE = "Sales Invoice"
@@ -173,7 +175,7 @@ def prepare_rows(doc, method=None) -> None:
 
 
 def check_number(code) -> str:
-	code = str(code or "").strip()
+	code = number_from_scan(code)
 	if not code:
 		frappe.throw(_("Enter or scan the number of the gift card."))
 	if not NUMBER.fullmatch(code):
@@ -186,7 +188,7 @@ def _refuse_used_number(code: str, company: str) -> None:
 	card = frappe.db.get_value(CARD, {"card_code": code}, ["name", "status", "company"], as_dict=True, for_update=True)
 	if card and (card.status != "Cancelled" or card.company != company or get_balance(card.name)):
 		frappe.throw(
-			_("Gift card {0} was already sold. Use another card.").format(frappe.bold(code)),
+			_("Gift card {0} is already in use. Use another card.").format(frappe.bold(code)),
 			title=_("Card already in use"),
 		)
 
@@ -292,14 +294,22 @@ def _activate(code: str, amount: float, doc, remarks: str, entry_type="Issue") -
 	from retail_store.store_credit import is_walk_in_customer
 
 	_refuse_used_number(code, doc.company)
+	customer = None if is_walk_in_customer(doc.customer) else doc.customer
+	open_card(code, amount, doc.company, customer, SALE, doc.name, remarks, entry_type)
+
+
+def open_card(
+	code, amount, company, customer, reference_doctype, reference_name, remarks, entry_type="Issue", expiry_date=None
+) -> None:
+	"""Put the value on a new card, or on one that was taken back. The caller checks the number."""
 	name = frappe.db.get_value(CARD, {"card_code": code}, "name")
 	card = frappe.get_doc(CARD, name) if name else frappe.new_doc(CARD)
 	card.update(
 		{
 			"card_code": card.card_code or code,
-			"company": doc.company,
-			"customer": None if is_walk_in_customer(doc.customer) else doc.customer,
-			"expiry_date": None,
+			"company": company,
+			"customer": customer,
+			"expiry_date": expiry_date,
 			"initial_value": amount,
 			"current_balance": amount,
 			"status": "Active",
@@ -307,7 +317,46 @@ def _activate(code: str, amount: float, doc, remarks: str, entry_type="Issue") -
 		}
 	)
 	card.save(ignore_permissions=True)
-	make_entry(card.name, amount, entry_type, SALE, doc.name, remarks)
+	make_entry(card.name, amount, entry_type, reference_doctype, reference_name, remarks)
+
+
+# Cards given out without a sale
+
+
+def _given_account(company: str) -> str:
+	"""The cost of cards nobody paid for. Made at the first one, unless the settings name an account."""
+	account = frappe.db.get_single_value(SETTINGS, "gift_card_offset_account")
+	if account and frappe.db.get_value("Account", account, "company") == company:
+		return account
+	from retail_store.store_credit_setup import _ensure_account
+
+	return _ensure_account(company, GIVEN_ACCOUNT, "Expense", "Indirect Expenses", ignore_permissions=True)
+
+
+def post_given_card(code: str, amount: float, company: str) -> str:
+	owed = get_account(company)
+	if not owed:
+		frappe.throw(
+			_("Gift cards aren't set up for {0}. A manager can do it in Retail Store Settings > Set Up > Set Up Gift Cards.").format(company)
+		)
+	cost_center = frappe.get_cached_value("Company", company, "cost_center")
+	entry = frappe.get_doc(
+		{
+			"doctype": "Journal Entry",
+			"voucher_type": "Journal Entry",
+			"company": company,
+			"posting_date": today(),
+			"user_remark": _("Gift card {0} issued without a sale").format(code),
+			"accounts": [
+				{"account": _given_account(company), "debit_in_account_currency": amount, "cost_center": cost_center},
+				{"account": owed, "credit_in_account_currency": amount, "cost_center": cost_center},
+			],
+		}
+	)
+	entry.flags.ignore_permissions = True
+	entry.insert()
+	entry.submit()
+	return entry.name
 
 
 def _take_back(card: str, amount: float, doc, remarks: str) -> None:
