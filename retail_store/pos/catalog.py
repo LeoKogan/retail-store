@@ -87,20 +87,16 @@ def _product_filters(filters: dict) -> tuple[dict, list]:
 			["item_name", "like", like],
 			["description", "like", like],
 		]
+		codes = set(frappe.get_all("Item Barcode", filters={"barcode": ["like", like]}, pluck="parent"))
+		codes.update(frappe.get_all("Item Supplier", filters={"supplier_part_no": ["like", like]}, pluck="parent"))
+		if codes:
+			or_filters.append(["name", "in", list(codes)])
 	return item_filters, or_filters
 
 
 def _item_codes_for_extra_filters(filters: dict) -> set[str] | None:
-	"""Intersect supplier, tag, barcode / supplier code, and PO number."""
+	"""Intersect supplier, tag and PO number."""
 	sets = []
-	search = (filters.get("search") or "").strip()
-	if search:
-		codes = set(frappe.get_all("Item Barcode", filters={"barcode": ["like", f"%{search}%"]}, pluck="parent"))
-		codes.update(
-			frappe.get_all("Item Supplier", filters={"supplier_part_no": ["like", f"%{search}%"]}, pluck="parent")
-		)
-		if codes:
-			sets.append(codes)
 	if filters.get("supplier"):
 		sets.append(set(frappe.get_all("Item Supplier", filters={"supplier": filters["supplier"]}, pluck="parent")))
 	if filters.get("tag"):
