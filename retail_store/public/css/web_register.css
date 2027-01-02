@@ -1162,8 +1162,8 @@ body #rs-register #cash-box .rs-cash-popup .rs-cash-badge { padding: 0 6px; font
 #rs-register .rs-pay { height: 60px; margin-top: 12px; font-size: 18px; }
 
 /* Discounts are red, on a product's line and in the totals. */
-#rs-register { --rs-discount: var(--red-700, #b42318); }
-[data-theme="dark"] #rs-register { --rs-discount: var(--red-400, #f97066); }
+#rs-register { --rs-discount: var(--red-700, var(--text-color)); }
+[data-theme="dark"] #rs-register { --rs-discount: var(--red-400, var(--text-color)); }
 #rs-register .rs-discount-row {
   margin: 4px 0; padding: 6px 10px; border-radius: 6px; font-weight: 700; color: var(--rs-discount);
   background: color-mix(in srgb, var(--rs-discount) 9%, transparent);
