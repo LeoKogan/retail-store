@@ -166,6 +166,19 @@ class TestWebRegister(IntegrationTestCase):
 		self.assertEqual(0.02, ledger[cash_rounding.get_round_off_account(COMPANY)])
 		self.assertTrue(frappe.db.exists("Stock Ledger Entry", {"voucher_no": doc.name}))
 
+	def test_cheques_are_refused(self):
+		frappe.set_user("Administrator")
+		if not frappe.db.exists("Mode of Payment", "Cheque"):
+			frappe.get_doc(doctype="Mode of Payment", mode_of_payment="Cheque", type="Bank", enabled=1).insert()
+		kind = frappe.db.get_value("Mode of Payment", "Cheque", "type")
+		self.addCleanup(frappe.db.set_value, "Mode of Payment", "Cheque", "type", kind)
+		for mode_type in ("Bank", "Cash"):  # even one set up as cash
+			frappe.db.set_value("Mode of Payment", "Cheque", "type", mode_type)
+			frappe.set_user(CASHIER)
+			with self.assertRaisesRegex(frappe.ValidationError, "Cheque"):
+				self.pay(self.cart(), "Cheque", 10)
+			frappe.set_user("Administrator")
+
 	def test_cash_is_rounded_up_too(self):
 		doc = self.sell(self.cart(qty=4), given=40.10)  # 40.08
 		self.assertEqual((0, 0), (doc.outstanding_amount, doc.change_amount))

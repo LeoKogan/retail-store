@@ -14,6 +14,7 @@ import re
 # Used by the register itself.
 BOOKKEEPING = ("cash rounding", "exchange clearing")
 ONLINE_WORDS = {"online", "stripe"}
+CHEQUE_WORDS = {"cheque", "cheques", "check", "checks"}
 
 
 def _clean(name) -> str:
@@ -24,8 +25,15 @@ def is_helcim(name) -> bool:
 	return _clean(name).startswith("helcim")
 
 
+def is_cheque(name) -> bool:
+	"""The stores don't take cheques, whatever the POS Profile lists."""
+	return bool(CHEQUE_WORDS & set(re.findall(r"[a-z]+", _clean(name))))
+
+
 def has_no_button(name, accepted=False) -> bool:
 	"""A method the register can really take always keeps its button."""
+	if is_cheque(name):
+		return True
 	if accepted:
 		return False
 	name = _clean(name)

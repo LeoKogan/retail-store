@@ -545,7 +545,7 @@
         ".rs-pay-screen button, .rs-pay-screen input, .rs-pay-screen select, .rs-pay-screen textarea"
       );
       controls.forEach((el) => {
-        if (["discard", "discard-header", "back-cart", "go-open"].includes(el.id)) return;
+        if (["discard-header", "back-cart", "go-open"].includes(el.id)) return;
         if (!el.hasAttribute("data-opening-disabled")) {
           el.setAttribute("data-opening-disabled", el.disabled ? "1" : "0");
         }
@@ -587,7 +587,7 @@
         if (!state.boot) return;
         const target = e.target;
         if (!target || !target.closest || !target.closest(".rs-main, .rs-pay-screen")) return;
-        if (target.closest("#discard, #discard-header, #back-cart, #go-open")) return;
+        if (target.closest("#discard-header, #back-cart, #go-open")) return;
         if (openingCrossedMidnight()) lockIfOpeningDayChanged();
         if (!openingLocked()) return;
         e.preventDefault();
@@ -635,7 +635,7 @@
   }
   function paintCompleteButton() {
     const btn = root.querySelector("#complete-sale");
-    if (btn) btn.textContent = "Complete sale (" + completeLeft + ")";
+    if (btn) btn.textContent = "New sale (" + completeLeft + ")";
   }
   function startCompleteCountdown() {
     stopCompleteCountdown();
@@ -689,29 +689,27 @@
     return '<div class="rs-pay-screen rs-done-screen">' +
       '<section class="rs-pay-left">' +
         items.map((i) => '<div class="rs-total-row"><span>' + esc(i.qty) + ' &nbsp; ' + esc(i.item_name) + lineDiscountTag(i) + giftCardTag(i) + '</span><span>' + lineAmount(i) + '</span></div>').join("") +
-        (discount ? '<div class="rs-total-row"><span>' + esc(c.title || "Discount") + '</span><span>−' + money(discount) + '</span></div>' : '') +
-        savingsLine({ items: items, discount_amount: discount }) +
         '<div class="rs-total-row"><span>Subtotal</span><span>' + money(subtotal) + '</span></div>' +
+        (discount ? '<div class="rs-total-row"><span>' + esc(c.title || "Discount") + '</span><span>−' + money(discount) + '</span></div>' : '') +
         ((p.taxes || inv.taxes || []).map((t) => '<div class="rs-total-row"><span>' + esc(taxLabel(t)) + '</span><span>' + money(t.tax_amount) + '</span></div>').join("")) +
-        '<div class="rs-total-row"><strong>SALE TOTAL</strong><strong>' + money(inv.grand_total || p.grand_total) + '</strong></div>' +
+        '<div class="rs-total-row rs-grand-total"><span>Total</span><span>' + money(inv.grand_total || p.grand_total) + '</span></div>' +
+        savingsLine({ items: items, discount_amount: discount }) +
         payments.map((pay) => '<div class="rs-total-row"><span>' + esc(pay.mode_of_payment) + '</span><span>' + money(pay.amount) + '</span></div>').join("") +
         (rounding ? '<div class="rs-total-row"><span>Cash rounding</span><span>' + (rounding > 0 ? "+" : "−") + money(Math.abs(rounding)) + '</span></div>' : '') +
         (c.exchange ? '<div class="rs-total-row"><span>Returned items (' + esc(c.exchange.return_invoice) + ')</span><span>−' + money(c.exchange.credit) + '</span></div>' : '') +
         (c.exchange && c.exchange.refund ? '<div class="rs-total-row"><span>Refunded, ' + esc(c.exchange.refund.mode_of_payment) + '</span><span>' + money(c.exchange.refund.amount) + '</span></div>' : '') +
-        '<div class="rs-total-row"><span>TO PAY</span><span>' + money(0) + '</span></div>' +
         (Number(c.change || inv.change || 0) ? '<div class="rs-total-row"><span>Change due</span><span>' + money(c.change || inv.change) + '</span></div>' : '') +
       '</section>' +
       '<section class="rs-pay-right rs-done-card">' +
         '<div class="rs-done-check" aria-hidden="true">✓</div>' +
         '<h1>' + (c.exchange ? (c.exchange.return_invoice === inv.name ? "Return completed" : "Exchange completed") : "Sale completed") + '</h1>' +
         (c.exchange && c.exchange.refund ? '<p class="rs-done-change">Give back ' + money(c.exchange.refund.amount) + ' · ' + esc(c.exchange.refund.mode_of_payment) + '</p>' : '') +
-        (inv.posting_date ? '<p>' + esc(formatInvoiceTime(inv)) + '</p>' : '') +
         (Number(c.change || 0) ? '<p class="rs-done-change">Change due ' + money(c.change) + '</p>' : '') +
-        '<p><button class="rs-link" id="print-receipt">Print receipt</button> · <button class="rs-link" id="gift-receipt">Gift receipt</button></p>' +
-        '<label for="receipt-email">Add a customer to email them a receipt</label>' +
-        '<div class="customer" style="position:relative"><input id="receipt-email" placeholder="Customer email" value="' + esc(c.email || "") + '"><div id="cust-results"></div></div>' +
-        '<p><button class="rs-btn" id="email-receipt">Email receipt</button></p>' +
-        '<button class="rs-btn primary rs-complete" id="complete-sale">Complete sale (30)</button>' +
+        (inv.posting_date ? '<p class="rs-done-time">' + esc(formatInvoiceTime(inv)) + '</p>' : '') +
+        '<div class="rs-done-receipts"><button class="rs-btn" id="print-receipt">Print receipt</button><button class="rs-btn" id="gift-receipt">Gift receipt</button></div>' +
+        '<label for="receipt-email">Email the receipt</label>' +
+        '<div class="rs-done-email"><input id="receipt-email" type="email" placeholder="Customer email" value="' + esc(c.email || "") + '"><button class="rs-btn" id="email-receipt">Send</button></div>' +
+        '<button class="rs-btn primary rs-complete" id="complete-sale">New sale (30)</button>' +
       '</section></div>';
   }
   function bindCompletion() {
@@ -834,6 +832,48 @@
   }
 
   function render() {
+    const held = holdFocus();
+    drawRegister();
+    settleFocus(held);
+  }
+  // Every change redraws the page, so the field being used and its text are put back.
+  let shownModal = null;
+  const finePointer = () => !window.matchMedia || window.matchMedia("(pointer: fine)").matches;
+  function holdFocus() {
+    const el = document.activeElement;
+    if (!el || !root.contains(el) || !el.matches("input:not([type=checkbox]), textarea, select")) return null;
+    const mark = el.id ? "#" + CSS.escape(el.id) : Array.from(el.attributes)
+      .filter((a) => a.name.startsWith("data-")).map((a) => "[" + a.name + '="' + CSS.escape(a.value) + '"]').join("");
+    return mark ? { mark, page: state.page, modal: shownModal, search: el.id === "search", value: el.value, start: el.selectionStart } : null;
+  }
+  function settleFocus(held) {
+    const opened = state.modal && state.modal !== shownModal;
+    shownModal = state.modal;
+    if (!state.boot || !["sell", "pay"].includes(state.page) || state.cardWait || document.querySelector("#rs-dialog-host .rs-modal")) return;
+    if (!opened && held && held.page === state.page && held.modal === state.modal) {
+      const el = root.querySelector(held.mark);
+      if (el && !el.disabled) {
+        if (held.search || state.modal) el.value = held.value;
+        el.focus({ preventScroll: true });
+        if (held.search && held.start != null) el.setSelectionRange(held.start, held.start);
+        if (held.search && held.value.trim()) typeSearch();
+        return;
+      }
+    }
+    // Ready for typing or the next scan. On a touch screen this would open the keyboard.
+    const active = document.activeElement;
+    if (!finePointer() || (active && active !== document.body)) return;
+    if (state.modal) {
+      const first = root.querySelector(".rs-modal :is(input, textarea):not([type=hidden])");
+      if (first) first.focus();
+      return;
+    }
+    const search = root.querySelector("#search");
+    if (state.page === "sell" && search && !search.disabled) {
+      search.focus({ preventScroll: true });
+    }
+  }
+  function drawRegister() {
     syncRegisterMenu();
     if (!state.boot) { root.innerHTML = "<p style='padding:24px'>Loading register…</p>"; return; }
     if (state.boot.choose_register && !["open", "history", "cash"].includes(state.page)) {
@@ -1198,6 +1238,46 @@
     return { label: "Pay " + count + " item" + (count === 1 ? "" : "s"), amount: p.remaining != null ? p.remaining : p.grand_total };
   }
 
+  const ICONS = {
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+    customer: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 14.5-4 16 0"/>',
+    remove: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+  };
+  const icon = (name) => '<svg class="rs-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">' + ICONS[name] + "</svg>";
+  function customerBox() {
+    const picked = state.cart.customer && state.cart.customer !== state.boot.customer;
+    const fixed = state.cart.exchange || (state.cart.payments || []).length;
+    return `<div class="customer">
+      <div class="rs-customer-label"><label for="customer">Customer</label>${picked && !fixed ? '<button type="button" class="rs-link" id="customer-remove">Remove</button>' : ""}</div>
+      <div class="rs-customer-field">
+        <input id="customer" placeholder="Name, phone or email (optional)" title="Shortcut F4" autocomplete="off" value="${esc(state.cart.customer_name || "")}">
+        ${icon("customer")}
+        <div id="cust-results"></div>
+      </div>
+    </div>`;
+  }
+  function saleLine(i, idx) {
+    const shown = displayedCartLine(i, idx);
+    const open = state.cart.expanded === idx;
+    const name = esc(i.item_name || i.item_code);
+    const each = Number(i.qty) !== 1 ? `<small class="rs-line-each">${money(shown.rate)} each</small>` : "";
+    const note = i.note && !open ? `<small class="rs-line-each">Note: ${esc(i.note)}</small>` : "";
+    return `<div class="rs-line${open ? " open" : ""}">
+      ${picture(i.image)}<span class="rs-line-name">${name}${each}${lineDiscountTag(shown)}${giftCardTag(i)}${note}</span>
+      ${i.gift_card ? `<span class="rs-line-qty">${esc(i.qty)}</span>` : `<span class="rs-line-qty">
+        <button type="button" class="rs-btn" data-qty="${idx}" data-step="-1" aria-label="One less ${name}" ${Number(i.qty) <= 1 ? "disabled" : ""}>−</button>
+        <input data-qty-input="${idx}" type="number" min="1" inputmode="numeric" aria-label="Quantity of ${name}" value="${esc(i.qty)}">
+        <button type="button" class="rs-btn" data-qty="${idx}" data-step="1" aria-label="One more ${name}">+</button>
+      </span>`}
+      <span class="rs-line-total">${lineAmount(shown)}</span>
+      <button type="button" class="rs-link rs-line-edit-toggle" data-expand-line="${idx}" aria-expanded="${open}" aria-label="${open ? "Close" : "Edit"} ${name}">${open ? "Close" : "Edit"}</button>
+      <button type="button" class="rs-link rs-line-remove" data-del="${idx}" title="Remove" aria-label="Remove ${name}">${icon("remove")}</button>
+      ${open && i.gift_card ? `<div class="rs-line-detail"><p class="rs-line-help">To change the number or the amount, remove this line and add the gift card again.</p></div>` : open ? `<div class="rs-line-detail">
+        ${lineDetail(i, idx)}
+        <label class="rs-line-field rs-line-note"><span>Note</span><input data-line-note="${idx}" placeholder="Enter a note" value="${esc(i.note || "")}"></label>
+      </div>` : ""}
+    </div>`;
+  }
   function sellView() {
     const p = state.priced || {};
     const parkedCount = state.parked.length;
@@ -1205,77 +1285,55 @@
     return `
       <div class="rs-main">
         <section class="rs-sell">
-          <div class="rs-top">
-            <strong>Search for products</strong>
+          <div class="rs-sale-bar">
+            <div class="rs-search">
+              ${icon("search")}
+              <input id="search" placeholder="Scan or search for a product" title="Shortcut F2" aria-label="Scan or search for a product" autocomplete="off" ${closed ? "disabled" : ""}>
+              <div id="results" class="rs-results" hidden></div>
+            </div>
             <div class="actions">
-              ${parkedCount ? '<button class="rs-link" id="retrieve">Retrieve sale</button>' : ""}
+              ${parkedCount ? `<button class="rs-link" id="retrieve">Retrieve sale (${parkedCount})</button>` : ""}
               <button class="rs-link" id="park" ${cartEmpty() ? "disabled" : ""}>Park sale</button>
               <button class="rs-link" id="discard-header" ${cartEmpty() ? "disabled" : ""}>Discard sale</button>
             </div>
           </div>
           ${closed && !openingLocked() ? `<div class="rs-banner">Open the register before selling. <button class="rs-btn primary" id="go-open">Open register</button></div>` : ""}
-          <div class="rs-search">
-            <input id="search" placeholder="Start typing or scanning" autocomplete="off" ${closed ? "disabled" : ""}>
-            <span class="kbd" title="Shortcut S"><svg class="rs-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
-          </div>
-          <div id="results" class="rs-results" hidden></div>
-          ${state.returnSource ? `<div class="rs-banner rs-return-source"><strong>Return or exchange for ${esc(state.returnSource.name)}</strong>
-            <p>Choose what comes back. Add new items to the sale to exchange them.</p>
-            <div>${(state.returnSource.items || []).map((i) => `<button class="rs-btn" data-return-item="${esc(i.row)}" ${i.returnable_qty > returnedQty(i.row) ? "" : "disabled"}>Return ${esc(i.item_name)}${i.gift_card ? " " + esc(i.gift_card) : ""} (${esc(roundMoney(i.returnable_qty - returnedQty(i.row)))} left)</button>`).join(" ")}</div></div>` : ""}
           <div class="rs-tiles">
             ${(state.boot.quick_tiles || []).map((t) => `<button class="rs-tile" data-item="${esc(t.item)}">${esc(t.label)}</button>`).join("")}
             ${state.boot.sells_gift_cards ? `<button class="rs-tile" id="sell-gift-card" ${closed ? "disabled" : ""}>Sell gift card</button>` : ""}
           </div>
-        </section>
-        <aside class="rs-cart">
-          <div class="customer" style="position:relative">
-            <input id="customer" placeholder="Add a customer" value="${esc(state.cart.customer_name || "")}">
-            <span class="kbd" title="Shortcut C" style="position:absolute;right:8px;top:8px"><svg class="rs-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20c1.5-4 14.5-4 16 0" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
-            <div id="cust-results"></div>
-          </div>
+          ${state.returnSource ? `<div class="rs-banner rs-return-source"><strong>Return or exchange for ${esc(state.returnSource.name)}</strong>
+            <p>Choose what comes back. Add new items to the sale to exchange them.</p>
+            <div>${(state.returnSource.items || []).map((i) => `<button class="rs-btn" data-return-item="${esc(i.row)}" ${i.returnable_qty > returnedQty(i.row) ? "" : "disabled"}>Return ${esc(i.item_name)}${i.gift_card ? " " + esc(i.gift_card) : ""} (${esc(roundMoney(i.returnable_qty - returnedQty(i.row)))} left)</button>`).join(" ")}</div></div>` : ""}
           <div class="rs-lines">
             ${returnLines().map((i) => `<div class="rs-line rs-return-line">
-              <span></span><span>−${esc(i.qty)}</span>${picture(i.image)}<span>${esc(i.item_name)} <small>Return</small></span><span>${returnAmount(i)}</span>
-              <button class="rs-link" data-return-del="${esc(i.row)}" aria-label="Don't return">🗑</button>
+              ${picture(i.image)}<span class="rs-line-name">${esc(i.item_name)} <small>Return</small></span>
+              <span class="rs-line-qty">−${esc(i.qty)}</span><span class="rs-line-total">${returnAmount(i)}</span><span></span>
+              <button type="button" class="rs-link rs-line-remove" data-return-del="${esc(i.row)}" title="Don't return" aria-label="Don't return ${esc(i.item_name)}">${icon("remove")}</button>
             </div>`).join("")}
-            ${state.cart.items.map((i, idx) => `<div class="rs-line">
-              <button class="rs-link" data-expand-line="${idx}">${state.cart.expanded === idx ? "▾" : "▸"}</button>
-              <span>${i.qty}</span>${picture(i.image)}<span>${esc(i.item_name || i.item_code)}${lineDiscountTag(displayedCartLine(i, idx))}${giftCardTag(i)}</span><span>${lineAmount(displayedCartLine(i, idx))}</span>
-              <button class="rs-link" data-del="${idx}">🗑</button>
-              ${state.cart.expanded === idx && i.gift_card ? `<div class="rs-line-detail"><p class="rs-line-help">To change the number or the amount, remove this line and add the gift card again.</p></div>` : state.cart.expanded === idx ? `<div class="rs-line-detail">
-                <div class="rs-tabs"><button class="active">Details</button></div>
-                <div class="qty">Quantity
-                  <button class="rs-btn" data-qty="${idx}" data-step="-1">−</button>
-                  <input data-qty-input="${idx}" type="number" min="1" value="${i.qty}" style="width:56px">
-                  <button class="rs-btn" data-qty="${idx}" data-step="1">+</button>
-                </div>
-                ${lineDetail(i, idx)}
-                <label>Note</label>
-                <input data-line-note="${idx}" placeholder="Enter a note" value="${esc(i.note || "")}">
-              </div>` : ""}
-            </div>`).join("")}
+            ${state.cart.items.map(saleLine).join("")}
+            ${cartEmpty() && !closed ? '<p class="rs-sale-empty">Scan a product or search for it to start the sale.</p>' : ""}
           </div>
+        </section>
+        <aside class="rs-cart">
+          ${customerBox()}
+          <div class="rs-add">
+            <button type="button" class="rs-btn" id="discount">Discount</button>
+            <button type="button" class="rs-btn" id="promo">Promo code</button>
+            <button type="button" class="rs-btn" id="note-toggle" aria-expanded="${!!(state.noteOpen || state.cart.remarks)}">Note</button>
+          </div>
+          ${state.noteOpen || state.cart.remarks ? `<div class="rs-note">
+            <label for="sale-note">Note on the receipt</label>
+            <textarea id="sale-note" rows="2" placeholder="The customer sees this on their receipt">${esc(state.cart.remarks || "")}</textarea>
+          </div>` : ""}
           <div class="rs-footer">
-            <div class="rs-add">
-              <strong class="rs-add-label" title="Add"><svg class="rs-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2"/></svg></strong>
-              <div class="links">
-                <button class="rs-link" id="discount">Discount</button>
-                <button class="rs-link" id="promo">Promo code</button>
-                <button class="rs-link" id="note-toggle">Note</button>
-                <button class="rs-link" id="discard" ${cartEmpty() ? "disabled" : ""}>Discard sale</button>
-              </div>
-            </div>
-            ${state.noteOpen || state.cart.remarks ? `<div class="rs-note">
-              <label>Note</label>
-              <div class="help">Customers will be able to see this note on their receipt</div>
-              <textarea id="sale-note" placeholder="Enter a note about this sale">${esc(state.cart.remarks || "")}</textarea>
-            </div>` : ""}
             <div class="rs-notice-slot" data-register-notice></div>
-            ${discountLine(p)}
-            ${savingsLine(p)}
             <div class="rs-total-row"><span>Subtotal</span><span>${money(p.discount_amount ? preDiscountSubtotal(p) : (p.net_total || 0))}</span></div>
+            ${discountLine(p)}
             ${(p.taxes || []).map((t) => `<div class="rs-total-row"><span>${esc(taxLabel(t))}</span><span>${money(t.tax_amount)}</span></div>`).join("") || `<div class="rs-total-row"><span>Tax</span><span>${money(0)}</span></div>`}
             ${cashRoundingLine(p)}
+            <div class="rs-total-row rs-grand-total"><span>Total</span><span>${money(p.grand_total || 0)}</span></div>
+            ${savingsLine(p)}
             ${exchangeLines(p)}
             <button class="rs-pay" id="pay" ${cartEmpty() || !registerIsOpen() || openingLocked() || hasZeroPrice() ? "disabled" : ""}><span>${esc(payButton(p).label)}</span><span>${money(payButton(p).amount || 0)}</span></button>
           </div>
@@ -1462,41 +1520,37 @@ ${p.card_draft ? '<button class="rs-btn" data-discard-card="' + esc(p.name) + '"
     const hasCustomer = !!(state.cart.customer && state.cart.customer !== state.boot.customer);
     return `<div class="rs-pay-screen">
       <section class="rs-pay-left">
-        <button class="rs-link" id="back-cart">← Sale</button>
+        <button class="rs-btn" id="back-cart">← Back to sale</button>
         ${(p.items || []).map((i) => `<div class="rs-total-row"><span>${i.qty} &nbsp; ${esc(i.item_name)}${lineDiscountTag(i)}${giftCardTag(i)}</span><span>${lineAmount(i)}</span></div>`).join("")}
         <div class="rs-notice-slot" data-register-notice></div>
-        ${discountLine(p)}
-        ${savingsLine(p)}
         <div class="rs-total-row"><span>Subtotal</span><span>${money(p.discount_amount ? preDiscountSubtotal(p) : p.net_total)}</span></div>
+        ${discountLine(p)}
         ${p.discount_amount ? `<div class="rs-total-row"><span>Net</span><span>${money(p.net_total)}</span></div>` : ""}
         ${cashRoundingLine(p)}
         ${(p.taxes || []).map((t) => `<div class="rs-total-row"><span>${esc(taxLabel(t))}</span><span>${money(t.tax_amount)}</span></div>`).join("")}
-        <div class="rs-total-row"><strong>SALE TOTAL ${p.item_count || itemCount()} item</strong><strong>${money(p.grand_total)}</strong></div>
+        <div class="rs-total-row rs-grand-total"><span>Total, ${esc(p.item_count || itemCount())} item${Number(p.item_count || itemCount()) === 1 ? "" : "s"}</span><span>${money(p.grand_total)}</span></div>
+        ${savingsLine(p)}
         ${(state.cart.payments || []).map((pay) => `<div class="rs-total-row"><span>${esc(pay.mode_of_payment)}</span><span>${money(pay.amount)}</span></div>`).join("")}
         ${returnLines().map((i) => `<div class="rs-total-row"><span>−${esc(i.qty)} &nbsp; ${esc(i.item_name)} (return)</span><span>${returnAmount(i)}</span></div>`).join("")}
         ${exchangeLines(p)}
-        <div class="rs-total-row"><span>Balance</span><span>${money(p.remaining || 0)}</span></div>
+        <div class="rs-total-row"><strong>Left to pay</strong><strong>${money(p.remaining || 0)}</strong></div>
       </section>
       <section class="rs-pay-right">
-        <div class="customer" style="position:relative">
-            <input id="customer" placeholder="Add a customer" value="${esc(state.cart.customer_name || "")}">
-            <span class="kbd" title="Shortcut C" style="position:absolute;right:8px;top:8px"><svg class="rs-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20c1.5-4 14.5-4 16 0" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
-            <div id="cust-results"></div>
-          </div>
-        <div class="rs-top"><h1>Pay</h1></div>
+        ${customerBox()}
         <div id="pay-notice" class="rs-pay-notice" hidden></div>
         ${refund ? `<p>Refund ${money(refund)} with:</p>
-        <div class="rs-modes">${(ex.refund_modes || []).map((m) => `<button data-refund-mode="${esc(m.mode_of_payment)}" ${m.max != null && refund > Number(m.max) + 0.009 ? "disabled" : ""}>${esc(m.mode_of_payment).toUpperCase()}</button>`).join("") || "<p>This register has no way to refund it. Ask a manager to do the return in the Desk.</p>"}</div>
+        <div class="rs-modes">${(ex.refund_modes || []).map((m) => `<button data-refund-mode="${esc(m.mode_of_payment)}" ${m.max != null && refund > Number(m.max) + 0.009 ? "disabled" : ""}>${esc(m.mode_of_payment)}</button>`).join("") || "<p>This register has no way to refund it. Ask a manager to do the return in the Desk.</p>"}</div>
         <p>To refund a card, ask a manager to do the return in the Desk.</p>` : nothingDue ? `<p>The returned items pay for the new ones.</p>
         <button class="rs-btn primary" id="finish-exchange">Finish exchange</button>` : `
-        <input id="pay-amount" type="number" step="0.01" value="${esc(Number(state.payAmount || p.remaining || p.grand_total || 0).toFixed(2))}" style="text-align:right;font-size:22px;font-weight:700">
+        <label class="rs-pay-label" for="pay-amount">Amount to take ($)</label>
+        <input id="pay-amount" type="number" step="0.01" inputmode="decimal" value="${esc(Number(state.payAmount || p.remaining || p.grand_total || 0).toFixed(2))}">
 ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <= 0 ? '<button class="rs-btn primary" id="finish-saved-sale">Finish saved sale</button>' : ''}
-        <p>Edit to make a partial payment</p>
-        <div class="rs-modes" style="margin-top:16px">
-          ${modes.map((m) => `<button ${m.card_off ? `class="rs-mode-off" aria-disabled="true" data-off="${esc(m.off_reason)}"` : m.accepted ? "" : "disabled title='Not available on the web register yet'"} data-mode="${esc(m.mode_of_payment)}" data-cash="${m.is_cash ? 1 : 0}" data-card="${m.is_card ? 1 : 0}" data-gift="${m.is_gift_card || m.is_expired_gift_card ? 1 : 0}">${esc((m.label || m.mode_of_payment).toUpperCase())}</button>`).join("")}
-        </div>
-        ${hasCustomer ? "" : '<p style="margin-top:16px">Add a customer to pay with the following options:</p>'}
+        <p class="rs-pay-hint">To split the payment, type a smaller amount first.</p>
         <div class="rs-modes">
+          ${modes.map((m) => `<button ${m.card_off ? `class="rs-mode-off" aria-disabled="true" data-off="${esc(m.off_reason)}"` : m.accepted ? "" : "disabled title='Not available on the web register yet'"} data-mode="${esc(m.mode_of_payment)}" data-cash="${m.is_cash ? 1 : 0}" data-card="${m.is_card ? 1 : 0}" data-gift="${m.is_gift_card || m.is_expired_gift_card ? 1 : 0}">${esc(m.label || m.mode_of_payment)}</button>`).join("")}
+        </div>
+        <p class="rs-pay-more">${hasCustomer ? "Other ways to pay" : "Other ways to pay. Add a customer above to use them."}</p>
+        <div class="rs-modes rs-modes-more">
           <button data-special="loyalty" ${hasCustomer ? "" : "disabled"}>Loyalty</button>
           <button data-special="layaway" ${hasCustomer ? "" : "disabled"}>Layaway</button>
           <button data-special="credit" ${hasCustomer ? "" : "disabled"}>Store credit</button>
@@ -1506,6 +1560,11 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     </div>${state.modal ? modalView() : ""}`;
   }
 
+  // What a customer is likely to hand over: the amount rounded up to the next bill.
+  function likelyCash(due) {
+    const amounts = [5, 10, 20, 50, 100].map((bill) => Math.ceil((Number(due) - 0.001) / bill) * bill);
+    return [...new Set(amounts)].filter((n) => n > Number(due) + 0.001).sort((a, b) => a - b).slice(0, 4);
+  }
   function modalView() {
     const m = state.modal;
     if (m.type === "open-price") return overlay('<div role="dialog" aria-modal="true" aria-labelledby="open-price-title">' +
@@ -1536,44 +1595,42 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       <div class="rs-error" id="disc-err"></div>
       <div class="row"><button class="rs-btn" id="modal-close">Cancel</button><button class="rs-btn primary" id="disc-add">Add</button></div>`);
     if (m.type === "customer") return overlay(`<h2>Add customer</h2>
-      <div class="rs-tabs">
-        ${["contact","address","additional","settings"].map((t) => `<button data-cust-tab="${t}" class="${(m.tab || "contact") === t ? "active" : ""}">${t === "contact" ? "Contact information" : t === "address" ? "Addresses" : t === "additional" ? "Additional information" : "Customer settings"}</button>`).join("")}
+      <div class="rs-form-grid">
+        <div><label for="c-first">First name</label><input id="c-first" autocomplete="off" value="${esc(m.first || "")}"></div>
+        <div><label for="c-last">Last name</label><input id="c-last" autocomplete="off" value="${esc(m.last || "")}"></div>
+        <div><label for="c-mobile">Phone</label><input id="c-mobile" type="tel" autocomplete="off" value="${esc(m.mobile || "")}"></div>
+        <div><label for="c-email">Email</label><input id="c-email" type="email" autocomplete="off" value="${esc(m.email || "")}"></div>
       </div>
-      ${(m.tab || "contact") === "contact" ? `<div class="rs-form-grid">
-        <div><label>First name</label><input id="c-first" placeholder="Enter a first name" value="${esc(m.first || "")}"></div>
-        <div><label>Last name</label><input id="c-last" placeholder="Enter a last name"></div>
-        <div><label>Company name</label><input id="c-company" placeholder="Enter a company name"></div>
-        <div><label>Email</label><input id="c-email" placeholder="Enter an email"></div>
-        <div><label>Contact number</label><input id="c-mobile" placeholder="Enter a mobile number"></div>
-        <div><label>Customer group</label><select id="c-group">${(m.groups || []).map((g) => `<option>${esc(g)}</option>`).join("")}</select></div>
-      </div>
-      <p class="help">Add an email address to this profile so you can send your customer digital receipts and promotional emails.</p>` : ""}
-      ${m.tab === "address" ? `<div class="rs-form-grid">
-        <div><label>Street address</label><input id="c-street" placeholder="Start entering an address..."></div>
-        <div><label>City</label><input id="c-city" placeholder="Enter a city" value="${esc((state.boot.customer_address_defaults || {}).city || "")}"></div>
-        <div><label>Province</label><input id="c-state" placeholder="Select a province" value="${esc((state.boot.customer_address_defaults || {}).province || "")}"></div>
-        <div><label>Postcode</label><input id="c-pin" placeholder="Enter a postcode"></div>
-        <div><label>Country</label><input id="c-country" value="${esc((state.boot.customer_address_defaults || {}).country || "")}"></div>
-      </div>` : ""}
-      ${m.tab === "additional" ? `<div><label>Note</label><textarea id="c-note" placeholder="Enter a note for this customer"></textarea></div>` : ""}
-      ${m.tab === "settings" ? `<p>Loyalty follows the customer's Loyalty Program in ERPNext after the customer is saved.</p>` : ""}
+      <p class="rs-pay-hint">The email address is used to send digital receipts.</p>
+      <details class="rs-customer-more"><summary>Company, address and note</summary>
+        <div class="rs-form-grid">
+          <div><label for="c-company">Company name</label><input id="c-company" autocomplete="off"></div>
+          <div><label for="c-group">Customer group</label><select id="c-group">${(m.groups || []).map((g) => `<option>${esc(g)}</option>`).join("")}</select></div>
+          <div><label for="c-street">Street address</label><input id="c-street" autocomplete="off"></div>
+          <div><label for="c-city">City</label><input id="c-city" autocomplete="off" value="${esc((state.boot.customer_address_defaults || {}).city || "")}"></div>
+          <div><label for="c-state">Province</label><input id="c-state" autocomplete="off" value="${esc((state.boot.customer_address_defaults || {}).province || "")}"></div>
+          <div><label for="c-pin">Postal code</label><input id="c-pin" autocomplete="off"></div>
+          <div><label for="c-country">Country</label><input id="c-country" autocomplete="off" value="${esc((state.boot.customer_address_defaults || {}).country || "")}"></div>
+        </div>
+        <label for="c-note">Note</label><textarea id="c-note" rows="2"></textarea>
+      </details>
       <div class="rs-error" id="cust-err"></div>
-      <div class="row"><button class="rs-btn primary" id="cust-save">Add new customer</button></div>`);
+      <div class="row"><button class="rs-btn" id="modal-close">Cancel</button><button class="rs-btn primary" id="cust-save">Add customer</button></div>`);
     if (m.type === "promo") return overlay(`<h2>Add promo code</h2>
-      <input id="promo-code" placeholder="🔑 Promo code">
+      <input id="promo-code" placeholder="Enter the promo code" aria-label="Promo code" autocomplete="off">
       <div class="rs-error" id="promo-err"></div>
       <div class="row"><button class="rs-btn" id="modal-close">Cancel</button><button class="rs-btn primary" id="promo-add" disabled>Add</button></div>`);
     if (m.type === "cash") return overlay(`<h2>Cash</h2>
-      <p>Amount to pay</p><h2>${money(m.due.cash_due)}</h2>
-      ${m.due.direction ? `<p>Rounded ${m.due.direction} from ${money(m.due.grand_total)}</p>` : ""}
-      <label>Amount given by customer</label>
-      <input id="cash-given" type="number" step="0.01">
+      <p class="rs-cash-due"><span>To pay</span><strong>${money(m.due.cash_due)}</strong></p>
+      ${m.due.direction ? `<p class="rs-pay-hint">Rounded ${m.due.direction} from ${money(m.due.grand_total)}</p>` : ""}
+      <label for="cash-given">Cash received ($)</label>
+      <input id="cash-given" type="number" step="0.01" inputmode="decimal">
       <div class="rs-quick">
         <button class="rs-btn" data-given="${m.due.cash_due}">Exact ${money(m.due.cash_due)}</button>
-        ${[1,5,10,20,50,100].filter((n) => n >= m.due.cash_due || n >= 5).slice(0, 5).map((n) => `<button class="rs-btn" data-given="${n}">${money(n)}</button>`).join("")}
+        ${likelyCash(m.due.cash_due).map((n) => `<button class="rs-btn" data-given="${n}">${money(n)}</button>`).join("")}
       </div>
       <p id="cash-change"></p>
-      <div class="row"><button class="rs-btn" id="modal-close">Cancel</button><button class="rs-btn primary" id="cash-confirm">Confirm</button></div>`);
+      <div class="row"><button class="rs-btn" id="modal-close">Cancel</button><button class="rs-btn primary" id="cash-confirm" disabled>Take cash</button></div>`);
     if (m.type === "sell-gift") return overlay(`<div role="dialog" aria-modal="true" aria-labelledby="sell-gift-title"><h2 id="sell-gift-title">Sell a gift card</h2>
       <label for="sell-gift-code">Card number</label>
       <input id="sell-gift-code" autocomplete="off" placeholder="Scan or type the number on the card">
@@ -1604,23 +1661,12 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     });
     const search = root.querySelector("#search");
     if (search) {
-      search.oninput = debounce(async () => {
-        const q = search.value.trim();
+      search.oninput = typeSearch;
+      search.onkeydown = (e) => {
         const box = root.querySelector("#results");
-        if (!q) { box.hidden = true; return; }
-        if (!(await ensureOpeningCurrent())) return;
-        const rows = await call("retail_store.pos.register.search_items", { query: q, pos_profile: state.boot.pos_profile });
-        if (openingLocked()) { paintOpeningLock(); return; }
-        if (rows.length === 1 && (q === rows[0].item_code || q.length >= 8)) { addItem(rows[0]); search.value = ""; box.hidden = true; return; }
-        box.hidden = false;
-        box.innerHTML = rows.map((r) => `<button data-add="${esc(r.item_code)}">${picture(r.image)}<span class="rs-result-name">${esc(r.item_name)}<small style="display:block;color:var(--rs-muted)">${esc(r.item_code)}</small></span><span>${money(r.rate)}</span></button>`).join("");
-        box.querySelectorAll("[data-add]").forEach((btn) => btn.onclick = async () => {
-          if (!(await ensureOpeningCurrent())) return;
-          addItem(await call("retail_store.pos.register.get_item", { item_code: btn.dataset.add, pos_profile: state.boot.pos_profile }));
-          search.value = ""; box.hidden = true;
-        });
-      }, 200);
-      search.onkeydown = (e) => { if (e.key === "Enter") search.oninput(); };
+        if (pickWithKeys(e, box)) return;
+        if (e.key === "Enter") { e.preventDefault(); enterSearch(); }
+      };
     }
     bindSellGiftCard();
     root.querySelectorAll(".rs-tile[data-item]").forEach((t) => t.onclick = async () => {
@@ -1679,7 +1725,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     const promo = root.querySelector("#promo"); if (promo) promo.onclick = () => { state.modal = { type: "promo" }; render(); };
     const noteToggle = root.querySelector("#note-toggle"); if (noteToggle) noteToggle.onclick = () => { state.noteOpen = !state.noteOpen; render(); };
     const note = root.querySelector("#sale-note"); if (note) note.onchange = () => { state.cart.remarks = note.value; price(); };
-    root.querySelectorAll("#discard, #discard-header").forEach((b) => b.onclick = discardSale);
+    root.querySelectorAll("#discard-header").forEach((b) => b.onclick = discardSale);
     const goOpen = root.querySelector("#go-open"); if (goOpen) goOpen.onclick = () => { state.page = "open"; render(); loadOpenClose(); };
     const pay = root.querySelector("#pay"); if (pay) pay.onclick = async () => {
       if (state.boot.opening_status && registerIsOpen() && !(await ensureOpeningCurrent())) return;
@@ -1754,7 +1800,6 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         state.priced = priced; state.modal = null; render();
       } catch (e) { rsAlert(e.message); }
     });
-    root.querySelectorAll("[data-cust-tab]").forEach((b) => b.onclick = () => { state.modal.tab = b.dataset.custTab; render(); });
     const custSave = root.querySelector("#cust-save"); if (custSave) custSave.onclick = saveNewCustomer;
     const promoInput = root.querySelector("#promo-code");
     const promoAdd = root.querySelector("#promo-add");
@@ -1768,30 +1813,157 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     const giftOk = root.querySelector("#gift-ok"); if (giftOk) giftOk.onclick = confirmGift;
     const customer = root.querySelector("#customer");
     if (customer) {
-      customer.onfocus = () => {};
-      customer.oninput = debounce(async () => {
-        const rows = await call("retail_store.pos.register.search_customers", { query: customer.value });
-        const box = root.querySelector("#cust-results");
-        const q = customer.value.trim();
-        box.className = "rs-cust-drop";
-        box.innerHTML = (rows.length ? rows.map((c) => `<button data-cust="${esc(c.name)}" data-name="${esc(c.customer_name)}"><strong>${esc(c.customer_name)}</strong><small>${esc(c.customer_group || "")}</small><small>${esc(c.name)} | ${esc(c.mobile_no || c.email_id || "")}</small></button>`).join("") : (q ? `<div style="padding:8px">No results for “${esc(q)}”</div>` : ""))
-          + (q ? `<button id="new-cust">+ Add “${esc(q)}” as a new customer</button>` : "");
-        box.querySelectorAll("[data-cust]").forEach((b) => b.onclick = () => { box.innerHTML = ""; applyCustomer(b.dataset.cust, b.dataset.name); });
-        const nc = root.querySelector("#new-cust");
-        if (nc) nc.onclick = async () => {
-          const opts = await call("retail_store.pos.register.customer_form_options", { pos_profile: state.boot.pos_profile });
-          state.modal = { type: "customer", tab: "contact", first: q, groups: opts.customer_groups || [] };
-          render();
-        };
-      }, 200);
+      customer.onfocus = () => customer.select();
+      customer.oninput = typeCustomer;
+      customer.onkeydown = (e) => { pickWithKeys(e, root.querySelector("#cust-results")); };
     }
+    const customerRemove = root.querySelector("#customer-remove");
+    if (customerRemove) customerRemove.onclick = () => applyCustomer(null, null);
     bindHistory();
     document.onkeydown = (e) => {
-      if (e.target.matches("input,textarea")) return;
-      if (e.key === "s" || e.key === "S") { const s = root.querySelector("#search"); if (s) { e.preventDefault(); s.focus(); } }
-      if (e.key === "c" || e.key === "C") { const c = root.querySelector("#customer"); if (c) { e.preventDefault(); c.focus(); } }
+      if (e.defaultPrevented || state.cardWait || document.querySelector("#rs-dialog-host .rs-modal")) return;
+      if (state.modal) {
+        if (e.key === "Escape") { e.preventDefault(); state.modal = null; render(); }
+        else if (e.key === "Enter" && !e.repeat && e.target.matches("#rs-register .rs-modal input")) {
+          const ok = root.querySelector(".rs-modal .row .rs-btn.primary");
+          if (ok) { e.preventDefault(); ok.click(); }
+        }
+        return;
+      }
+      const field = { F2: "#search", F4: "#customer" }[e.key] ||
+        (!e.ctrlKey && !e.metaKey && !e.altKey && !e.target.matches("input,textarea,select") && { s: "#search", c: "#customer" }[e.key.toLowerCase()]);
+      const input = field && root.querySelector(field);
+      if (input) { e.preventDefault(); input.focus(); }
     };
   }
+
+  // Product search. Typing lists matches. Enter, which scanners send, adds the one it found.
+  let searchRound = 0;
+  let searchTimer = null;
+  let scans = Promise.resolve();
+  function typeSearch() {
+    clearTimeout(searchTimer);
+    searchRound++;
+    searchTimer = setTimeout(() => lookUp().catch(() => {}), 200);
+  }
+  function enterSearch() {
+    const input = root.querySelector("#search");
+    const text = input.value.trim();
+    clearTimeout(searchTimer);
+    searchRound++;
+    if (!text) return;
+    const round = searchRound;
+    // Emptied now and looked up in order, so a fast second scan is neither lost nor joined to this one.
+    input.value = "";
+    closeList("#results");
+    scans = scans.then(() => lookUp(text, round)).catch(() => {
+      const box = root.querySelector("#search");
+      if (box && !box.value) { box.value = text; box.select(); }
+    });
+  }
+  async function lookUp(entered, round = searchRound) {
+    const cart = state.cart;
+    const typed = root.querySelector("#search");
+    const q = entered || (typed ? typed.value.trim() : "");
+    if (!q) { closeList("#results"); return; }
+    if (!(await ensureOpeningCurrent())) return;
+    const rows = await call("retail_store.pos.register.search_items", { query: q, pos_profile: state.boot.pos_profile });
+    if (openingLocked()) { paintOpeningLock(); return; }
+    if (state.cart !== cart) return;
+    if (!entered && round !== searchRound) return;
+    const input = root.querySelector("#search");
+    if (!input) return;
+    // A scanner that sends no Enter: one match for something that looks like a barcode.
+    const barcode = q.length >= 8 && /\d/.test(q) && !/\s/.test(q);
+    if (rows.length === 1 && (entered || q === rows[0].item_code || barcode)) {
+      if (!entered) { input.value = ""; searchRound++; }
+      closeList("#results");
+      await addItem(rows[0]);
+      return;
+    }
+    if (entered && round !== searchRound) {
+      rsAlert((rows.length ? "More than one product matches “" : "No product found for “") + q + "”. It was not added.");
+      return;
+    }
+    if (entered) { input.value = q; input.select(); } // the next scan replaces it
+    const box = root.querySelector("#results");
+    box.hidden = false;
+    box.innerHTML = rows.map((r) => `<button type="button" data-add="${esc(r.item_code)}">${picture(r.image)}<span class="rs-result-name">${esc(r.item_name)}<small>${esc(r.item_code)}${Number(r.available_qty) > 0 ? " · " + esc(r.available_qty) + " in stock" : ""}</small></span><span>${money(r.rate)}</span></button>`).join("") ||
+      `<p>No product found for “${esc(q)}”.</p>`;
+    box.querySelectorAll("[data-add]").forEach((btn) => btn.onclick = async () => {
+      if (!(await ensureOpeningCurrent())) return;
+      const item = await call("retail_store.pos.register.get_item", { item_code: btn.dataset.add, pos_profile: state.boot.pos_profile });
+      const field = root.querySelector("#search");
+      if (field) field.value = "";
+      searchRound++;
+      closeList("#results");
+      await addItem(item);
+    });
+  }
+  function closeList(selector) {
+    const box = root.querySelector(selector);
+    if (box) { box.innerHTML = ""; box.hidden = true; }
+  }
+  // Arrow keys move through a list under a field, Enter takes the marked row, Escape closes it.
+  function pickWithKeys(e, box) {
+    const rows = box && !box.hidden ? Array.from(box.querySelectorAll("button")) : [];
+    if (e.key === "Escape" && box && !box.hidden) { e.preventDefault(); closeList("#" + box.id); return true; }
+    if (!rows.length) return false;
+    const at = rows.findIndex((row) => row.classList.contains("marked"));
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = e.key === "ArrowDown" ? Math.min(at + 1, rows.length - 1) : Math.max(at - 1, 0);
+      rows.forEach((row, i) => row.classList.toggle("marked", i === next));
+      rows[next].scrollIntoView({ block: "nearest" });
+      return true;
+    }
+    if (e.key === "Enter" && at >= 0) { e.preventDefault(); rows[at].click(); return true; }
+    return false;
+  }
+
+  let customerRound = 0;
+  let customerTimer = null;
+  function typeCustomer() {
+    clearTimeout(customerTimer);
+    customerRound++;
+    customerTimer = setTimeout(() => findCustomer().catch(() => {}), 200);
+  }
+  async function findCustomer() {
+    const round = customerRound;
+    const typed = root.querySelector("#customer");
+    const q = typed ? typed.value.trim() : "";
+    if (!q) { closeList("#cust-results"); return; }
+    const rows = await call("retail_store.pos.register.search_customers", { query: q });
+    const box = root.querySelector("#cust-results");
+    if (round !== customerRound || !box) return;
+    box.className = "rs-cust-drop";
+    box.hidden = false;
+    box.innerHTML = (rows.length ? rows.map((c) => `<button type="button" data-cust="${esc(c.name)}" data-name="${esc(c.customer_name)}"><strong>${esc(c.customer_name)}</strong><small>${esc([c.mobile_no, c.email_id].filter(Boolean).join(" · ") || c.name)}</small></button>`).join("") : `<p>No customer found for “${esc(q)}”.</p>`) +
+      `<button type="button" id="new-cust">+ Add “${esc(q)}” as a new customer</button>`;
+    box.querySelectorAll("[data-cust]").forEach((b) => b.onclick = () => { closeList("#cust-results"); applyCustomer(b.dataset.cust, b.dataset.name); });
+    root.querySelector("#new-cust").onclick = async () => {
+      const opts = await call("retail_store.pos.register.customer_form_options", { pos_profile: state.boot.pos_profile });
+      state.modal = { type: "customer", ...newCustomerFrom(q), groups: opts.customer_groups || [] };
+      render();
+    };
+  }
+  // Puts what was typed in the search in the field it belongs to.
+  function newCustomerFrom(text) {
+    if (text.includes("@")) return { email: text };
+    if (/^[\d\s()+.-]+$/.test(text)) return { mobile: text };
+    const [first, ...last] = text.split(/\s+/);
+    return { first, last: last.join(" ") };
+  }
+  document.addEventListener("mousedown", (e) => {
+    if (!e.target.closest) return;
+    if (!e.target.closest(".rs-search")) closeList("#results");
+    if (!e.target.closest(".rs-customer-field")) {
+      closeList("#cust-results");
+      // Text that was typed but not chosen is not the customer of this sale.
+      const field = root.querySelector("#customer");
+      if (field) { customerRound++; clearTimeout(customerTimer); field.value = state.cart.customer_name || ""; }
+    }
+  });
 
   function bindHistory() {
     root.querySelectorAll("[data-tab]").forEach((b) => b.onclick = async () => { state.history.tab = b.dataset.tab; if (b.dataset.tab === "continue") await refreshParked(); render(); });
@@ -2140,18 +2312,22 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     await changeDiscount(changes);
   }
   async function saveNewCustomer() {
+    const save = root.querySelector("#cust-save");
+    if (save.disabled) return;
+    save.disabled = true;
+    const hasAddress = val("#c-street") || val("#c-pin"); // the city is filled in beforehand
     const payload = {
-      first_name: val("#c-first") || (state.modal && state.modal.first) || "",
+      first_name: val("#c-first"),
       last_name: val("#c-last"),
       company_name: val("#c-company"),
       email_id: val("#c-email"),
       mobile_no: val("#c-mobile"),
       customer_group: val("#c-group"),
       street: val("#c-street"),
-      city: val("#c-city"),
-      state: val("#c-state"),
+      city: hasAddress ? val("#c-city") : "",
+      state: hasAddress ? val("#c-state") : "",
       pincode: val("#c-pin"),
-      country: val("#c-country"),
+      country: hasAddress ? val("#c-country") : "",
       note: val("#c-note"),
       pos_profile: state.boot.pos_profile,
     };
@@ -2161,6 +2337,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       if (created.existing) await applyCustomer(created.existing, created.existing_name);
       else await applyCustomer(created.customer, created.customer_name);
     } catch (e) { const err = root.querySelector("#cust-err"); if (err) err.textContent = e.message; }
+    finally { save.disabled = false; }
   }
   async function applyPromo() {
     const cart = state.cart;
@@ -3727,7 +3904,6 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
   }
 
   function val(sel) { const el = root.querySelector(sel); return el ? el.value : ""; }
-  function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 
   function formatMoneyInputs() {
     root.querySelectorAll("#pay-amount, #cash-given, #cash-total-only, #cash-amt, #disc-val").forEach((el) => {
