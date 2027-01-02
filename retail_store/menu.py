@@ -20,7 +20,7 @@ from retail_store.staff import MANAGER_ROLES, can_count, has_any_role, is_staff
 
 SIDEBAR = "Employee Side Bar"
 # Sections in the order they are shown. Any others come after these.
-SECTIONS = ("Staff", "Point of Sale", "Catalog", "Store", "Consignment", "Manage")
+SECTIONS = ("Staff", "Point of Sale", "Catalog", "Receive Stock", "Store", "Consignment", "Manage")
 
 # The roles that /manage-shifts opens for editing.
 SCHEDULE_MANAGER_ROLES = {"System Manager", "Store Manager", "Sales Store Manager"}
@@ -91,6 +91,10 @@ def get_menu():
 
 		if not SHOW_PRICE_BOOKS and parse_qs(query).get("page") == ["pricebooks"]:
 			query = "page=products"
+
+	# One delivery, and /receiving without a list, belong to the expected deliveries.
+	if path == "receiving" and not any(part in query for part in ("new=1", "tab=")):
+		query = "tab=orders"
 
 	built = []
 	for title in order:
@@ -165,6 +169,10 @@ def get_menu_items():
 		items.append(item("Catalog", "Suppliers", "/catalog?page=suppliers"))
 		items.append(item("Catalog", "Gift cards", "/catalog?page=giftcards"))
 	if can_count():
+		items.append(item("Receive Stock", "New delivery", "/receiving?new=1"))
+		items.append(item("Receive Stock", "Expected deliveries", "/receiving?tab=orders", "Receive what suppliers deliver"))
+		items.append(item("Receive Stock", "Saved deliveries", "/receiving?tab=draft"))
+		items.append(item("Receive Stock", "Received deliveries", "/receiving?tab=received"))
 		items.append(item("Store", "Inventory Counts", "/inventory-count", "Count a store's stock"))
 	labels = _get_labels_route()
 	if labels:
@@ -225,6 +233,11 @@ def _icon(name):
 		"Cash management": '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
 		"Customer display": '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
 		"Store": '<path d="M4 9l1.5-5h13L20 9M5 9v11h14V9M4 9h16M10 20v-6h4v6"/>',
+		"Receive Stock": '<path d="M12 3v10M8 9l4 4 4-4"/><path d="M4 13v7h16v-7"/>',
+		"New delivery": '<path d="M12 5v14M5 12h14"/>',
+		"Expected deliveries": '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',
+		"Saved deliveries": '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+		"Received deliveries": '<path d="M5 12l5 5 9-10"/>',
 		"Inventory Counts": '<rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2M9 13l2 2 4-4"/>',
 		"Catalog": '<path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 8v8l8 4 8-4V8"/>',
 	}

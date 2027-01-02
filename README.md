@@ -66,6 +66,21 @@ business data.
 - Off until **Use the Shop Front** is checked in *Shop Front*, which also holds the texts, pictures, colours and fonts. The menu and footer links are in *Website Settings*; stores and hours come from *Store Outlets*.
 - To make it the first page of the website, set *Website Settings > Home Page* to `shop`.
 
+### Receiving stock
+- **`/receiving`**: add a supplier's delivery to a store's stock on the web, in
+  the **Receive Stock** section of the menu, below **Catalog**. Start from one of the supplier's open
+  Purchase Orders, or from the store and the supplier without an order. Scan
+  the barcode, SKU or the supplier's own product number.
+- Store staff scan and save. **Complete** needs a manager (Store Manager, Sales
+  Store Manager, Stock Manager or System Manager), who also sees and sets the
+  costs. Completing it adds the products to the stock.
+- Each delivery is a standard Purchase Receipt, so the supplier's bill is made
+  from it in the Desk. What an order still misses keeps waiting for the next
+  delivery. Extra pieces are received on a line without the order.
+- Purchase Orders are made in the Desk. Products with batch or serial numbers
+  are received there too.
+- Consigned products are refused: they come in with a consignor drop-off.
+
 ### Inventory counts
 - **`/inventory-count`**: count a store's stock on the web, in the **Store**
   section of the menu. A manager starts a count or plans it for later. A **full**
