@@ -11,7 +11,7 @@ function extract(start, end) {
 }
 const soap = { item_code: "SOAP", item_name: "Soap", rate: 12 };
 const mug = { item_code: "MUG", item_name: "Mug", rate: 28 };
-const found = { "062012345678": [{ ...soap, exact: true }], "062087654321": [{ ...mug, exact: true }], "yycl-dst-0": [mug], lavender: [soap], s: [soap, mug] };
+const found = { "062012345678": [{ ...soap, exact: true }], "062087654321": [{ ...mug, exact: true }], "yycl-dst-0": [mug], lavender: [soap], "old-1": [{ ...soap, exact: false }], s: [soap, mug] };
 const search = { value: "", select() { this.selected = true; } };
 const box = { hidden: true, innerHTML: "", querySelectorAll: () => [] };
 const added = [], alerts = [];
@@ -60,6 +60,13 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
   c.typeSearch();
   await wait(230);
   assert.deepEqual(added, ["SOAP"]);
+
+  // The code of a product that isn't sold lists the others, and never adds one by itself.
+  added.length = 0;
+  scan("old-1");
+  await wait(30);
+  assert.deepEqual(added, []);
+  assert.match(box.innerHTML, /data-add="SOAP"/);
 
   // Typing a word never adds by itself. Enter adds the only match.
   added.length = 0;

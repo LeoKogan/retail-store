@@ -1220,9 +1220,9 @@
     const amount = saleDiscount(p), c = state.cart, rows = [];
     const typed = typedDiscount(), hasTyped = Number(typed.value) > 0;
     const row = (title, value, which) => rows.push('<div class="rs-total-row rs-discount-row"><span>' + esc(title) +
-      (removable && which ? ' <button type="button" class="rs-link rs-discount-off" data-discount-off="' + which +
-        '" aria-label="Remove ' + esc(title) + '">Remove</button>' : "") +
-      '</span><span>' + (value ? "−" + money(value) : "on the products") + '</span></div>');
+      '</span>' + (removable && which ? '<button type="button" class="rs-link rs-discount-trash" data-discount-off="' + which +
+        '" title="Remove discount" aria-label="Remove ' + esc(title) + '">' + icon("remove") + '</button>' : "") +
+      '<span>' + (value ? "−" + money(value) : "on the products") + '</span></div>');
     // The invoice has room for one discount on the whole sale. The other one is in the prices of the products.
     const picked = c.pricing_rule || c.coupon_code;
     const typedOnProducts = !!(p && p.typed_on_products);
@@ -1914,7 +1914,8 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     const input = root.querySelector("#search");
     if (!input) return;
     // A full code is added without Enter too, because not every scanner sends one.
-    if (rows.length === 1 && (entered || rows[0].exact)) {
+    // exact is false when the code is of a product that isn't sold: then the cashier chooses.
+    if (rows.length === 1 && (rows[0].exact || (entered && rows[0].exact !== false))) {
       if (!entered) { input.value = ""; searchRound++; }
       closeList("#results");
       await addItem(rows[0]);
