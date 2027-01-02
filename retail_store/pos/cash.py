@@ -70,9 +70,11 @@ def _is_drawer_cash(mode_of_payment: str, mode_type: str | None) -> bool:
 	"""Cash that sits in the drawer and gets counted.
 
 	Bookkeeping modes such as "Cash Rounding" are type Cash in ERPNext but hold no
-	bills or coins, so they get no count block of their own.
+	bills or coins, so they get no count block of their own. Neither does a cheque.
 	"""
-	return mode_type == "Cash" and "rounding" not in (mode_of_payment or "").lower()
+	from retail_store.pos.pay_buttons import is_cheque
+
+	return mode_type == "Cash" and not is_cheque(mode_of_payment) and "rounding" not in (mode_of_payment or "").lower()
 
 
 def _company_currency(company: str) -> str:
