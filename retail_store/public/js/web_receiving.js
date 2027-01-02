@@ -42,15 +42,27 @@
 
   function go(params, replace) {
     dirty = false;
-    history[replace ? "replaceState" : "pushState"](null, "", location.pathname + (params ? "?" + new URLSearchParams(params) : ""));
+    params = params || { tab: listState.tab };
+    history[replace ? "replaceState" : "pushState"](null, "", location.pathname + "?" + new URLSearchParams(params));
     route();
   }
   window.addEventListener("popstate", () => { dirty = false; route(); });
   window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 
+  // The page changes without loading again, so the menu at the side has to follow.
+  function showInMenu(query) {
+    document.querySelectorAll('.rs-menu a[href^="/receiving?"]').forEach((a) => {
+      const on = a.getAttribute("href") === "/receiving?" + query;
+      a.classList.toggle("active", on);
+      if (on) { a.setAttribute("aria-current", "page"); a.closest("details").open = true; } else a.removeAttribute("aria-current");
+    });
+  }
+
   async function route() {
     const mine = ++view;
     const params = new URLSearchParams(location.search);
+    if (TABS.some(([key]) => key === params.get("tab"))) listState.tab = params.get("tab");
+    showInMenu(params.get("new") ? "new=1" : "tab=" + listState.tab);
     try {
       boot = boot || (await call("get_boot"));
       if (mine !== view) return;
@@ -92,7 +104,7 @@
   /* ---------- the lists ---------- */
 
   const listState = { tab: "orders", search: "", store: "" };
-  const TABS = [["orders", "Expected"], ["draft", "In progress"], ["received", "Received"]];
+  const TABS = [["orders", "Expected"], ["draft", "Saved"], ["received", "Received"]];
 
   async function listPage(mine) {
     root.innerHTML = '<main class="main"><div class="rs-page-head"><div><h1>Receive stock</h1><p class="rs-page-desc">Add a supplier\'s delivery to a store\'s stock.</p></div>' +
@@ -123,7 +135,7 @@
         : '<p class="ic-empty">' + empty + "</p>";
       guard($("#rc-more"), () => load(true));
     }
-    $(".ic-tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { listState.tab = b.dataset.tab; load().catch(fail); } };
+    $(".ic-tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) go({ tab: b.dataset.tab }); };
     $(".ic-filters").onsubmit = (e) => { e.preventDefault(); Object.assign(listState, { search: $("#rc-q").value, store: $("#rc-store").value }); load().catch(fail); };
     await load();
   }
@@ -318,7 +330,7 @@
       dirty = false;
       if (complete) return go({ delivery: data.name }, true);
       go(null, true);
-      window.rsAlert("Saved. It is in the In progress list.");
+      window.rsAlert("Saved. It is in the Saved list.");
     }
     guard($("#rc-save"), () => { listState.tab = "draft"; return save(false); });
     guard($("#rc-complete"), async () => {

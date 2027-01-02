@@ -63,7 +63,7 @@ business data.
 
 ### Receiving stock
 - **`/receiving`**: add a supplier's delivery to a store's stock on the web, in
-  the **Store** section of the menu. Start from one of the supplier's open
+  the **Receive Stock** section of the menu, below **Catalog**. Start from one of the supplier's open
   Purchase Orders, or from the store and the supplier without an order. Scan
   the barcode, SKU or the supplier's own product number.
 - Store staff scan and save. **Complete** needs a manager (Store Manager, Sales
