@@ -159,10 +159,12 @@ def _publish_display(pos_profile: str, payload: dict) -> None:
 def _with_display_details(payload: dict) -> dict:
 	"""The sale with each product's picture and the discount's name, for the customer's screen."""
 	images = get_images_of(row["item_code"] for row in payload.get("items") or [])
+	# A line can hold the SKU in other letter case than the product does.
+	images = {code.lower(): image for code, image in images.items()}
 	rule = payload.get("pricing_rule")
 	return {
 		**payload,
-		"items": [{**row, "image": images.get(row["item_code"])} for row in payload.get("items") or []],
+		"items": [{**row, "image": images.get(row["item_code"].lower())} for row in payload.get("items") or []],
 		"discount_title": (frappe.db.get_value("Pricing Rule", rule, "title") or rule) if rule else None,
 	}
 
