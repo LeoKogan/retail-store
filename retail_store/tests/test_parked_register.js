@@ -27,7 +27,7 @@ const c = {
     setItem: (k, v) => store.set(k, String(v)),
   },
   deviceId: () => "device",
-  render: () => {},
+  render: () => {}, rememberStock() {},
   root: {querySelector: () => ({value: "Parked tote"})},
   cartPayload: () => state.cart,
   rsConfirm: async () => confirm,

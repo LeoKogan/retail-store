@@ -15,6 +15,7 @@
     close: { cashMode: "denom", counts: {}, cashTotal: "", counted: {}, note: "" },
     payAmount: "",
     registerPick: null,
+    stock: {}, // what the register's store had of each SKU when last asked
   };
 
   function emptyCart() {
@@ -146,6 +147,7 @@
     const priced = await call("retail_store.pos.register.price_cart", { cart: cartPayload() });
     if (state.cart !== cart) return;
     state.priced = priced;
+    rememberStock(priced.items);
     // A successful re-price means the cart is valid, so drop any stale refusal.
     if (typeof window !== "undefined" && window.rsClearRegisterError) window.rsClearRegisterError();
     render();
@@ -941,6 +943,19 @@
 
   const roundMoney = (v) => Math.round((Number(v) || 0) * 100) / 100;
   const percentText = (v) => String(Math.round((Number(v) || 0) * 100) / 100);
+  // The store's stock is only a warning. The sale goes through, see pos/stock.py.
+  function rememberStock(rows) {
+    (rows || []).forEach((row) => { if (row.stock_left !== undefined) state.stock[row.item_code] = row.stock_left; });
+  }
+  function stockWarning(item) {
+    const left = state.stock[item.item_code];
+    if (left == null) return "";
+    const same = (i) => i.item_code === item.item_code;
+    const free = ((state.priced && state.priced.items) || []).filter((i) => same(i) && i.is_free_item);
+    const needed = state.cart.items.filter(same).concat(free).reduce((n, i) => n + Number(i.qty || 0), 0);
+    if (needed <= left) return "";
+    return '<span class="rs-stock-warning">' + (left > 0 ? "Only " + percentText(left) : "None") + " left</span>";
+  }
   function cartLineValues(item) {
     const list = !item.open_price && Number(item.price_list_rate) ? Number(item.price_list_rate) : Number(item.rate || 0);
     const base = list;
@@ -1285,7 +1300,7 @@
     const note = i.note && !open ? `<small class="rs-line-each">Note: ${esc(i.note)}</small>` : "";
     return `<div class="rs-line${open ? " open" : ""}">
       ${picture(i.image)}<span class="rs-line-name">${name}<small class="rs-line-sku">${esc(i.item_code)}</small>${each}${lineDiscountTag(shown)}${lineDiscountInfo(cartLineValues(i)) && !shown.promotion_title ?
-        ` <button type="button" class="rs-link rs-discount-off" data-line-discount-off="${idx}" aria-label="Remove the discount from ${name}">Remove</button>` : ""}${giftCardTag(i)}${note}</span>
+        ` <button type="button" class="rs-link rs-discount-off" data-line-discount-off="${idx}" aria-label="Remove the discount from ${name}">Remove</button>` : ""}${giftCardTag(i)}${note}${stockWarning(i)}</span>
       ${i.gift_card ? `<span class="rs-line-qty">${esc(i.qty)}</span>` : `<span class="rs-line-qty">
         <button type="button" class="rs-btn" data-qty="${idx}" data-step="-1" aria-label="One less ${name}" ${Number(i.qty) <= 1 ? "disabled" : ""}>−</button>
         <input data-qty-input="${idx}" type="number" min="1" inputmode="numeric" aria-label="Quantity of ${name}" value="${esc(i.qty)}">
@@ -1913,7 +1928,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     if (entered) { input.value = q; input.select(); } // the next scan replaces it
     const box = root.querySelector("#results");
     box.hidden = false;
-    box.innerHTML = rows.map((r) => `<button type="button" data-add="${esc(r.item_code)}">${picture(r.image)}<span class="rs-result-name">${esc(r.item_name)}<small>${esc(r.item_code)}${Number(r.available_qty) > 0 ? " · " + esc(r.available_qty) + " in stock" : ""}</small></span><span>${money(r.rate)}</span></button>`).join("") + (rows.length >= 20 ? "<p>These are the first 20 matches. Keep typing to narrow them down.</p>" : "") ||
+    box.innerHTML = rows.map((r) => `<button type="button" data-add="${esc(r.item_code)}">${picture(r.image)}<span class="rs-result-name">${esc(r.item_name)}<small>${esc(r.item_code)}${Number(r.stock_left) > 0 ? " · " + esc(r.stock_left) + " in stock" : ""}</small>${r.stock_left != null && Number(r.stock_left) <= 0 ? '<span class="rs-stock-warning">None left</span>' : ""}</span><span>${money(r.rate)}</span></button>`).join("") + (rows.length >= 20 ? "<p>These are the first 20 matches. Keep typing to narrow them down.</p>" : "") ||
       `<p>No product found for “${esc(q)}”.</p>`;
     box.querySelectorAll("[data-add]").forEach((btn) => btn.onclick = async () => {
       if (!(await ensureOpeningCurrent())) return;
@@ -2063,6 +2078,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       return;
     }
     if (item.is_gift_card) { openSellGiftCard(); return; }
+    rememberStock([item]);
     const open = item.open_price === true || (item.open_price == null && Number(item.rate || 0) <= 0);
     if (open) {
       if (state.page !== "sell") state.page = "sell";

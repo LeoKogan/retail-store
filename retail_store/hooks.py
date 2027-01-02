@@ -311,6 +311,7 @@ doc_events = {
             "retail_store.pos.gift_card_sales.validate_invoice",
             "retail_store.pos.register_discounts.validate_selected_discount",
         ],
+        "before_submit": "retail_store.pos.stock.before_submit_invoice",
         "on_submit": [
             "retail_store.store_credit.on_submit_invoice",
             "retail_store.pos.gift_cards.on_submit_invoice",
@@ -361,7 +362,12 @@ extend_doctype_class = {
     "Item": ["retail_store.webshop.item.ItemPreviousVersionMixin"],
     "POS Closing Entry": ["retail_store.pos.shared_closing.SharedRegisterMixin"],
     "POS Invoice": ["retail_store.pos.address.TillAddressMixin"],
-    "Sales Invoice": ["retail_store.pos.address.TillAddressMixin"],
+    "Sales Invoice": ["retail_store.pos.address.TillAddressMixin", "retail_store.pos.stock.BelowZeroMixin"],
+    # Deliveries and counts of a product that the register sold below zero. See retail_store/pos/stock.py.
+    "Purchase Receipt": ["retail_store.pos.stock.BelowZeroMixin"],
+    "Purchase Invoice": ["retail_store.pos.stock.BelowZeroMixin"],
+    "Stock Entry": ["retail_store.pos.stock.BelowZeroMixin"],
+    "Stock Reconciliation": ["retail_store.pos.stock.BelowZeroMixin"],
 }
 
 doctype_js = {
