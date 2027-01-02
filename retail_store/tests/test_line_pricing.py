@@ -135,6 +135,8 @@ class TestLinePricing(unittest.TestCase):
 			return 0
 		if doctype == "Customer":
 			return "All"
+		if doctype == "Coupon Code" and field == "name":
+			return "Save Coupon"
 		return None
 
 	def cart(self, rows=None, **kwargs):
