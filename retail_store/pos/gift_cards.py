@@ -11,6 +11,8 @@ it. That button can redeem a card whose expiry date has passed.
 
 from __future__ import annotations
 
+from urllib.parse import parse_qs, urlsplit
+
 import frappe
 from frappe import _
 from frappe.query_builder.functions import Sum
@@ -21,6 +23,7 @@ from retail_store.pos.access import parse_json, require_catalog, require_till
 CARD = "Gift Card"
 ENTRY = "Gift Card Entry"
 SETTINGS = "Retail Store Settings"
+ISSUE_ROLES = {"Store Manager", "Sales Store Manager", "System Manager"}
 
 
 def get_mode_of_payment() -> str | None:
@@ -47,8 +50,14 @@ def get_balance(card_name: str, for_update: bool = False) -> float:
 	return flt(query.run()[0][0], 2)
 
 
+def number_from_scan(text) -> str:
+	"""The card number. A printed gift certificate's QR code is a web address with it as code=."""
+	text = str(text or "").strip()
+	return (parse_qs(urlsplit(text).query).get("code") or [text])[0].strip() if "code=" in text else text
+
+
 def find_card(code: str):
-	code = (code or "").strip()
+	code = number_from_scan(code)
 	if not code:
 		frappe.throw(_("Enter the gift card number."))
 	name = frappe.db.get_value(CARD, {"card_code": code}, "name") or (
@@ -121,19 +130,17 @@ def lookup_gift_card(code: str, allow_expired: int | str = 0) -> dict:
 
 
 @frappe.whitelist()
-def list_gift_cards(search: str | None = None, limit: int = 50) -> list[dict]:
+def list_gift_cards(search: str | None = None, start: int = 0, limit: int = 50) -> dict:
+	"""One page of the cards, the latest changed first, and how many there are in all."""
 	require_catalog()
-	filters = {}
-	or_filters = None
-	if search:
-		or_filters = [
-			["card_code", "like", f"%{search}%"],
-			["customer", "like", f"%{search}%"],
-			["name", "like", f"%{search}%"],
-		]
+	limit = min(max(cint(limit) or 50, 1), 100)
+	search = (search or "").strip()
+	or_filters = [[field, "like", f"%{search}%"] for field in ("card_code", "customer", "name")] if search else None
+	total = frappe.get_all(CARD, or_filters=or_filters, fields=[{"COUNT": "name", "as": "total"}], order_by=None)[0].total
+	# The last page, when cards disappeared since the page was opened.
+	start = min(max(cint(start), 0), max(total - 1, 0) // limit * limit)
 	rows = frappe.get_all(
 		CARD,
-		filters=filters,
 		or_filters=or_filters,
 		fields=[
 			"name",
@@ -146,12 +153,18 @@ def list_gift_cards(search: str | None = None, limit: int = 50) -> list[dict]:
 			"company",
 			"creation",
 		],
-		order_by="modified desc",
-		limit=cint(limit) or 50,
+		order_by="modified desc, name asc",
+		start=start,
+		limit=limit,
 	)
 	for row in rows:
 		row["current_balance"] = get_balance(row["name"])
-	return rows
+	return {"rows": rows, "total": total, "start": start, "limit": limit, "can_issue": can_issue()}
+
+
+def can_issue() -> bool:
+	"""Managers may give a card out without a sale. Everyone else sells it on the register."""
+	return frappe.session.user == "Administrator" or bool(ISSUE_ROLES.intersection(frappe.get_roles()))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -162,33 +175,24 @@ def issue_gift_card(
 	customer: str | None = None,
 	expiry_date: str | None = None,
 ) -> dict:
-	"""Create a card and post the opening balance. Managers only."""
-	require_catalog(write=True)
-	card_code = (card_code or "").strip()
+	"""Give a card out without a payment: the store owes its value and has it as a cost."""
+	from retail_store.pos import gift_card_sales
+
+	require_catalog()
+	if not can_issue():
+		frappe.throw(
+			_("Only a manager can issue a gift card. Sell it on the register instead."), frappe.PermissionError
+		)
 	amount = flt(amount, 2)
-	if not card_code:
-		frappe.throw(_("Enter a gift card number."))
 	if amount <= 0:
 		frappe.throw(_("Gift card amount must be greater than zero."))
-	if frappe.db.exists(CARD, {"card_code": card_code}):
-		frappe.throw(_("Gift card {0} already exists.").format(card_code))
 	company = company or frappe.db.get_single_value("Global Defaults", "default_company")
-	card = frappe.get_doc(
-		{
-			"doctype": CARD,
-			"card_code": card_code,
-			"company": company,
-			"customer": customer,
-			"expiry_date": expiry_date,
-			"initial_value": amount,
-			"current_balance": amount,
-			"status": "Active",
-			"issued_on": today(),
-		}
+	code = gift_card_sales.check_new_card(card_code, company)
+	journal = gift_card_sales.post_given_card(code, amount, company)
+	gift_card_sales.open_card(
+		code, amount, company, customer, "Journal Entry", journal, _("Issued without a sale"), expiry_date=expiry_date
 	)
-	card.insert()
-	make_entry(card.name, amount, "Issue", remarks=_("Issued"))
-	return lookup_gift_card(card.card_code, allow_expired=1)
+	return lookup_gift_card(code, allow_expired=1)
 
 
 def payments_with_gift_cards(doc) -> list:

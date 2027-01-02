@@ -44,6 +44,9 @@ class MenuTest(unittest.TestCase):
 		titles = self.titles()
 		self.assertIn("My Shifts", titles)
 		self.assertIn("Inventory Counts", titles)
+		self.assertIn("Expected deliveries", titles)
+		sections = [section["title"] for section in self.menu.get_menu()["sections"]]
+		self.assertEqual(sections[-2:], ["Receive Stock", "Store"])
 		self.assertNotIn("Point of Sale", titles)
 		self.assertNotIn("Employees", titles)
 		self.assertNotIn("Labels", titles)  # Retail Labels isn't installed
@@ -55,6 +58,12 @@ class MenuTest(unittest.TestCase):
 		self.assertIn("Manage Shifts", titles)
 		self.assertIn("Employees", titles)
 		self.assertNotIn("Time Off Requests", titles)
+
+	def test_receive_stock_is_below_catalog(self):
+		self.roles("Store Manager")
+		self.menu._can_open_till = lambda: True
+		sections = [section["title"] for section in self.menu.get_menu()["sections"]]
+		self.assertEqual(sections[sections.index("Catalog") + 1], "Receive Stock")
 
 	def test_price_books_hidden_until_enabled(self):
 		self.roles("Store Manager")

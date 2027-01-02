@@ -406,8 +406,8 @@ class TestWebRegister(IntegrationTestCase):
 
 		self.pay(cart, "Cash", 50)
 		register.submit_sale(cart)
-		refused("already sold", register.price_cart, self.cart(items=[line]))
-		refused("already sold", gift_card_sales.check_new_card, line["gift_card"], COMPANY)
+		refused("already in use", register.price_cart, self.cart(items=[line]))
+		refused("already in use", gift_card_sales.check_new_card, line["gift_card"], COMPANY)
 		pay_by_card = lambda cart, amount: self.pay(cart, "Gift Card", amount, gift_card=line["gift_card"])
 		refused("another gift card", pay_by_card, self.gift_cart(20), 20)
 		other = self.gift_cart(20, items=self.cart()["items"])
@@ -468,6 +468,37 @@ class TestWebRegister(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		frappe.get_doc("Sales Invoice", name).cancel()
 		self.assertEqual(50, gift_cards.get_balance(code))
+
+	def test_only_managers_issue_a_gift_card_without_a_sale(self):
+		code = "GIFT-" + frappe.generate_hash(length=8).upper()
+		scanned = f"https://example.com/gift-certificate-redeem?code={code}"
+		self.assertRaisesRegex(frappe.PermissionError, "Only a manager", gift_cards.issue_gift_card, scanned, 25, COMPANY)
+		self.assertFalse(gift_cards.list_gift_cards()["can_issue"])
+		frappe.set_user("Administrator")
+		manager = frappe.get_doc(doctype="User", email=frappe.generate_hash(length=8) + "@example.com", first_name="M", send_welcome_email=0)
+		manager.append("roles", {"role": "Store Manager"})
+		manager.append("roles", {"role": "Employee"})
+		frappe.set_user(manager.insert().name)
+		self.assertTrue(gift_cards.list_gift_cards()["can_issue"])
+		issued = gift_cards.issue_gift_card(scanned, 25, COMPANY)
+		self.assertEqual((code, 25), (issued["card_code"], issued["balance"]))
+		self.assertRaisesRegex(frappe.ValidationError, "already in use", gift_cards.issue_gift_card, code, 25, COMPANY)
+		journal = frappe.db.get_value("Gift Card Entry", {"gift_card": code}, "reference_name")
+		given = frappe.db.get_value("Account", {"company": COMPANY, "account_name": "Gift Cards Given"})
+		self.assertEqual({given: 25, self.gift_account(): -25}, self.ledger(journal))
+		self.assertEqual(code, gift_cards.lookup_gift_card(scanned)["card_code"])
+
+	def test_the_gift_card_list_has_every_card_on_its_pages(self):
+		frappe.set_user("Administrator")
+		prefix = frappe.generate_hash(length=8)
+		for n in range(5):
+			gift_cards.issue_gift_card(f"{prefix}-{n}", 10 + n, company=COMPANY)
+		pages = [gift_cards.list_gift_cards(prefix, start=start, limit=2) for start in (0, 2, 4)]
+		self.assertEqual([5, 5, 5], [page["total"] for page in pages])
+		cards = {row.card_code: row.current_balance for page in pages for row in page["rows"]}
+		self.assertEqual({f"{prefix}-{n}": 10 + n for n in range(5)}, cards)
+		self.assertEqual(4, gift_cards.list_gift_cards(prefix, start=90, limit=2)["start"])
+		self.assertEqual(([], 0), tuple(gift_cards.list_gift_cards("no such card")[key] for key in ("rows", "total")))
 
 	# Return
 

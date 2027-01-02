@@ -20,7 +20,8 @@ business data.
   enter the amount and take payment. The amount is recorded as money owed to
   the customer: no tax, no discount, no loyalty points, and it doesn't count for
   sales goals or commissions until the card is spent. An unused card can be
-  returned. Turn it on with **Retail Store Settings > Set Up Gift Cards**.
+  returned. Managers can also issue a card without a sale from **Catalog > Gift
+  cards**; its value is recorded as a cost. Turn it on with **Retail Store Settings > Set Up Gift Cards**.
 - **Returns and exchanges** on the web register: pick the sale in Sales history.
   Returned items pay for the new ones, and only the difference is paid or
   refunded, in cash, to the gift card it was paid with, or as store credit.
@@ -65,6 +66,21 @@ business data.
 - A public home page at `/shop` and one design for the public pages, for sites that sell through the Webshop app.
 - Off until **Use the Shop Front** is checked in *Shop Front*, which also holds the texts, pictures, colours and fonts. The menu and footer links are in *Website Settings*; stores and hours come from *Store Outlets*.
 - To make it the first page of the website, set *Website Settings > Home Page* to `shop`.
+
+### Receiving stock
+- **`/receiving`**: add a supplier's delivery to a store's stock on the web, in
+  the **Receive Stock** section of the menu, below **Catalog**. Start from one of the supplier's open
+  Purchase Orders, or from the store and the supplier without an order. Scan
+  the barcode, SKU or the supplier's own product number.
+- Store staff scan and save. **Complete** needs a manager (Store Manager, Sales
+  Store Manager, Stock Manager or System Manager), who also sees and sets the
+  costs. Completing it adds the products to the stock.
+- Each delivery is a standard Purchase Receipt, so the supplier's bill is made
+  from it in the Desk. What an order still misses keeps waiting for the next
+  delivery. Extra pieces are received on a line without the order.
+- Purchase Orders are made in the Desk. Products with batch or serial numbers
+  are received there too.
+- Consigned products are refused: they come in with a consignor drop-off.
 
 ### Inventory counts
 - **`/inventory-count`**: count a store's stock on the web, in the **Store**

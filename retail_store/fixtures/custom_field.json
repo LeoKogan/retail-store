@@ -535,5 +535,37 @@
   "print_hide": 1,
   "description": "Cash taken on the web register for a layaway or a sale on account. It counts in the cash expected at closing.",
   "doctype": "Custom Field"
+ },
+ {
+  "name": "Purchase Receipt-retail_purchase_order",
+  "label": "Received for Order",
+  "fieldname": "retail_purchase_order",
+  "fieldtype": "Link",
+  "options": "Purchase Order",
+  "insert_after": "supplier_delivery_note",
+  "depends_on": "eval:doc.retail_purchase_order",
+  "description": "The Purchase Order this delivery was started from on the Receive Stock page.",
+  "dt": "Purchase Receipt",
+  "module": "Retail Store",
+  "read_only": 1,
+  "no_copy": 1,
+  "print_hide": 1,
+  "doctype": "Custom Field"
+ },
+ {
+  "name": "Purchase Receipt-retail_receiving_id",
+  "label": "Receiving ID",
+  "fieldname": "retail_receiving_id",
+  "fieldtype": "Data",
+  "insert_after": "retail_purchase_order",
+  "hidden": 1,
+  "unique": 1,
+  "description": "Set by the Receive Stock page, so that a delivery that is sent twice is saved once.",
+  "dt": "Purchase Receipt",
+  "module": "Retail Store",
+  "read_only": 1,
+  "no_copy": 1,
+  "print_hide": 1,
+  "doctype": "Custom Field"
  }
 ]
