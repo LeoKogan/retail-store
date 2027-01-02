@@ -71,6 +71,14 @@ body:has(.rs-web-pos) .page_content { padding: 0 !important; margin: 0 !importan
 /* A discounted line: the old price crossed out, then the new price and the promotion in red. */
 #rs-register :is(.rs-line-amount > span, .rs-line-discount) { color: var(--rs-discount, var(--red-700, #b42318)); }
 [data-theme="dark"] #rs-register :is(.rs-line-amount > span, .rs-line-discount) { color: var(--rs-discount, var(--red-400, #f97066)); }
+/* The trash can sits at the right end of a discount; the other totals leave the same room, so amounts line up. */
+#rs-register .rs-footer:has(.rs-discount-trash) .rs-total-row { padding-right: 40px; }
+#rs-register .rs-discount-row:has(.rs-discount-trash) { position: relative; }
+#rs-register .rs-discount-trash {
+  position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+#rs-register .rs-discount-trash .rs-ico { width: 20px; height: 20px; }
 .rs-discount-off { margin-left: 6px; font-size: 13px; font-weight: 400; }
 .rs-disc-entry { display: flex; align-items: stretch; gap: 8px; margin: 8px 0; }
 .rs-disc-entry .rs-seg { flex: 0 0 auto; }
