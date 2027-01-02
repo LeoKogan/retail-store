@@ -23,6 +23,46 @@
   function money(v) {
     return (Number(v) || 0).toLocaleString("en-CA", { style: "currency", currency: "CAD" });
   }
+  const round = (v) => Math.round((Number(v) || 0) * 100) / 100;
+  // What a line cost before its discount, or null when it has none.
+  function discountOf(i) {
+    const list = Number(i.price_list_rate) || 0, rate = Number(i.rate) || 0, qty = Number(i.qty) || 0;
+    const each = round(list - rate);
+    if (qty <= 0 || each <= 0) return null;
+    return { original: round(list * qty), amount: round(each * qty), percent: Number(i.discount_percentage) || 0 };
+  }
+  function lineHtml(i) {
+    const off = discountOf(i);
+    const name = off && (i.promotion_title || (off.percent ? round(off.percent) + "% off" : money(off.amount) + " off"));
+    return `<tr>
+      <td class="rs-display-qty">${esc(i.qty)}</td>
+      <td><div class="rs-display-item">
+        ${i.image ? `<img class="rs-thumb" src="${esc(i.image)}" alt="">` : '<span class="rs-thumb rs-thumb-empty" aria-hidden="true"></span>'}
+        <div><div class="rs-display-name">${esc(i.item_name || i.item_code)}</div>
+          <div class="rs-display-sku">${esc(i.item_code)}</div>
+          ${off ? `<div class="rs-display-promo">${esc(name)}</div>` : ""}</div>
+      </div></td>
+      <td>${off ? `<s class="rs-original-price">${money(off.original)}</s><span class="rs-display-price">${money(i.amount)}</span>` : money(i.amount)}</td>
+    </tr>`;
+  }
+  function totalsHtml(cart, items) {
+    if (!items.length) return "";
+    const discount = Number(cart.display_discount_amount != null ? cart.display_discount_amount : cart.discount_amount) || 0;
+    const title = cart.discount_title || (cart.coupon_code ? cart.coupon_code + " discount" : "Discount");
+    const row = (label, value, cls) => `<div class="rs-total-row${cls || ""}"><span>${esc(label)}</span><span>${value}</span></div>`;
+    return '<div class="rs-display-totals">' +
+      row("Subtotal", money(items.reduce((sum, i) => sum + (Number(i.amount) || 0), 0))) +
+      (discount > 0 ? row(title, "−" + money(discount), " rs-discount-row") : "") +
+      (cart.taxes || []).filter((t) => Number(t.tax_amount)).map((t) => row(t.description, money(t.tax_amount))).join("") +
+      "</div>";
+  }
+  let shown = null;
+  // The screen is checked every 1.5 seconds: redraw only when something changed, so pictures don't flicker.
+  function show(html) {
+    if (html === shown) return;
+    shown = html;
+    root.innerHTML = html;
+  }
   let boot = null;
   let timer = null;
   let chosen = null;
@@ -43,23 +83,24 @@
         ? await call("retail_store.pos.register.get_customer_display", { pos_profile: boot.pos_profile })
         : { items: [] };
       const items = cart.items || [];
-      root.innerHTML = `
+      show(`
         <h1>${esc(boot.company_name || "Sale")}</h1>
         <p>${esc(cart.customer_name)}</p>
         <table class="rs-table">
           <thead><tr><th>Qty</th><th>Item</th><th>Amount</th></tr></thead>
           <tbody>
-            ${items.map((i) => `<tr><td>${i.qty}</td><td>${esc(i.item_name || i.item_code)}</td><td>${money(i.amount)}</td></tr>`).join("") || "<tr><td colspan=3>Welcome</td></tr>"}
+            ${items.map(lineHtml).join("") || "<tr><td colspan=3>Welcome</td></tr>"}
           </tbody>
         </table>
-        <h2>Total ${money(cart.grand_total)}</h2>`;
+        ${totalsHtml(cart, items)}
+        <h2>Total ${money(cart.grand_total)}</h2>`);
     } catch (e) {
       if (e.signedOut) {
         clearInterval(timer);
         location.href = "/login?redirect-to=" + encodeURIComponent(location.pathname + location.search);
         return;
       }
-      root.innerHTML = "<p>Waiting for the register…</p>";
+      show("<p>Waiting for the register…</p>");
     }
   }
   tick();

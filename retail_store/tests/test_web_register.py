@@ -157,6 +157,19 @@ class TestWebRegister(IntegrationTestCase):
 			self.assertEqual(register.get_item(code, self.profile)["image"], "/files/item.jpg")
 			self.assertEqual(register.search_items(code, self.profile)[0]["image"], "/files/item.jpg")
 
+	def test_the_customer_sees_pictures_and_the_discounts_name(self):
+		before = frappe.db.get_value("Item", ITEM, "image")
+		self.addCleanup(frappe.db.set_value, "Item", ITEM, "image", before)
+		frappe.db.set_value("Item", ITEM, "image", "/files/soap.png")
+		rule = self.promotion("Friends Discount", 20)
+		_, cart = self.choose(rule)
+		register.price_cart(cart)
+		shown = register.get_customer_display(self.profile)
+		line = shown["items"][0]
+		self.assertEqual((ITEM, "/files/soap.png"), (line["item_code"], line["image"]))
+		self.assertEqual("Friends Discount", shown["discount_title"])
+		self.assertGreater(shown["display_discount_amount"], 0)
+
 	def test_products_are_found_by_any_code_in_any_letter_case(self):
 		frappe.set_user("Administrator")
 		supplier = frappe.get_doc(doctype="Supplier", supplier_name=frappe.generate_hash(length=10)).insert().name
