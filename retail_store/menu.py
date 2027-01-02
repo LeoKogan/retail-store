@@ -165,6 +165,7 @@ def get_menu_items():
 		items.append(item("Catalog", "Suppliers", "/catalog?page=suppliers"))
 		items.append(item("Catalog", "Gift cards", "/catalog?page=giftcards"))
 	if can_count():
+		items.append(item("Store", "Receive Stock", "/receiving", "Add a supplier's delivery to a store's stock"))
 		items.append(item("Store", "Inventory Counts", "/inventory-count", "Count a store's stock"))
 	labels = _get_labels_route()
 	if labels:
@@ -225,6 +226,7 @@ def _icon(name):
 		"Cash management": '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
 		"Customer display": '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
 		"Store": '<path d="M4 9l1.5-5h13L20 9M5 9v11h14V9M4 9h16M10 20v-6h4v6"/>',
+		"Receive Stock": '<path d="M12 3v10M8 9l4 4 4-4"/><path d="M4 13v7h16v-7"/>',
 		"Inventory Counts": '<rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2M9 13l2 2 4-4"/>',
 		"Catalog": '<path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 8v8l8 4 8-4V8"/>',
 	}

@@ -44,6 +44,7 @@ class MenuTest(unittest.TestCase):
 		titles = self.titles()
 		self.assertIn("My Shifts", titles)
 		self.assertIn("Inventory Counts", titles)
+		self.assertIn("Receive Stock", titles)
 		self.assertNotIn("Point of Sale", titles)
 		self.assertNotIn("Employees", titles)
 		self.assertNotIn("Labels", titles)  # Retail Labels isn't installed

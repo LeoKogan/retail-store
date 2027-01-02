@@ -84,6 +84,8 @@ fixtures = [
                     "Sales Invoice-retail_discount_applied_by",
                     "Sales Invoice-retail_pricing_rule",
                     "POS Closing Entry-retail_discount_summary",
+                    "Purchase Receipt-retail_purchase_order",
+                    "Purchase Receipt-retail_receiving_id",
                 ],
             ]
         ],
