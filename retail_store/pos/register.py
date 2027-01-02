@@ -306,9 +306,8 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 
 	doc.customer = customer
 	# A saved sale can get another customer, and ERPNext only fills in a name that is missing.
-	doc.customer_name, doc.customer_group = frappe.db.get_value(
-		"Customer", customer, ["customer_name", "customer_group"]
-	) or (None, None)
+	doc.customer_name = frappe.db.get_value("Customer", customer, "customer_name")
+	doc.customer_group = frappe.db.get_value("Customer", customer, "customer_group")
 	doc.company = profile.company
 	doc.pos_profile = profile.name
 	doc.is_pos = 1
