@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import csv
 import io
+import re
+from html import unescape
 
 import frappe
 from frappe import _
-from frappe.utils import cint, flt
+from frappe.utils import cint, flt, strip_html
 
-from retail_store.pos.access import allow_add_product, parse_json, require_catalog
+from retail_store.pos.access import allow_add_product, can_edit_catalog, parse_json, require_catalog
+from retail_store.pos.pictures import get_images
 
 
 def _selling_price_list() -> str | None:
@@ -179,6 +182,7 @@ def list_products(filters=None, start: int = 0, limit: int = 50) -> dict:
 			"is_sales_item",
 			"creation",
 			"image",
+			"variant_of",
 			"_user_tags",
 		],
 		order_by="item_name asc",
@@ -190,6 +194,7 @@ def list_products(filters=None, start: int = 0, limit: int = 50) -> dict:
 			frappe.get_all("Item", filters=item_filters, or_filters=or_filters, pluck="name", limit=5000)
 		)
 	price_list = _selling_price_list()
+	images = get_images(rows)
 	out = []
 	for item in rows:
 		out.append(
@@ -197,6 +202,7 @@ def list_products(filters=None, start: int = 0, limit: int = 50) -> dict:
 				"name": item.name,
 				"item_code": item.item_code,
 				"item_name": item.item_name,
+				"image": images[item.name],
 				"brand": item.brand,
 				"supplier": _supplier(item.item_code),
 				"available_to_sell": _available(item.item_code),
@@ -259,6 +265,137 @@ def get_product(item_code: str) -> dict:
 		"tags": (item.get("_user_tags") or "").strip(","),
 		"allow_add_product": allow_add_product(),
 	}
+
+
+@frappe.whitelist()
+def get_product_page(item_code: str) -> dict:
+	"""Everything the product page shows: the product, its stock per store and all its variants."""
+	require_catalog()
+	if not frappe.db.exists("Item", item_code):
+		frappe.throw(_("Product {0} was not found.").format(frappe.bold(item_code)), frappe.DoesNotExistError)
+	item = frappe.get_doc("Item", item_code)
+	main = frappe.get_doc("Item", item.variant_of) if item.variant_of else item
+	variants = _variants(main.name) if cint(main.has_variants) else []
+	members = variants or [item]
+	codes = [row.name for row in members]
+	stores, stock = _stock_by_store(codes)
+	options = _variant_options(codes) if variants else {}
+	if variants:
+		members.sort(key=lambda row: [option["order"] for option in options.get(row.name, [])])
+
+	published = _published_item_codes()
+	price_list = _selling_price_list()
+	images = get_images([*members, item])
+	rows = [
+		{
+			"item_code": row.name,
+			"item_name": row.item_name,
+			"image": images[row.name],
+			"options": [{"name": o["name"], "value": o["value"]} for o in options.get(row.name, [])],
+			"retail_price": _retail_price(row.name, price_list),
+			"available_to_sell": sum(stock[row.name].values()),
+			"stock": [stock[row.name].get(store, 0) for store in stores],
+			"disabled": cint(row.disabled),
+		}
+		for row in members
+	]
+	return {
+		"item_code": item.name,
+		"item_name": item.item_name,
+		"main_name": main.item_name,
+		"image": images[item.name] or next((row["image"] for row in rows if row["image"]), None),
+		"description": _plain_text(item.description or main.description, (item.item_name, main.item_name, item.name)),
+		"item_group": item.item_group,
+		"brand": item.brand or main.brand,
+		"barcodes": [row.barcode for row in item.barcodes],
+		"suppliers": [
+			{"supplier": row.supplier, "supplier_part_no": row.supplier_part_no}
+			for row in (item.supplier_items or main.supplier_items)
+		],
+		"tags": [tag.strip() for tag in (item.get("_user_tags") or "").split(",") if tag.strip()],
+		"channels": _channels(item, published),
+		"created": str(item.creation)[:10],
+		"disabled": cint(item.disabled),
+		"has_variants": cint(item.has_variants),
+		"stores": stores,
+		"rows": rows,
+		"is_family": bool(variants),
+		"can_edit": can_edit_catalog(),
+	}
+
+
+def _variants(template: str) -> list[dict]:
+	return frappe.get_all(
+		"Item",
+		filters={"variant_of": template},
+		fields=["name", "item_name", "image", "variant_of", "disabled"],
+		order_by="item_name asc, name asc",
+		limit_page_length=0,
+	)
+
+
+def _variant_options(codes: list[str]) -> dict[str, list[dict]]:
+	"""{variant: its options}, each with the place of its value in the option's own list (S, M, L)."""
+	rows = frappe.get_all(
+		"Item Variant Attribute",
+		filters={"parent": ["in", codes], "parenttype": "Item"},
+		fields=["parent", "attribute", "attribute_value"],
+		order_by="parent, idx",
+		limit_page_length=0,
+	)
+	places = {
+		(value.parent, value.attribute_value): value.idx
+		for value in frappe.get_all(
+			"Item Attribute Value",
+			filters={"parent": ["in", list({row.attribute for row in rows}) or [""]]},
+			fields=["parent", "attribute_value", "idx"],
+			limit_page_length=0,
+		)
+	}
+	out = {}
+	for row in rows:
+		value = row.attribute_value or ""
+		place = places.get((row.attribute, value))
+		# Number options have no list of values, so they go by the number itself.
+		order = (0, place, value) if place is not None else (1, flt(value), value)
+		out.setdefault(row.parent, []).append({"name": row.attribute, "value": value, "order": order})
+	return out
+
+
+def _stock_by_store(codes: list[str]) -> tuple[list[str], dict[str, dict[str, float]]]:
+	"""(columns, {item: {column: quantity}}). Stock outside the stores goes under Other locations."""
+	stores = {}
+	for outlet in frappe.get_all(
+		"Store Outlets",
+		filters={"warehouse": ["is", "set"]},
+		fields=["name", "warehouse"],
+		order_by="name",
+		limit_page_length=0,
+	):
+		# Stores that share a warehouse share its stock: one column, so nothing is counted twice.
+		stores.setdefault(outlet.warehouse, []).append(outlet.name)
+	columns = [" / ".join(names) for names in stores.values()]
+	other = _("Other locations")
+	stock = {code: {} for code in codes}
+	for row in frappe.get_all(
+		"Bin",
+		filters={"item_code": ["in", codes], "actual_qty": ["!=", 0]},
+		fields=["item_code", "warehouse", "actual_qty"],
+		limit_page_length=0,
+	):
+		column = " / ".join(stores[row.warehouse]) if row.warehouse in stores else other
+		if column == other and other not in columns:
+			columns.append(other)
+		stock[row.item_code][column] = stock[row.item_code].get(column, 0) + flt(row.actual_qty)
+	return columns, stock
+
+
+def _plain_text(html: str | None, names) -> str:
+	"""The description as text, or nothing when it only repeats the product's name."""
+	text = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h[1-6]|tr)>", "\n", html or "")
+	text = unescape(strip_html(text)).replace("\xa0", " ")
+	text = re.sub(r"\n\s*\n+", "\n\n", "\n".join(line.strip() for line in text.splitlines())).strip()
+	return "" if text in {(name or "").strip() for name in names} else text
 
 
 @frappe.whitelist(methods=["POST"])

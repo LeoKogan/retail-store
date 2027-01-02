@@ -17,6 +17,7 @@ from frappe.utils import cint, flt
 
 from retail_store.pos.access import check_profile, require_till
 from retail_store.pos.payments import money
+from retail_store.pos.pictures import get_images_of
 
 SALE = "Sales Invoice"
 EXCHANGE_MODE = "Exchange Clearing"
@@ -168,6 +169,7 @@ def get_return_source(name: str, pos_profile: str) -> dict:
 	check_profile(pos_profile)
 	doc = _load_original(name)
 	left = check_returnable(doc)
+	images = get_images_of(row.item_code for row in doc.items)
 	return {
 		"name": doc.name,
 		"customer": doc.customer,
@@ -178,6 +180,7 @@ def get_return_source(name: str, pos_profile: str) -> dict:
 				"row": row.name,
 				"item_code": row.item_code,
 				"item_name": row.item_name,
+				"image": images.get(row.item_code),
 				"gift_card": row.get("retail_gift_card"),
 				"qty": flt(row.qty),
 				"returnable_qty": left[row.name],

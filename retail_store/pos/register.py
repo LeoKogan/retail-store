@@ -36,6 +36,7 @@ from retail_store.pos.line_pricing import require_item_prices
 from retail_store.pos.opening_status import opening_status, require_current_opening
 from retail_store.pos.pay_buttons import arrange
 from retail_store.pos.payments import cap_non_cash, change_due, money, remaining
+from retail_store.pos.pictures import get_images
 from retail_store.pos.tenders import check_payments, is_accepted, is_drawer_cash, receive_cash
 from retail_store.store_credit import get_mode_of_payment as store_credit_mode
 from retail_store.store_credit import get_till_credit, is_walk_in_customer
@@ -119,7 +120,7 @@ def _serialize_item(item_code: str, profile) -> dict:
 	item = frappe.db.get_value(
 		"Item",
 		item_code,
-		["name", "item_code", "item_name", "stock_uom", "image", "disabled", "is_sales_item", "has_batch_no", "has_serial_no"],
+		["name", "item_code", "item_name", "stock_uom", "image", "variant_of", "disabled", "is_sales_item", "has_batch_no", "has_serial_no"],
 		as_dict=True,
 	)
 	if not item:
@@ -129,7 +130,7 @@ def _serialize_item(item_code: str, profile) -> dict:
 		"item_code": item.item_code,
 		"item_name": item.item_name,
 		"stock_uom": item.stock_uom,
-		"image": item.image,
+		"image": get_images([item])[item.name],
 		"rate": rate,
 		"open_price": rate <= 0,  # the cashier types the price
 		"is_gift_card": item.item_code == get_gift_card_item(),

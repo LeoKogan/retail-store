@@ -139,7 +139,7 @@ body #rs-register .rs-page.rs-cash-page {
   border: 0;
   padding: 16px 0 8px;
 }
-.rs-web-pos .rs-cart { padding: 0; }
+body .rs-web-pos .rs-cart { padding: 0; }
 .rs-web-pos .rs-page { overflow-y: auto; }
 .rs-web-pos .rs-cart .customer { margin: 20px 20px 16px; }
 .rs-web-pos .rs-lines { padding: 0 20px; }

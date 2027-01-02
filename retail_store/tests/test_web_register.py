@@ -145,6 +145,18 @@ class TestWebRegister(IntegrationTestCase):
 
 	# A sale is the same document as on the desk till
 
+	def test_products_found_at_the_till_have_pictures(self):
+		frappe.set_user("Administrator")
+		frappe.db.set_value("Item", ITEM, "image", "/files/item.jpg")
+		# A variant without a picture shows its main product's.
+		frappe.db.set_value("Item", SMALL, {"image": None, "variant_of": frappe.db.get_value("Item", ITEM, "name")})
+		self.addCleanup(frappe.db.set_value, "Item", ITEM, "image", None)
+		self.addCleanup(frappe.db.set_value, "Item", SMALL, "variant_of", None)
+		frappe.set_user(CASHIER)
+		for code in (ITEM, SMALL):
+			self.assertEqual(register.get_item(code, self.profile)["image"], "/files/item.jpg")
+			self.assertEqual(register.search_items(code, self.profile)[0]["image"], "/files/item.jpg")
+
 	def test_sale_is_a_till_sales_invoice(self):
 		doc = self.sell(given=20)
 		self.assertEqual((1, 1, 1, "Paid", CASHIER), (doc.docstatus, doc.is_pos, doc.is_created_using_pos, doc.status, doc.owner))
