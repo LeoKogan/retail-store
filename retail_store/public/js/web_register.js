@@ -690,7 +690,7 @@
       '<section class="rs-pay-left">' +
         items.map((i) => '<div class="rs-total-row"><span>' + esc(i.qty) + ' &nbsp; ' + esc(i.item_name) + lineDiscountTag(i) + giftCardTag(i) + '</span><span>' + lineAmount(i) + '</span></div>').join("") +
         '<div class="rs-total-row"><span>Subtotal</span><span>' + money(subtotal) + '</span></div>' +
-        (discount ? '<div class="rs-total-row"><span>' + esc(c.title || "Discount") + '</span><span>−' + money(discount) + '</span></div>' : '') +
+        (discount ? '<div class="rs-total-row rs-discount-row"><span>' + esc(c.title || "Discount") + '</span><span>−' + money(discount) + '</span></div>' : '') +
         ((p.taxes || inv.taxes || []).map((t) => '<div class="rs-total-row"><span>' + esc(taxLabel(t)) + '</span><span>' + money(t.tax_amount) + '</span></div>').join("")) +
         '<div class="rs-total-row rs-grand-total"><span>Total</span><span>' + money(inv.grand_total || p.grand_total) + '</span></div>' +
         savingsLine({ items: items, discount_amount: discount }) +
@@ -1199,7 +1199,7 @@
     const amount = saleDiscount(p);
     if (!amount) return "";
     const title = state.cart.pricing_rule_title || (state.cart.coupon_code ? state.cart.coupon_code + " discount" : "Discount");
-    return '<div class="rs-total-row"><span>' + esc(title) + '</span><span>−' + money(amount) + '</span></div>';
+    return '<div class="rs-total-row rs-discount-row"><span>' + esc(title) + '</span><span>−' + money(amount) + '</span></div>';
   }
   function cashRoundingLine(p) {
     const adj = Number((p && p.rounding_adjustment) || 0);

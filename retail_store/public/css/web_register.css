@@ -483,7 +483,7 @@ body[data-path="register-display"] nav.navbar .container {
 .rs-line-discount-control .rs-seg button.active { color: var(--white, var(--fg-color)); }
 .rs-gift-number { display: block; color: var(--text-muted); }
 .rs-line-help { margin: 6px 0 10px; font-size: 12px; color: var(--text-muted); }
-.rs-line-discount { display: inline-block; margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--green-700, var(--text-color)); }
+.rs-line-discount { display: inline-block; margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--rs-discount); }
 .rs-line-amount { display: inline-flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
 .rs-original-price { color: var(--text-muted); font-size: 12px; font-weight: 400; }
 .rs-savings { color: var(--green-700, var(--text-color)); font-weight: 600; }
@@ -1160,6 +1160,15 @@ body #rs-register #cash-box .rs-cash-popup .rs-cash-badge { padding: 0 6px; font
 #rs-register .rs-total-row > :last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #rs-register .rs-grand-total { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--rs-border); font-size: 20px; font-weight: 700; }
 #rs-register .rs-pay { height: 60px; margin-top: 12px; font-size: 18px; }
+
+/* Discounts are red, on a product's line and in the totals. */
+#rs-register { --rs-discount: var(--red-700, #b42318); }
+[data-theme="dark"] #rs-register { --rs-discount: var(--red-400, #f97066); }
+#rs-register .rs-discount-row {
+  margin: 4px 0; padding: 6px 10px; border-radius: 6px; font-weight: 700; color: var(--rs-discount);
+  background: color-mix(in srgb, var(--rs-discount) 9%, transparent);
+}
+#rs-register .rs-line-discount { font-size: 13px; }
 
 /* Payment and the finished sale */
 #rs-register .rs-pay-screen { flex: 1 1 auto; min-height: 0; margin-top: 16px; }
