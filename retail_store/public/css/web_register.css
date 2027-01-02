@@ -483,7 +483,7 @@ body[data-path="register-display"] nav.navbar .container {
 .rs-line-discount-control .rs-seg button.active { color: var(--white, var(--fg-color)); }
 .rs-gift-number { display: block; color: var(--text-muted); }
 .rs-line-help { margin: 6px 0 10px; font-size: 12px; color: var(--text-muted); }
-.rs-line-discount { display: inline-block; margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--green-700, var(--text-color)); }
+.rs-line-discount { display: inline-block; margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--rs-discount); }
 .rs-line-amount { display: inline-flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
 .rs-original-price { color: var(--text-muted); font-size: 12px; font-weight: 400; }
 .rs-savings { color: var(--green-700, var(--text-color)); font-weight: 600; }
@@ -975,6 +975,8 @@ body #rs-register #cash-box .rs-cash-popup .rs-cash-badge { padding: 0 6px; font
 
 
 #rs-register .rs-register-head .rs-link { margin-left: 10px; font-size: 13px; }
+#rs-register .rs-register-head #sell-gift-card { min-height: 32px; margin-left: 10px; padding: 4px 14px; font-size: 13px; white-space: nowrap; }
+#rs-register .rs-register-head:has(#sell-gift-card) { flex-wrap: wrap; }
 #rs-register #cash-box .rs-cash-popup .rs-cash-header small { margin-left: 4px; }
 
 /* Receipt slip: 80 mm printer. */
@@ -1160,6 +1162,34 @@ body #rs-register #cash-box .rs-cash-popup .rs-cash-badge { padding: 0 6px; font
 #rs-register .rs-total-row > :last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #rs-register .rs-grand-total { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--rs-border); font-size: 20px; font-weight: 700; }
 #rs-register .rs-pay { height: 60px; margin-top: 12px; font-size: 18px; }
+
+/* Discounts are red, on a product's line and in the totals. */
+#rs-register, #rs-display { --rs-discount: var(--red-700, var(--text-color)); }
+[data-theme="dark"] :is(#rs-register, #rs-display) { --rs-discount: var(--red-400, var(--text-color)); }
+:is(#rs-register, #rs-display) .rs-discount-row {
+  margin: 4px 0; padding: 6px 10px; border-radius: 6px; font-weight: 700; color: var(--rs-discount);
+  background: color-mix(in srgb, var(--rs-discount) 9%, transparent);
+}
+#rs-register .rs-line-discount { font-size: 13px; }
+
+/* The customer's screen: picture, name and SKU, with discounts in red */
+#rs-display .rs-display-qty { width: 1%; white-space: nowrap; }
+#rs-display .rs-display-item { display: flex; align-items: center; gap: 16px; }
+#rs-display .rs-thumb { width: 64px; height: 64px; }
+#rs-display .rs-thumb-empty { background: var(--subtle-fg); }
+#rs-display .rs-display-name { font-weight: 600; overflow-wrap: anywhere; }
+#rs-display .rs-display-sku { color: var(--text-muted); font-size: 14px; overflow-wrap: anywhere; }
+#rs-display .rs-display-promo { margin-top: 2px; color: var(--rs-discount); font-size: 15px; font-weight: 700; }
+#rs-display td:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#rs-display .rs-original-price { display: block; font-size: 15px; }
+#rs-display .rs-display-price { color: var(--rs-discount); font-weight: 700; }
+#rs-display .rs-display-totals { margin-top: 16px; padding: 0 24px; font-size: 18px; }
+#rs-display .rs-total-row { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; }
+#rs-display .rs-discount-row { margin: 4px -10px; padding: 6px 10px; }
+@media (max-width: 600px) {
+  #rs-display .rs-display-item { gap: 10px; }
+  #rs-display .rs-thumb { width: 44px; height: 44px; }
+}
 
 /* Payment and the finished sale */
 #rs-register .rs-pay-screen { flex: 1 1 auto; min-height: 0; margin-top: 16px; }
