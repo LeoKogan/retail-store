@@ -37,7 +37,7 @@ from retail_store.pos.opening_status import opening_status, require_current_open
 from retail_store.pos.item_search import find_exact, find_items
 from retail_store.pos.pay_buttons import arrange, is_cheque
 from retail_store.pos.payments import cap_non_cash, change_due, money, remaining
-from retail_store.pos.pictures import get_images
+from retail_store.pos.pictures import get_images, get_images_of
 from retail_store.pos.tenders import check_payments, is_accepted, is_drawer_cash, receive_cash
 from retail_store.store_credit import get_mode_of_payment as store_credit_mode
 from retail_store.store_credit import get_till_credit, is_walk_in_customer
@@ -153,7 +153,18 @@ def _quick_tiles() -> list[dict]:
 
 
 def _publish_display(pos_profile: str, payload: dict) -> None:
-	frappe.cache().set_value(f"{DISPLAY_KEY}:{pos_profile}", payload)
+	frappe.cache().set_value(f"{DISPLAY_KEY}:{pos_profile}", _with_display_details(payload))
+
+
+def _with_display_details(payload: dict) -> dict:
+	"""The sale with each product's picture and the discount's name, for the customer's screen."""
+	images = get_images_of(row["item_code"] for row in payload.get("items") or [])
+	rule = payload.get("pricing_rule")
+	return {
+		**payload,
+		"items": [{**row, "image": images.get(row["item_code"])} for row in payload.get("items") or []],
+		"discount_title": (frappe.db.get_value("Pricing Rule", rule, "title") or rule) if rule else None,
+	}
 
 
 def _display_pricing(doc):
