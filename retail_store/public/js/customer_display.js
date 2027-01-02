@@ -45,6 +45,21 @@
       <td>${off ? `<s class="rs-original-price">${money(off.original)}</s><span class="rs-display-price">${money(i.amount)}</span>` : money(i.amount)}</td>
     </tr>`;
   }
+  // "GST @ 5.0" reads "GST 5%", as on the register.
+  function taxLabel(t) {
+    const name = String(t.description || "").trim();
+    const rate = Number(t.rate);
+    if (!rate) return name || "Tax";
+    const plain = name.replace(/\s*(?:@|\(|,|-)?\s*(\d+(?:\.\d+)?)\s*%?\s*\)?$/, (all, n) => (Number(n) === rate ? "" : all));
+    return (plain || "Tax") + " " + rate + "%";
+  }
+  function customerHtml(cart) {
+    if (cart.has_customer) {
+      const name = cart.customer_first_name;
+      return `<p class="rs-display-customer">${name ? "Hi, " + esc(name) + "!" : "You’re on this sale."}</p>`;
+    }
+    return cart.can_join ? '<p class="rs-display-customer"><button type="button" class="rs-btn primary" id="rs-join-open">Add me to this sale</button></p>' : "";
+  }
   function totalsHtml(cart, items) {
     if (!items.length) return "";
     const discount = Number(cart.display_discount_amount != null ? cart.display_discount_amount : cart.discount_amount) || 0;
@@ -53,7 +68,7 @@
     return '<div class="rs-display-totals">' +
       row("Subtotal", money(items.reduce((sum, i) => sum + (Number(i.amount) || 0), 0))) +
       (discount > 0 ? row(title, "−" + money(discount), " rs-discount-row") : "") +
-      (cart.taxes || []).filter((t) => Number(t.tax_amount)).map((t) => row(t.description, money(t.tax_amount))).join("") +
+      (cart.taxes || []).filter((t) => Number(t.tax_amount)).map((t) => row(taxLabel(t), money(t.tax_amount))).join("") +
       "</div>";
   }
   let shown = null;
@@ -66,6 +81,12 @@
   let boot = null;
   let timer = null;
   let chosen = null;
+  let current = null;
+  const joinHost = document.getElementById("rs-display-join");
+  const join = window.rsCustomerJoin && joinHost ? window.rsCustomerJoin(joinHost, { call, esc, joined: () => tick() }) : null;
+  root.addEventListener("click", (e) => {
+    if (join && current && e.target.closest("#rs-join-open")) join.open(current);
+  });
   // The register chosen on this computer's register page.
   function registerChoice() {
     return localStorage.getItem("rs-register-choice") || "{}";
@@ -83,9 +104,11 @@
         ? await call("retail_store.pos.register.get_customer_display", { pos_profile: boot.pos_profile })
         : { items: [] };
       const items = cart.items || [];
+      current = { pos_profile: boot.pos_profile, sale_key: cart.sale_key };
+      if (join) join.update(cart.sale_key, cart.can_join);
       show(`
         <h1>${esc(boot.company_name || "Sale")}</h1>
-        <p>${esc(cart.customer_name)}</p>
+        ${customerHtml(cart)}
         <table class="rs-table">
           <thead><tr><th>Qty</th><th>Item</th><th>Amount</th></tr></thead>
           <tbody>

@@ -4,6 +4,7 @@
   function isDeskUser() { return /(?:^|;\s*)system_user=yes/.test(document.cookie); }
   function add() {
     if (!isDeskUser() || document.querySelector(".rs-switch")) return;
+    if (document.getElementById("rs-display")) return; // the customer display faces the customer
     var a = document.createElement("a");
     a.className = "rs-switch rs-switch-web";
     a.href = "/app";

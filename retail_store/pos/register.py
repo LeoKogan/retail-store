@@ -152,18 +152,26 @@ def _quick_tiles() -> list[dict]:
 	return rows
 
 
-def _publish_display(pos_profile: str, payload: dict) -> None:
-	frappe.cache().set_value(f"{DISPLAY_KEY}:{pos_profile}", _with_display_details(payload))
+def _publish_display(pos_profile: str, payload: dict, sale_key: str | None = None) -> None:
+	from retail_store.pos.customer_join import forget
+
+	shown = _with_display_details(payload, sale_key)
+	if not shown["can_join"]:
+		forget(pos_profile, sale_key)  # the register has the customer, or can't take one any more
+	frappe.cache().set_value(f"{DISPLAY_KEY}:{pos_profile}", shown)
 
 
-def _with_display_details(payload: dict) -> dict:
+def _with_display_details(payload: dict, sale_key: str | None = None) -> dict:
 	"""The sale with each product's picture and the discount's name, for the customer's screen."""
 	images = get_images_of(row["item_code"] for row in payload.get("items") or [])
 	# A line can hold the SKU in other letter case than the product does.
 	images = {code.lower(): image for code, image in images.items()}
 	rule = payload.get("pricing_rule")
+	from retail_store.pos.customer_join import display_customer
+
 	return {
 		**payload,
+		**display_customer(payload, sale_key),
 		"items": [{**row, "image": images.get(row["item_code"].lower())} for row in payload.get("items") or []],
 		"discount_title": (frappe.db.get_value("Pricing Rule", rule, "title") or rule) if rule else None,
 	}
@@ -301,7 +309,10 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 		frappe.throw(_("Set a walk-in Customer on the POS Profile, or add a customer to the sale."))
 
 	doc.customer = customer
-	doc.customer_group = frappe.db.get_value("Customer", customer, "customer_group")
+	# A saved sale can get another customer, and ERPNext only fills in a name that is missing.
+	doc.customer_name, doc.customer_group = frappe.db.get_value(
+		"Customer", customer, ["customer_name", "customer_group"]
+	) or (None, None)
 	doc.company = profile.company
 	doc.pos_profile = profile.name
 	doc.is_pos = 1
@@ -727,7 +738,7 @@ def price_cart(cart=None) -> dict:
 		exchange["applied"] = payload.get("exchange_credit") or 0
 		exchange["refund"] = money(exchange["credit"] - exchange["applied"])
 		payload["exchange"] = exchange
-	_publish_display(data["pos_profile"], payload)
+	_publish_display(data["pos_profile"], payload, data.get("sale_key"))
 	return payload
 
 
@@ -836,7 +847,7 @@ def retrieve_sale(name: str, device_id: str | None = None) -> dict:
 				"amount": opened.amount,
 				"timeout_seconds": timeout_seconds(),
 			}
-	_publish_display(doc.pos_profile, payload)
+	_publish_display(doc.pos_profile, payload, (payload["cart"] or {}).get("sale_key"))
 	return payload
 
 
@@ -973,7 +984,7 @@ def take_payment(cart=None, tender=None) -> dict:
 	doc.save()
 	payload = _invoice_payload(doc)
 	payload["settled"] = payload["remaining"] == 0
-	_publish_display(data["pos_profile"], payload)
+	_publish_display(data["pos_profile"], payload, data.get("sale_key"))
 	return payload
 
 
@@ -994,7 +1005,7 @@ def submit_sale(cart=None, on_account: int | str = 0) -> dict:
 		result = submit_exchange(data, shift)
 	else:
 		result = _finish_sale(_build_invoice(data, draft_name=data.get("name")), shift)
-	_publish_display(data["pos_profile"], {"items": [], "grand_total": 0, "item_count": 0, "customer_name": None})
+	_publish_display(data["pos_profile"], {"items": [], "grand_total": 0, "item_count": 0})
 	return result
 
 
@@ -1273,15 +1284,26 @@ def process_return(doctype: str, name: str, pos_profile: str) -> dict:
 	return {"doctype": ret.doctype, "name": ret.name, "grand_total": ret.grand_total}
 
 
-@frappe.whitelist()
-def get_customer_display(pos_profile: str) -> dict:
-	require_till()
-	check_profile(pos_profile)
+def shown_sale(pos_profile: str) -> dict:
 	return frappe.cache().get_value(f"{DISPLAY_KEY}:{pos_profile}") or {
 		"items": [],
 		"grand_total": 0,
 		"item_count": 0,
 	}
+
+
+@frappe.whitelist()
+def get_customer_display(pos_profile: str) -> dict:
+	from retail_store.pos.customer_join import first_name_of, waiting
+
+	require_till()
+	check_profile(pos_profile)
+	shown = shown_sale(pos_profile)
+	joining = waiting(pos_profile, shown.get("sale_key"))
+	if joining:
+		# The register takes a moment to pick up a customer who added themselves.
+		shown = {**shown, "has_customer": True, "customer_first_name": first_name_of(joining), "can_join": False}
+	return shown
 
 
 @frappe.whitelist()
