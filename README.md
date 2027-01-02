@@ -287,8 +287,11 @@ field.
 ## Tests
 
 \`\`\`bash
-python3 -m unittest discover -s retail/tests -t .   # no site needed
+python3 -m unittest discover -s retail_store/tests -t .   # no site needed
+bench --site <site> run-tests --module retail_store.tests.test_web_register   # one file on a site
 \`\`\`
+
+GitHub runs both kinds on every pull request, on a new ERPNext v16 site. See .github/workflows/ci.yml.
 
 ## Contributing
 
