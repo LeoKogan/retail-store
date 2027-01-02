@@ -78,6 +78,7 @@ fixtures = [
                     "Sales Invoice-retail_manual_discount_percentage",
                     "Sales Invoice-retail_manual_discount_amount",
                     "Sales Invoice Item-retail_line_note",
+                    "Sales Invoice Item-retail_gift_card",
                     "POS Profile-retail_hidden_payment_modes",
                     "Sales Invoice Payment-gift_card",
                     "Sales Invoice-retail_discount_log",
@@ -294,22 +295,29 @@ doc_events = {
     },
     # Store credit spent and refunded on till invoices. See retail_store/store_credit.py.
     ("POS Invoice", "Sales Invoice"): {
-        "before_validate": "retail_store.pos.line_pricing.restore_line_prices",
+        "before_validate": [
+            "retail_store.pos.gift_card_sales.prepare_rows",
+            "retail_store.pos.line_pricing.restore_line_prices",
+        ],
         "validate": [
             "retail_store.backfill.validate_invoice",  # past sales from another system
             "retail_store.store_credit.validate_invoice",
             "retail_store.pos.walk_in.skip_loyalty_points",
             "retail_store.pos.discounts.validate_invoice",  # discount limit per role
             "retail_store.pos.gift_cards.validate_invoice",
+            "retail_store.pos.gift_card_sales.validate_invoice",
             "retail_store.pos.register_discounts.validate_selected_discount",
         ],
         "on_submit": [
             "retail_store.store_credit.on_submit_invoice",
             "retail_store.pos.gift_cards.on_submit_invoice",
+            "retail_store.pos.gift_card_sales.on_submit_invoice",
         ],
+        "before_cancel": "retail_store.pos.gift_card_sales.before_cancel_invoice",
         "on_cancel": [
             "retail_store.store_credit.on_cancel_invoice",
             "retail_store.pos.gift_cards.on_cancel_invoice",
+            "retail_store.pos.gift_card_sales.on_cancel_invoice",
         ],
     },
     "Payment Entry": {

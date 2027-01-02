@@ -14,7 +14,7 @@ except ImportError as error:
 from frappe.utils import add_to_date, flt, now, today
 
 from retail_store import store_credit
-from retail_store.pos import cash, cash_rounding, close_preview, customer, exchange, gift_cards, layaway, register, till_cash
+from retail_store.pos import cash, cash_rounding, close_preview, customer, exchange, gift_card_sales, gift_cards, layaway, register, till_cash
 from retail_store.pos.gift_card_setup import set_up_gift_cards
 from retail_store.pos.permissions import grant_till_rights
 from retail_store.store_credit_setup import set_up_store_credit
@@ -41,6 +41,7 @@ class TestWebRegister(IntegrationTestCase):
 				"store_credit_mode_of_payment": None,
 				"store_credit_offset_account": None,
 				"gift_card_mode_of_payment": None,
+				"gift_card_item": None,
 				"expired_gift_card_mode_of_payment": None,
 			},
 		)
@@ -241,6 +242,151 @@ class TestWebRegister(IntegrationTestCase):
 		refund = frappe.get_doc("Sales Invoice", register.process_return("Sales Invoice", sale, self.profile)["name"])
 		refund.submit()
 		self.assertEqual(50, gift_cards.get_balance(card))
+
+	# Selling gift cards
+
+	def gift_cart(self, *amounts, items=(), **values):
+		lines = [
+			{"item_code": "GIFT-CARD", "gift_card": "GC-" + frappe.generate_hash(length=8), "qty": 1, "rate": amount}
+			for amount in amounts
+		]
+		return self.cart(items=[*items, *lines], **values)
+
+	def gift_account(self):
+		return frappe.db.get_value("Mode of Payment Account", {"parent": "Gift Card", "company": COMPANY}, "default_account")
+
+	def card(self, code):
+		return frappe.db.get_value("Gift Card", {"card_code": code}, ["name", "status", "current_balance", "company"], as_dict=True)
+
+	def test_selling_a_gift_card_owes_it_to_the_customer(self):
+		cart = self.gift_cart(50)
+		code = cart["items"][0]["gift_card"]
+		self.pay(cart, "Cash", 20)
+		self.assertIsNone(self.card(code))  # not paid yet
+		self.pay(cart, "Cash", 30)
+		sale = frappe.get_doc("Sales Invoice", register.submit_sale(cart)["name"])
+		self.assertEqual(("Active", 50), (self.card(code).status, gift_cards.get_balance(code)))
+		self.assertEqual({self.cash_account: 50, self.gift_account(): -50}, {k: v for k, v in self.ledger(sale.name).items() if v})
+		self.assertIn(code, frappe.render_template("retail_store/templates/print/pos_receipt.html", {"doc": sale}))
+
+		spend = self.cart()
+		self.assertTrue(self.pay(spend, "Gift Card", 10.02, gift_card=code)["settled"])
+		spent = register.submit_sale(spend)["name"]
+		self.assertEqual(10.02, self.ledger(spent)[self.gift_account()])
+		self.assertEqual(39.98, gift_cards.get_balance(code))
+
+	def test_a_gift_card_has_no_tax_beside_taxed_goods(self):
+		frappe.set_user("Administrator")
+		gst = frappe.get_doc(
+			doctype="Account", account_name="Gift Test GST", company=COMPANY, account_type="Tax",
+			parent_account=frappe.db.get_value("Account", {"company": COMPANY, "root_type": "Liability", "is_group": 1, "account_name": "Duties and Taxes"}),
+		).insert().name
+		tax = frappe.get_doc(
+			doctype="Sales Taxes and Charges Template", title="Gift Test GST", company=COMPANY,
+			taxes=[{"charge_type": "On Net Total", "account_head": gst, "description": "GST", "rate": 5}],
+		).insert().name
+		frappe.db.set_value("POS Profile", self.profile, "taxes_and_charges", tax)
+		frappe.clear_document_cache("POS Profile", self.profile)
+		self.addCleanup(frappe.clear_document_cache, "POS Profile", self.profile)
+		self.addCleanup(frappe.db.set_value, "POS Profile", self.profile, "taxes_and_charges", None)
+		frappe.set_user(CASHIER)
+		cart = self.gift_cart(100, items=self.cart()["items"])
+		self.assertEqual(110.52, register.price_cart(cart)["grand_total"])
+		self.pay(cart, "Cash", 110.50)
+		sale = frappe.get_doc("Sales Invoice", register.submit_sale(cart)["name"])
+		ledger = self.ledger(sale.name)
+		self.assertEqual((-0.50, -100), (ledger[gst], ledger[self.gift_account()]))
+
+		from retail_store import goals, sales
+		from retail_store.sales_reports import _invoice_rows
+
+		row = next(r for r in sales.get_till_invoices(today()) if r.name == sale.name)
+		self.assertEqual(10.02, row.base_net_total)
+		self.assertEqual(10.02, next(r for r in _invoice_rows("Sales Invoice", today(), today()) if r.name == sale.name).base_net_total)
+		outlet = frappe._dict(name="No Such Outlet", warehouse=self.warehouse)
+		goods = frappe.get_all("Sales Invoice Item", filters={"warehouse": self.warehouse, "docstatus": 1, "item_code": ("!=", "GIFT-CARD")}, pluck="base_net_amount")
+		self.assertEqual(flt(sum(goods), 2), goals.get_store_sales(outlet, today()))
+
+	def test_gift_card_sales_that_are_refused(self):
+		refused = lambda text, step, *args: self.assertRaisesRegex(frappe.ValidationError, text, step, *args)
+		cart = self.gift_cart(50)
+		line = cart["items"][0]
+		refused("number of the gift card", register.price_cart, self.cart(items=[{**line, "gift_card": ""}]))
+		refused("letters, digits", register.price_cart, self.cart(items=[{**line, "gift_card": "<b>1234"}]))
+		refused("line of its own", register.price_cart, self.cart(items=[{**line, "qty": 2}]))
+		refused("twice", register.price_cart, self.cart(items=[line, line]))
+		refused("discounted", register.price_cart, {**cart, "additional_discount_percentage": 10})
+		refused("discounted", register.price_cart, {**cart, "items": [line, *self.cart()["items"]], "discount_amount": 2})
+		refused("on account", register.submit_sale, {**cart, "customer": self.customer}, 1)
+		refused("on layaway", layaway.create_layaway, self.profile, self.customer, [line])
+		# A line discount sent by a changed page is ignored.
+		priced = register.price_cart(self.cart(items=[{**line, "line_edited": 1, "discount_percentage": 50}]))
+		self.assertEqual(50, priced["grand_total"])
+
+		self.pay(cart, "Cash", 50)
+		register.submit_sale(cart)
+		refused("already sold", register.price_cart, self.cart(items=[line]))
+		refused("already sold", gift_card_sales.check_new_card, line["gift_card"], COMPANY)
+		pay_by_card = lambda cart, amount: self.pay(cart, "Gift Card", amount, gift_card=line["gift_card"])
+		refused("another gift card", pay_by_card, self.gift_cart(20), 20)
+		other = self.gift_cart(20, items=self.cart()["items"])
+		self.pay(other, "Gift Card", 10.02, gift_card=line["gift_card"])
+		refused("another gift card", pay_by_card, other, 5)
+
+	def test_an_unused_gift_card_can_be_returned_and_sold_again(self):
+		cart = self.gift_cart(50)
+		code = cart["items"][0]["gift_card"]
+		self.pay(cart, "Cash", 50)
+		sale = frappe.get_doc("Sales Invoice", register.submit_sale(cart)["name"])
+		ret = register.submit_sale(self.returning(sale))["name"]
+		self.assertEqual(("Cancelled", 0), (self.card(code).status, gift_cards.get_balance(code)))
+		self.assertEqual((50, -50), (self.ledger(ret)[self.gift_account()], self.ledger(ret)[self.cash_account]))
+
+		again = self.cart(items=[{**cart["items"][0], "rate": 30}])
+		self.pay(again, "Cash", 30)
+		sale = frappe.get_doc("Sales Invoice", register.submit_sale(again)["name"])
+		self.assertEqual(("Active", 30), (self.card(code).status, gift_cards.get_balance(code)))
+
+		spend = self.cart()
+		self.pay(spend, "Gift Card", 10.02, gift_card=code)
+		register.submit_sale(spend)
+		self.assertRaisesRegex(frappe.ValidationError, "can't be taken back", register.submit_sale, self.returning(sale))
+		frappe.set_user("Administrator")
+		self.assertRaisesRegex(frappe.ValidationError, "can't be taken back", frappe.get_doc("Sales Invoice", sale.name).cancel)
+
+	def test_cancelling_takes_the_card_back(self):
+		cart = self.gift_cart(50)
+		code = cart["items"][0]["gift_card"]
+		self.pay(cart, "Cash", 50)
+		sale = frappe.get_doc("Sales Invoice", register.submit_sale(cart)["name"])
+		ret = register.submit_sale(self.returning(sale))["name"]
+		frappe.set_user("Administrator")
+		frappe.get_doc("Sales Invoice", ret).cancel()
+		self.assertEqual(("Active", 50), (self.card(code).status, gift_cards.get_balance(code)))
+		frappe.get_doc("Sales Invoice", sale.name).cancel()
+		self.assertEqual(("Cancelled", 0), (self.card(code).status, gift_cards.get_balance(code)))
+
+	def test_a_gift_card_earns_no_loyalty_points(self):
+		from retail_store import loyalty
+
+		cart = self.gift_cart(50, items=self.cart()["items"], customer=self.customer)
+		self.pay(cart, "Cash", 60)
+		name = register.submit_sale(cart)["name"]
+		entry = frappe._dict(invoice_type="Sales Invoice", invoice=name, loyalty_points=60, precision=lambda field: 2)
+		loyalty.earn_on_pre_tax_amount(entry)
+		self.assertEqual((10.02, 10), (entry.purchase_amount, entry.loyalty_points))
+
+	def test_a_sale_paid_by_gift_card_can_be_cancelled(self):
+		cart = self.gift_cart(50)
+		code = cart["items"][0]["gift_card"]
+		self.pay(cart, "Cash", 50)
+		register.submit_sale(cart)
+		spend = self.cart()
+		self.pay(spend, "Gift Card", 10.02, gift_card=code)
+		name = register.submit_sale(spend)["name"]
+		frappe.set_user("Administrator")
+		frappe.get_doc("Sales Invoice", name).cancel()
+		self.assertEqual(50, gift_cards.get_balance(code))
 
 	# Return
 

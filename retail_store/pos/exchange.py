@@ -178,6 +178,7 @@ def get_return_source(name: str, pos_profile: str) -> dict:
 				"row": row.name,
 				"item_code": row.item_code,
 				"item_name": row.item_name,
+				"gift_card": row.get("retail_gift_card"),
 				"qty": flt(row.qty),
 				"returnable_qty": left[row.name],
 				"rate": row.rate,

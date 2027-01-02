@@ -437,6 +437,18 @@
   "doctype": "Custom Field"
  },
  {
+  "name": "Sales Invoice Item-retail_gift_card",
+  "dt": "Sales Invoice Item",
+  "module": "Retail Store",
+  "label": "Gift Card Sold",
+  "fieldname": "retail_gift_card",
+  "fieldtype": "Data",
+  "insert_after": "retail_line_note",
+  "read_only": 1,
+  "search_index": 1,
+  "doctype": "Custom Field"
+ },
+ {
   "name": "POS Profile-retail_hidden_payment_modes",
   "dt": "POS Profile",
   "module": "Retail Store",

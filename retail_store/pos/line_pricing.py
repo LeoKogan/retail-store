@@ -119,7 +119,7 @@ def apply_lines(prepared):
 	for item, values in prepared:
 		current_percent = flt(item.get("discount_percentage"))
 		# A pricing rule that gives a larger discount on this line remains in effect.
-		if item.get("pricing_rules") and item.get("pricing_rules") not in ("[]", ""):
+		if not item.get("retail_gift_card") and item.get("pricing_rules") and item.get("pricing_rules") not in ("[]", ""):
 			list_rate = flt(values["price_list_rate"])
 			current_rate = flt(item.get("rate"))
 			if current_percent and current_rate < values["rate"] and current_rate >= 0:

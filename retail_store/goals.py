@@ -44,6 +44,8 @@ def get_last_years_target(outlet, date):
 
 def get_store_sales(outlet, date):
 	"""Sales before tax, less returns: as recorded for the day, or else from the invoices."""
+	from retail_store.pos.gift_card_sales import without_gift_cards
+
 	recorded = frappe.db.get_value(
 		"Store Sales Targets", {"outlet_name": outlet.name, "sales_target_date": date}, "actual_sales"
 	)
@@ -53,7 +55,7 @@ def get_store_sales(outlet, date):
 	# By warehouse, because sales from before the till was used have no register.
 	invoice = frappe.qb.DocType("Sales Invoice")
 	item = frappe.qb.DocType("Sales Invoice Item")
-	amounts = (
+	query = (
 		frappe.qb.from_(item)
 		.join(invoice)
 		.on(invoice.name == item.parent)
@@ -62,7 +64,8 @@ def get_store_sales(outlet, date):
 		.where(invoice.is_opening != "Yes")
 		.where(invoice.posting_date == date)
 		.where(item.warehouse == outlet.warehouse)
-	).run(pluck=True)
+	)
+	amounts = without_gift_cards(query, item).run(pluck=True)
 	return flt(sum(flt(amount) for amount in amounts), 2)
 
 
@@ -222,9 +225,11 @@ def get_store_warehouses():
 
 def get_other_sales_last_year(date):
 	"""Everything invoiced that get_store_sales doesn't count for a store."""
+	from retail_store.pos.gift_card_sales import without_gift_cards
+
 	invoice = frappe.qb.DocType("Sales Invoice")
 	item = frappe.qb.DocType("Sales Invoice Item")
-	rows = (
+	query = (
 		frappe.qb.from_(item)
 		.join(invoice)
 		.on(invoice.name == item.parent)
@@ -233,17 +238,20 @@ def get_other_sales_last_year(date):
 		.where(invoice.is_opening != "Yes")
 		.where(invoice.company.isin(get_store_companies()))
 		.where(invoice.posting_date == date)
-	).run(as_dict=True)
+	)
+	rows = without_gift_cards(query, item).run(as_dict=True)
 	stores = set(get_store_warehouses())
 	return flt(sum(flt(row.base_net_amount) for row in rows if row.warehouse not in stores), 2)
 
 
 def get_other_sales(date):
 	"""Everything invoiced that sales.py doesn't count for a store."""
+	from retail_store.pos.gift_card_sales import without_gift_cards
+
 	invoice = frappe.qb.DocType("Sales Invoice")
 	item = frappe.qb.DocType("Sales Invoice Item")
 	profile = frappe.qb.DocType("POS Profile")
-	rows = (
+	query = (
 		frappe.qb.from_(item)
 		.join(invoice)
 		.on(invoice.name == item.parent)
@@ -262,7 +270,8 @@ def get_other_sales(date):
 		.where(invoice.is_opening != "Yes")
 		.where(invoice.company.isin(get_store_companies()))
 		.where(invoice.posting_date == date)
-	).run(as_dict=True)
+	)
+	rows = without_gift_cards(query, item).run(as_dict=True)
 	return add_up_other_sales(rows, set(get_store_warehouses()))
 
 
