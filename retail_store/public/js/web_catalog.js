@@ -21,7 +21,7 @@
     url.searchParams.set("page", "products");
     history.replaceState(history.state, "", url.pathname + url.search + url.hash);
   }
-  const state = { page: pages.includes(requested) ? requested : "products", boot: null, product: new URLSearchParams(location.search).get("product") || "", filters: { channel_status: "Active" }, rows: [], scroll: [0, 0], request: 0 };
+  const state = { page: pages.includes(requested) ? requested : "products", boot: null, product: new URLSearchParams(location.search).get("product") || "", filters: { channel_status: "Active" }, rows: [], start: 0, limit: 50, scroll: [0, 0], request: 0 };
 
   async function call(method, args) {
     const res = await fetch("/api/method/" + method, {
@@ -170,8 +170,10 @@
   }
 
   async function productsPage() {
-    const data = await call("retail_store.pos.catalog.list_products", { filters: state.filters, limit: 100 });
+    const data = await call("retail_store.pos.catalog.list_products", { filters: state.filters, start: state.start, limit: state.limit });
     state.rows = data.rows || [];
+    state.start = data.start;
+    const last = data.start + state.rows.length;
     const b = state.boot;
     const addDisabled = !data.allow_add_product;
     return `
@@ -196,7 +198,7 @@
         <button class="btn" id="clear-filters">Clear filters</button>
         <button class="btn primary" id="search-btn">Search</button>
       </div>
-      <div class="row-actions"><span>Displaying ${state.rows.length} products</span><button class="btn" id="export-btn">Export list</button></div>
+      <div class="row-actions" id="products-top"><button class="btn" id="export-btn">Export list</button></div>
       <div class="rs-table-scroll"><table>
         <thead><tr><th></th><th>Product</th><th>Brand</th><th>Supplier</th><th>Available to sell</th><th>Retail price</th><th>Channels</th><th>Created</th><th></th></tr></thead>
         <tbody>
@@ -209,7 +211,16 @@
             <td><button class="btn edit-item" data-sku="${esc(r.item_code)}">Edit</button></td>
           </tr>`).join("")}
         </tbody>
-      </table></div>`;
+      </table></div>
+      <div class="supplier-pagination">
+        <span role="status">${data.total ? `Showing ${quantity(data.start + 1)}–${quantity(last)} of ${quantity(data.total)} products` : "No products match these filters."}</span>
+        <div class="row-actions">
+          <label for="products-limit" class="supplier-inline-label">Rows per page</label>
+          <select id="products-limit">${[25, 50, 100].map((n) => `<option ${n === state.limit ? "selected" : ""}>${n}</option>`).join("")}</select>
+          <button type="button" class="btn" id="products-prev" ${data.start <= 0 ? "disabled" : ""}>Previous</button>
+          <button type="button" class="btn" id="products-next" ${last >= data.total ? "disabled" : ""}>Next</button>
+        </div>
+      </div>`;
   }
 
   async function promotionsPage() {
@@ -496,10 +507,22 @@
         supplier: val("#f-sup"), brand: val("#f-brand"), channel_status: val("#f-status") || "Active",
         channel: val("#f-channel"), purchase_order: val("#f-po"),
       };
+      state.start = 0;
       render();
     };
     const clear = root.querySelector("#clear-filters");
-    if (clear) clear.onclick = () => { state.filters = { channel_status: "Active" }; render(); };
+    if (clear) clear.onclick = () => { state.filters = { channel_status: "Active" }; state.start = 0; render(); };
+    if (root.querySelector("#products-limit")) {
+      const show = async (change) => {
+        Object.assign(state, change);
+        await render();
+        const top = root.querySelector("#products-top");
+        if (top) top.scrollIntoView();
+      };
+      root.querySelector("#products-limit").onchange = (e) => show({ limit: Number(e.target.value), start: 0 });
+      root.querySelector("#products-prev").onclick = () => show({ start: Math.max(0, state.start - state.limit) });
+      root.querySelector("#products-next").onclick = () => show({ start: state.start + state.limit });
+    }
     const exp = root.querySelector("#export-btn");
     if (exp) exp.onclick = async () => {
       const data = await call("retail_store.pos.catalog.export_products", { filters: state.filters });

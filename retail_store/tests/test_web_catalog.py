@@ -77,6 +77,18 @@ class TestWebCatalog(IntegrationTestCase):
 			rows, {"ZZ-SHIRT-L": "/files/large.jpg", "ZZ-SHIRT-S": "/files/main.jpg", "ZZ-SHIRT-M": "/files/main.jpg"}
 		)
 
+	def test_products_list_has_pages(self):
+		from retail_store.pos.catalog import list_products
+
+		for number in range(5):
+			self.make_item(f"ZZ-PAGE-{number}", item_name="ZZ Same name")
+		page = lambda start: list_products({"search": "ZZ-PAGE"}, start=start, limit=2)
+		codes = [row["item_code"] for start in (0, 2, 4) for row in page(start)["rows"]]
+		self.assertEqual(codes, [f"ZZ-PAGE-{number}" for number in range(5)])
+		self.assertEqual(page(0)["total"], 5)
+		self.assertEqual(page(50)["start"], 4)  # past the end: the last page
+		self.assertEqual(list_products({"search": "ZZ-NOT-THERE"})["total"], 0)
+
 	def test_product_page_lists_every_variant(self):
 		from retail_store.pos.catalog import get_product_page
 
