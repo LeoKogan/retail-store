@@ -14,7 +14,7 @@ except ImportError as error:
 from frappe.utils import add_to_date, flt, now, today
 
 from retail_store import store_credit
-from retail_store.pos import cash, cash_rounding, close_preview, customer, exchange, gift_card_sales, gift_cards, layaway, register, shared_closing, till_cash
+from retail_store.pos import cash, cash_rounding, close_preview, customer, exchange, gift_card_sales, gift_cards, layaway, register, register_discounts, shared_closing, till_cash
 from retail_store.pos.gift_card_setup import set_up_gift_cards
 from retail_store.pos.permissions import grant_till_rights
 from retail_store.store_credit_setup import set_up_store_credit
@@ -183,6 +183,76 @@ class TestWebRegister(IntegrationTestCase):
 		doc.submit()
 		self.assertEqual((0, 0), (doc.write_off_amount, doc.outstanding_amount))
 
+	# Discounts
+
+	def promotion(self, title, percent, code=None, **values):
+		"""A Pricing Rule, with a coupon named after its title like ERPNext does."""
+		frappe.set_user("Administrator")
+		rule = frappe.get_doc({
+			"doctype": "Pricing Rule", "title": title, "apply_on": "Transaction", "price_or_product_discount": "Price",
+			"selling": 1, "company": COMPANY, "currency": "CAD", "rate_or_discount": "Discount Percentage",
+			"discount_percentage": percent, "coupon_code_based": 1 if code else 0, **values,
+		}).insert()
+		self.addCleanup(self.remove_promotion, rule.name)
+		if code:
+			frappe.get_doc(
+				doctype="Coupon Code", coupon_name=title, coupon_type="Promotional", coupon_code=code, pricing_rule=rule.name
+			).insert()
+		frappe.set_user(CASHIER)
+		return rule.name
+
+	def remove_promotion(self, rule):
+		frappe.db.set_value("Pricing Rule", rule, "disable", 1)
+		frappe.clear_document_cache("Pricing Rule", rule)
+
+	def choose(self, rule, cart=None):
+		priced = register_discounts.apply_selectable_discount(cart or self.cart(), rule)
+		return priced, priced["cart"]
+
+	def test_coupon_discounts_come_off_and_the_sale_can_be_paid(self):
+		group = {"apply_on": "Item Group", "item_groups": [{"item_group": "All Item Groups"}]}
+		for title, percent, code, total, values in (
+			("CFM Vendor's Discount", 10, "CFM10", 9.02, {}),
+			("Wholesale Christmas", 50, "WHOLESALE-CHRISTMAS", 5.01, group),
+		):
+			with self.subTest(title):
+				priced, cart = self.choose(self.promotion(title, percent, code, **values))
+				self.assertEqual((total, code), (priced["grand_total"], priced["coupon_code"]))
+				doc = self.sell(cart)
+				self.assertEqual((total, title), (doc.grand_total, doc.coupon_code))
+				self.assertEqual(1, frappe.db.get_value("Coupon Code", title, "used"))
+
+	def test_promo_code_field_applies_the_coupon(self):
+		self.promotion("Typed Promo", 10, "TYPED10")
+		self.assertEqual(9.02, register.apply_coupon(self.cart(), "TYPED10")["grand_total"])
+
+	def test_typed_discount_adds_to_a_coupon_within_the_role_limit(self):
+		rule = self.promotion("Half Price", 50, "HALF")
+		_, cart = self.choose(rule)
+		cart.update(additional_discount_percentage=10, manual_whole_sale=1)
+		self.assertEqual(4.51, register.price_cart(cart)["grand_total"])  # 10.02 less 10%, then half
+		self.assertEqual(4.51, self.sell(cart).grand_total)
+		_, cart = self.choose(rule)
+		cart.update(additional_discount_percentage=30, manual_whole_sale=1)
+		self.assertRaisesRegex(frappe.ValidationError, "25", register.price_cart, cart)
+
+	def test_a_chosen_discount_replaces_the_one_before(self):
+		first, second = self.promotion("First", 10, "FIRST"), self.promotion("Second", 20, "SECOND")
+		_, cart = self.choose(first)
+		priced, cart = self.choose(second, cart)
+		self.assertEqual((8.02, "SECOND"), (priced["grand_total"], cart["coupon_code"]))
+		plain = self.promotion("Plain", 15)
+		priced, cart = self.choose(plain, cart)
+		self.assertEqual((8.52, ""), (priced["grand_total"], cart["coupon_code"]))
+		self.remove_promotion(plain)
+		priced, cart = self.choose(first, cart)
+		self.assertEqual((9.02, 0), (priced["grand_total"], flt(cart.get("manual_sale_discount_percentage"))))
+
+	def test_a_discount_that_takes_nothing_off_is_refused(self):
+		rule = self.promotion("Five Or More", 10, "FIVE", min_qty=5)
+		self.assertRaisesRegex(frappe.ValidationError, "doesn't apply", self.choose, rule)
+		self.assertEqual(45.09, self.choose(rule, self.cart(qty=5))[0]["grand_total"])
+
 	# Cards
 
 	def test_a_card_is_refused_everywhere(self):
@@ -306,6 +376,17 @@ class TestWebRegister(IntegrationTestCase):
 		outlet = frappe._dict(name="No Such Outlet", warehouse=self.warehouse)
 		goods = frappe.get_all("Sales Invoice Item", filters={"warehouse": self.warehouse, "docstatus": 1, "item_code": ("!=", "GIFT-CARD")}, pluck="base_net_amount")
 		self.assertEqual(flt(sum(goods), 2), goals.get_store_sales(outlet, today()))
+
+	def test_coupons_leave_gift_cards_alone(self):
+		half = self.promotion("Half Off Items", 50, "HALFITEMS", apply_on="Item Group", item_groups=[{"item_group": "All Item Groups"}])
+		cart = self.gift_cart(100, items=self.cart()["items"])
+		priced, _cart = self.choose(half, cart)
+		self.assertEqual(105.01, priced["grand_total"])  # the item is half price, the card isn't
+		whole = self.promotion("Ten Off Sale", 10, "TENSALE")
+		cart = self.gift_cart(100, items=self.cart()["items"])
+		self.assertRaisesRegex(frappe.ValidationError, "discounted", self.choose, whole, cart)
+		typed = {**cart, "coupon_code": "TENSALE", "additional_discount_percentage": 10, "manual_whole_sale": 1}
+		self.assertRaisesRegex(frappe.ValidationError, "discounted", register.price_cart, typed)
 
 	def test_gift_card_sales_that_are_refused(self):
 		refused = lambda text, step, *args: self.assertRaisesRegex(frappe.ValidationError, text, step, *args)

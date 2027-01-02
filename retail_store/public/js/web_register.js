@@ -1518,9 +1518,11 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         ${(m.rules || []).map((r) => `<button class="rs-btn" data-rule="${esc(r.name)}">${esc(r.title)}${r.discount_percentage ? " · " + r.discount_percentage + "%" : ""}${r.coupon_code ? " · " + esc(r.coupon_code) : ""}</button>`).join("") || "<p>No predefined discounts for this customer.</p>"}
       </div>
       <p>Or enter a discount</p>
-      <div class="rs-seg"><button data-dtype="%" class="${m.kind !== "$" ? "active" : ""}">%</button><button data-dtype="$" class="${m.kind === "$" ? "active" : ""}">$</button></div>
-      <input id="disc-val" type="number" step="0.01" value="${esc(m.value || "")}" placeholder="${m.kind === "$" ? "$" : "%"}">
-      <button class="rs-link" id="disc-clear">🗑</button>
+      <div class="rs-disc-entry">
+        <div class="rs-seg"><button type="button" data-dtype="%" aria-pressed="${m.kind !== "$"}" class="${m.kind !== "$" ? "active" : ""}">%</button><button type="button" data-dtype="$" aria-pressed="${m.kind === "$"}" class="${m.kind === "$" ? "active" : ""}">$</button></div>
+        <input id="disc-val" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Discount" value="${esc(m.value || "")}" placeholder="${m.kind === "$" ? "$" : "%"}">
+      </div>
+      ${hasSaleDiscount() ? '<button type="button" class="rs-link" id="disc-clear">Remove discount</button>' : ""}
       <p>This discount will be applied to all items</p>
       <p>Max for your role: ${state.boot.discount_limit == null ? "no limit" : state.boot.discount_limit + "%"}</p>
       <div class="rs-error" id="disc-err"></div>
@@ -1666,7 +1668,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     };
     const discount = root.querySelector("#discount"); if (discount) discount.onclick = async () => {
       const rules = await call("retail_store.pos.register_discounts.list_selectable_discounts", { pos_profile: state.boot.pos_profile, customer: state.cart.customer || state.boot.customer });
-      state.modal = { type: "discount", kind: "%", value: state.cart.additional_discount_percentage || "", rules };
+      state.modal = { type: "discount", ...typedDiscount(), rules };
       render();
     };
     const promo = root.querySelector("#promo"); if (promo) promo.onclick = () => { state.modal = { type: "promo" }; render(); };
@@ -1729,14 +1731,16 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         rsAlert(e.message);
       }
     });
-    root.querySelectorAll("[data-dtype]").forEach((b) => b.onclick = () => { state.modal.kind = b.dataset.dtype; render(); });
+    root.querySelectorAll("[data-dtype]").forEach((b) => b.onclick = () => {
+      state.modal.value = val("#disc-val");
+      state.modal.kind = b.dataset.dtype; render();
+    });
     const discAdd = root.querySelector("#disc-add"); if (discAdd) discAdd.onclick = applyDiscount;
-    const discClear = root.querySelector("#disc-clear"); if (discClear) discClear.onclick = () => {
-      state.cart.additional_discount_percentage = 0; state.cart.discount_amount = 0;
-      state.cart.manual_sale_discount_percentage = 0; state.cart.manual_sale_discount_amount = 0;
-      state.cart.pricing_rule = null; state.cart.pricing_rule_title = null; state.cart.coupon_code = "";
-      state.cart.discount_log = []; state.modal = null; price();
-    };
+    const discClear = root.querySelector("#disc-clear"); if (discClear) discClear.onclick = () => changeDiscount({
+      additional_discount_percentage: 0, discount_amount: 0,
+      manual_sale_discount_percentage: 0, manual_sale_discount_amount: 0, manual_whole_sale: 0,
+      pricing_rule: null, pricing_rule_title: null, coupon_code: "", discount_log: [],
+    });
     root.querySelectorAll("[data-rule]").forEach((b) => b.onclick = async () => {
       try {
         const cart = state.cart;
@@ -1744,7 +1748,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
         if (state.cart !== cart) return;
         Object.assign(state.cart, priced.cart || {});
         state.priced = priced; state.modal = null; render();
-      } catch (e) { const err = root.querySelector("#disc-err"); if (err) err.textContent = e.message; else rsAlert(e.message); }
+      } catch (e) { rsAlert(e.message); }
     });
     root.querySelectorAll("[data-cust-tab]").forEach((b) => b.onclick = () => { state.modal.tab = b.dataset.custTab; render(); });
     const custSave = root.querySelector("#cust-save"); if (custSave) custSave.onclick = saveNewCustomer;
@@ -2072,35 +2076,57 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     await refreshParked();
     render();
   }
+  // The whole-sale discount typed by the cashier, without what a promotion gives.
+  function typedDiscount() {
+    const cart = state.cart;
+    const beside = Number(cart.manual_sale_discount_percentage) || Number(cart.manual_sale_discount_amount);
+    const promo = cart.pricing_rule && !cart.coupon_code;
+    const percent = beside ? cart.manual_sale_discount_percentage : promo ? 0 : cart.additional_discount_percentage;
+    const amount = beside ? cart.manual_sale_discount_amount : promo ? 0 : cart.discount_amount;
+    return !Number(percent) && Number(amount) ? { kind: "$", value: amount } : { kind: "%", value: percent || "" };
+  }
+  function hasSaleDiscount() {
+    const c = state.cart;
+    return !!(c.pricing_rule || c.coupon_code || Number(c.additional_discount_percentage) || Number(c.discount_amount) ||
+      Number(c.manual_sale_discount_percentage) || Number(c.manual_sale_discount_amount));
+  }
+  // Prices the sale with the changed discount. If it is refused, the sale goes back to how it
+  // was and the window stays open with the reason, so the cashier can correct it.
+  async function changeDiscount(changes) {
+    const cart = state.cart, modal = state.modal, before = { ...cart };
+    if (!modal || modal.saving) return;
+    modal.saving = true;
+    try {
+      Object.assign(cart, changes);
+      await price();
+      if (state.modal === modal) { state.modal = null; render(); }
+    } catch (e) {
+      Object.keys(changes).forEach((key) => { cart[key] = before[key]; });
+      rsAlert(e.message); // shown at the top of the window
+    } finally { modal.saving = false; }
+  }
   async function applyDiscount() {
-    const value = Number(root.querySelector("#disc-val").value || 0);
+    const modal = state.modal;
+    if (!modal) return;
+    const raw = root.querySelector("#disc-val").value, value = Number(raw), percent = modal.kind !== "$";
     const limit = state.boot.discount_limit;
-    const couponName = state.cart.pricing_rule_title || state.cart.coupon_code;
+    const refuse = (message) => { root.querySelector("#disc-err").textContent = message; };
+    if (raw === "" || !Number.isFinite(value) || value < 0) return refuse("Enter a discount.");
+    if (percent && value > 100) return refuse("A discount can't be more than 100%.");
     // Promotions stay on the sale. Only the typed discount is checked against the role limit.
-    const promoHoldsAdditional = state.cart.pricing_rule && !state.cart.coupon_code;
     if (value > 0 && state.cart.items.some((i) => i.gift_card)) {
-      root.querySelector("#disc-err").textContent = "Gift cards can't be discounted. Discount the other items one by one, or sell the gift card in a separate sale.";
-      return;
+      return refuse("Gift cards can't be discounted. Discount the other items one by one, or sell the gift card in a separate sale.");
     }
-    if (state.modal.kind === "%") {
-      if (limit != null && value > limit) { root.querySelector("#disc-err").textContent = discountLimitMessage(limit); return; }
-      if (promoHoldsAdditional) {
-        state.cart.manual_sale_discount_percentage = value;
-        state.cart.manual_sale_discount_amount = 0;
-      } else {
-        state.cart.additional_discount_percentage = value; state.cart.discount_amount = 0;
-        state.cart.manual_sale_discount_percentage = 0; state.cart.manual_sale_discount_amount = 0;
-      }
-    } else if (promoHoldsAdditional) {
-      state.cart.manual_sale_discount_amount = value;
-      state.cart.manual_sale_discount_percentage = 0;
-    } else {
-      state.cart.discount_amount = value; state.cart.additional_discount_percentage = 0;
-      state.cart.manual_sale_discount_percentage = 0; state.cart.manual_sale_discount_amount = 0;
-    }
-    state.cart.manual_whole_sale = value > 0 ? 1 : 0;
-    state.modal = null;
-    try { await price(); } catch (e) { rsAlert(e.message); }
+    if (percent && limit != null && value > limit) return refuse(discountLimitMessage(limit));
+    const typed = { percent: percent ? value : 0, amount: percent ? 0 : value };
+    const beside = state.cart.pricing_rule && !state.cart.coupon_code;
+    const changes = {
+      manual_sale_discount_percentage: beside ? typed.percent : 0,
+      manual_sale_discount_amount: beside ? typed.amount : 0,
+      manual_whole_sale: value > 0 ? 1 : 0,
+    };
+    if (!beside) Object.assign(changes, { additional_discount_percentage: typed.percent, discount_amount: typed.amount });
+    await changeDiscount(changes);
   }
   async function saveNewCustomer() {
     const payload = {

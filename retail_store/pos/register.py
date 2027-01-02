@@ -237,7 +237,9 @@ def _invoice_payload(doc) -> dict:
 		"discount_amount": doc.discount_amount,
 		"display_discount_amount": display_discount,
 		"additional_discount_percentage": doc.additional_discount_percentage,
-		"coupon_code": doc.get("coupon_code"),
+		# The page works with the code on the coupon, the invoice with the coupon's name.
+		"coupon_code": doc.get("coupon_code")
+		and (frappe.db.get_value("Coupon Code", doc.coupon_code, "coupon_code") or doc.coupon_code),
 		"pricing_rule": doc.get("retail_pricing_rule"),
 		"discount_log": doc.get("retail_discount_log"),
 		"remarks": doc.remarks,
@@ -282,7 +284,11 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	doc.posting_date = today()
 	doc.remarks = (data.get("remarks") or "").strip() or None
 	if data.get("coupon_code") and doc.meta.has_field("coupon_code"):
-		doc.coupon_code = data.get("coupon_code")
+		from retail_store.pos.register_discounts import coupon_document
+
+		doc.coupon_code = coupon_document(data.get("coupon_code"))
+		if not doc.coupon_code:
+			frappe.throw(_("Promo code {0} was not found.").format(data.get("coupon_code")), title=_("Invalid promo code"))
 	from retail_store.pos.line_pricing import (
 		apply_lines,
 		check_cart_discounts,
@@ -292,6 +298,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	from retail_store.pos.manual_sale_discount import apply_manual_sale_discount
 	from retail_store.pos.register_discounts import (
 		ensure_manual_discount_logged,
+		keep_manual_beside_coupon,
 		validate_selected_discount,
 		write_discount_log,
 	)
@@ -299,6 +306,7 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	check_cart_discounts(data, profile)
 	ensure_manual_discount_logged(data)
 	write_discount_log(doc, data)
+	keep_manual_beside_coupon(data)
 	if data.get("additional_discount_percentage"):
 		doc.additional_discount_percentage = flt(data.get("additional_discount_percentage"))
 		doc.apply_discount_on = data.get("apply_discount_on") or "Grand Total"
