@@ -341,9 +341,8 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	if not doc.items:
 		frappe.throw(_("Add at least one item."))
 
-	# The cart can name another template (Tax link on the footer). There are no tax-exempt
-	# sales: a blank value, as in a sale parked by an older version, keeps the register's tax.
-	doc.taxes_and_charges = data.get("taxes_and_charges") or profile.taxes_and_charges or None
+	# Every sale has the register's tax. The cart can't change or remove it.
+	doc.taxes_and_charges = profile.taxes_and_charges or None
 
 	# The price list gives an item's price. A line the cashier changed, or an item without a
 	# price, uses the cart's values, checked in line_pricing.
@@ -570,27 +569,12 @@ def get_boot(pos_profile: str | None = None, opening: str | None = None) -> dict
 				"customer": _default_customer(profile),
 				"modes": _payment_modes(profile),
 				"taxes_and_charges": profile.taxes_and_charges,
-				"tax_templates": list_tax_templates(company),
 				"sells_gift_cards": can_sell(company),
 			}
 		)
 		if shift:
 			context["opening"] = shift
 	return context
-
-
-def list_tax_templates(company: str | None = None) -> list[dict]:
-	"""Sales Taxes and Charges Templates the cashier can pick."""
-	filters = {"disabled": 0} if frappe.get_meta("Sales Taxes and Charges Template").has_field("disabled") else {}
-	if company:
-		filters["company"] = company
-	rows = frappe.get_all(
-		"Sales Taxes and Charges Template",
-		filters=filters,
-		fields=["name", "title", "company", "is_default"],
-		order_by="title asc, name asc",
-	)
-	return rows
 
 
 def _payment_modes(profile) -> list[dict]:
@@ -1347,13 +1331,6 @@ def get_cash_due(grand_total, pos_profile: str) -> dict:
 	profile = _profile_doc(pos_profile)
 	currency = profile.currency or frappe.get_cached_value("Company", profile.company, "default_currency")
 	return rounding_preview(grand_total, profile.company, currency)
-
-
-@frappe.whitelist()
-def get_tax_templates(pos_profile: str) -> list[dict]:
-	require_till()
-	profile = _profile_doc(pos_profile)
-	return list_tax_templates(profile.company)
 
 
 @frappe.whitelist(methods=["POST"])

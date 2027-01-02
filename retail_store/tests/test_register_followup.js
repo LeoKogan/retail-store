@@ -134,21 +134,7 @@ vm.runInContext(
   assert.equal(modal.children.length, 0);
   assert(!src.includes("rs-global-error"));
 
-  // Sales tax: no tax-exempt choice, and nothing to pick when the store has one tax.
-  const t = {state: {boot: {}, cart: {}, modal: {type: "tax"}}, esc: c.esc, overlay: html => html};
-  vm.createContext(t);
-  vm.runInContext(
-    extract("  function taxTemplates", "  function taxLabel") + "function taxWindow() { const m = state.modal;\n" +
-    extract('    if (m.type === "tax")', '    if (m.type === "cash")') + "}", t);
-  t.state.boot.tax_templates = [{name: "GST - CG", title: "GST"}];
-  assert.equal(t.taxName("GST 5%"), "<span>GST 5%</span>");
-  t.state.boot.tax_templates.push({name: "HST - CG", title: "HST"});
-  assert(t.taxName("GST 5%").includes('id="tax-pick"'));
-  t.state.cart.taxes_and_charges = "GST - CG";
-  assert(t.taxWindow().includes('value="GST - CG" selected'));
-  assert(!t.taxWindow().includes('value=""'));
-  t.state.cart.taxes_and_charges = undefined;
-  assert(t.taxWindow().includes('<option value="" disabled selected>Choose a tax</option>'));
-  assert(!/tax.?exempt<|>tax.?exempt/i.test(src));
+  // All sales charge the register's tax: no tax-exempt choice and no window to change it.
+  assert(!/tax.?exempt|tax-pick|tax-template/i.test(src));
   console.log("register follow-up frontend tests passed");
 })().catch(e => { console.error(e); process.exit(1); });
