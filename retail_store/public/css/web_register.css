@@ -1121,6 +1121,7 @@ body #rs-register #cash-box .rs-cash-popup .rs-cash-badge { padding: 0 6px; font
 #rs-register .rs-line .rs-thumb { width: 48px; height: 48px; }
 #rs-register .rs-line-name { font-size: 16px; font-weight: 500; line-height: 1.35; }
 #rs-register .rs-line-name small { display: block; font-size: 13px; font-weight: 400; color: var(--text-muted); }
+#rs-register .rs-line-sku { overflow-wrap: anywhere; }
 #rs-register .rs-line-qty { display: flex; align-items: center; justify-content: center; gap: 4px; }
 #rs-register .rs-line-qty .rs-btn { flex: 0 0 40px; width: 40px; height: 40px; padding: 0; font-size: 18px; line-height: 1; }
 #rs-register .rs-line-qty input { width: 52px; height: 40px; padding: 0 4px; text-align: center; font-size: 16px; appearance: textfield; -moz-appearance: textfield; }
