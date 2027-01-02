@@ -154,7 +154,9 @@ def _all_tags() -> list[str]:
 
 @frappe.whitelist()
 def list_products(filters=None, start: int = 0, limit: int = 50) -> dict:
+	"""One page of the products by name, and how many there are in all."""
 	require_catalog()
+	limit = max(cint(limit) or 50, 1)
 	filters = parse_json(filters, {}) or {}
 	item_filters, or_filters = _product_filters(filters)
 	extra = _item_codes_for_extra_filters(filters)
@@ -163,11 +165,18 @@ def list_products(filters=None, start: int = 0, limit: int = 50) -> dict:
 		extra = published if extra is None else (extra & published)
 	if extra is not None:
 		if not extra:
-			return {"rows": [], "total": 0, "allow_add_product": allow_add_product()}
+			return {"rows": [], "total": 0, "start": 0, "limit": limit, "allow_add_product": allow_add_product()}
 		item_filters["name"] = ["in", list(extra)]
 
-	total = frappe.db.count("Item", filters=item_filters)
-	# db.count ignores or_filters; recount when searching.
+	total = frappe.get_all(
+		"Item",
+		filters=item_filters,
+		or_filters=or_filters or None,
+		fields=[{"COUNT": "name", "as": "total"}],
+		order_by=None,
+	)[0].total
+	# The last page, when products disappeared since the page was opened.
+	start = min(max(cint(start), 0), max(total - 1, 0) // limit * limit)
 	rows = frappe.get_all(
 		"Item",
 		filters=item_filters,
@@ -185,14 +194,10 @@ def list_products(filters=None, start: int = 0, limit: int = 50) -> dict:
 			"variant_of",
 			"_user_tags",
 		],
-		order_by="item_name asc",
-		start=cint(start),
-		limit=cint(limit) or 50,
+		order_by="item_name asc, name asc",
+		start=start,
+		limit=limit,
 	)
-	if or_filters:
-		total = len(
-			frappe.get_all("Item", filters=item_filters, or_filters=or_filters, pluck="name", limit=5000)
-		)
 	price_list = _selling_price_list()
 	images = get_images(rows)
 	out = []
@@ -214,7 +219,7 @@ def list_products(filters=None, start: int = 0, limit: int = 50) -> dict:
 				"disabled": item.disabled,
 			}
 		)
-	return {"rows": out, "total": total, "allow_add_product": allow_add_product()}
+	return {"rows": out, "total": total, "start": start, "limit": limit, "allow_add_product": allow_add_product()}
 
 
 @frappe.whitelist()
