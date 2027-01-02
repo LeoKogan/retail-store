@@ -80,6 +80,9 @@ business data.
   delivery. Extra pieces are received on a line without the order.
 - Purchase Orders are made in the Desk. Products with batch or serial numbers
   are received there too.
+- Only products of the delivery's supplier can be picked: the supplier is on the
+  product as a supplier or default supplier, or the product is on the order. A
+  manager can link a product that has no supplier yet while receiving.
 - Consigned products are refused: they come in with a consignor drop-off.
 
 ### Inventory counts

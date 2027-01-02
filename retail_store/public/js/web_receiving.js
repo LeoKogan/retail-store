@@ -210,7 +210,7 @@
     root.innerHTML = '<main class="main">' + headHtml(d, d.supplier_name || d.supplier, '<button class="btn" id="rc-save">Save for later</button>' + (costs ? '<button class="btn primary" id="rc-complete">Complete</button>' : "")) +
       (d.drafts.length ? '<p class="ic-note">A delivery of this order is already saved: ' + d.drafts.map((n) => '<a href="?' + link({ delivery: n }) + '" data-go="' + link({ delivery: n }) + '">' + esc(n) + "</a>").join(", ") + ".</p>" : "") +
       (d.left_out ? '<p class="ic-note">' + many(d.left_out, "product") + " of this order can't be received here, such as services or products with batch or serial numbers. Receive those in the Desk.</p>" : "") +
-      '<section class="ic-card"><form class="ic-scan"><div class="ic-search"><label for="rc-code">Scan or search products</label><input id="rc-code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Barcode, SKU, supplier\'s number or name"><div class="ic-drop" hidden></div></div>' +
+      '<section class="ic-card"><form class="ic-scan"><div class="ic-search"><label for="rc-code">Scan or search products of ' + esc(d.supplier_name || d.supplier) + '</label><input id="rc-code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Barcode, SKU, supplier\'s number or name"><div class="ic-drop" hidden></div></div>' +
       '<div><label for="rc-qty">Quantity</label><input id="rc-qty" inputmode="decimal" value="1"></div><button class="btn primary" type="submit">Add</button></form>' +
       '<div class="ic-grid"><div><label for="rc-note">Supplier\'s packing slip or invoice number</label><input id="rc-note" maxlength="140" value="' + esc(d.note) + '"></div></div></section>' +
       '<div id="rc-problems" role="alert"></div><div id="rc-lines"></div><div class="rc-foot">' + (d.order ? '<button class="btn" id="rc-all">Everything arrived</button>' : "") + (d.can_discard ? '<button class="btn ic-danger" id="rc-discard">Discard delivery</button>' : "") + "</div>" +
@@ -251,7 +251,19 @@
         : '<p class="ic-empty">No products yet. Scan the first one.</p>';
     }
 
-    function add(row, pieces) {
+    // A product without a supplier: a manager can link it to this one.
+    async function linkSupplier(rows) {
+      const names = rows.slice(0, 5).map((r) => r.item_name).join(", ") + (rows.length > 5 ? " and " + (rows.length - 5) + " more" : "");
+      if (!(await window.rsConfirm(names + (rows.length === 1 ? " has" : " have") + " no supplier yet. Make " + (d.supplier_name || d.supplier) + " the supplier?"))) return false;
+      await call("link_products", { supplier: d.supplier, item_codes: rows.map((r) => r.item_code) });
+      return true;
+    }
+
+    async function add(row, pieces) {
+      if (row.unlinked) {
+        if (!(await linkSupplier([row]))) return;
+        row.unlinked = 0;
+      }
       let line = lines.find((r) => r.item_code === row.item_code);
       if (!line) lines.unshift((line = { ...row, ordered: 0, qty: 0 }));
       line.qty = Math.round((line.qty + pieces) * 1e6) / 1e6;
@@ -264,10 +276,10 @@
       if (!(n > 0) || n > 100000) throw new Error("Enter the quantity as a number above 0.");
       return n;
     };
-    const find = (text) => call("find_products", { text, store: d.store, supplier: d.supplier });
-    const box = searchBox(code, async (text) => (await find(text)).rows, (r) => esc(r.item_name) + " <small>" + esc(r.item_code) + "</small>", (r) => {
-      try { add(r, readQty()); code.value = ""; qty.value = "1"; } catch (e) { problem(e.message); }
-      code.focus();
+    const find = (text) => call("find_products", { text, store: d.store, supplier: d.supplier, order: d.order });
+    const box = searchBox(code, async (text) => (await find(text)).rows, (r) => esc(r.item_name) + " <small>" + esc(r.item_code) + (r.unlinked ? " · No supplier yet" : "") + "</small>", async (r) => {
+      try { const n = readQty(); code.value = ""; qty.value = "1"; await add(r, n); } catch (e) { problem(e.message); }
+      if (code.isConnected) code.focus();
     });
     // Scans are looked up one after the other, so a fast scanner never loses one.
     let last = Promise.resolve();
@@ -285,9 +297,9 @@
         try {
           const found = await find(text);
           if (!code.isConnected) return;
-          if (found.exact) add(found.rows[0], n * found.pieces);
+          if (found.exact) await add(found.rows[0], n * found.pieces);
           else if (found.rows.length && !code.value) { code.value = text; qty.value = String(n); box.open(found.rows); }
-          else problem(text + " was not found. Add the product in the catalog first.");
+          else problem(text + " was not found. Only products of " + (d.supplier_name || d.supplier) + " can be received here.");
         } catch (err) { if (code.isConnected) problem(text + ": " + err.message); }
       });
     };
@@ -323,6 +335,7 @@
         store: d.store, supplier: d.supplier, order: d.order, name: d.name, modified: d.modified, receiving_id: receivingId, note: $("#rc-note").value,
         lines: lines.filter((r) => r.qty).map((r) => ({ item_code: r.item_code, qty: r.qty, rate: r.rate })), complete: complete ? 1 : 0, same_note: sameNote ? 1 : 0,
       });
+      if (data.unlinked) return (await linkSupplier(data.unlinked)) ? save(complete, sameNote) : undefined;
       if (data.same_note) {
         if (await window.rsConfirm("Number " + $("#rc-note").value.trim() + " of this supplier was already received on " + day(data.same_note.posting_date) + " (" + data.same_note.name + "). Receive it again?")) return save(complete, true);
         return;
