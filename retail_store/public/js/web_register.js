@@ -24,6 +24,8 @@
       additional_discount_percentage: 0, discount_amount: 0, taxes_and_charges: undefined,
       payments: [], name: null, park_note: "", pricing_rule: null, pricing_rule_title: null,
       discount_log: [], expanded: null, exchange: null,
+      // Tells the customer display which sale it shows, for a customer who adds themselves to it.
+      sale_key: Math.random().toString(36).slice(2) + Date.now().toString(36),
     };
   }
   function deviceId() {
@@ -142,15 +144,60 @@
   }
 
   async function price() {
+    const round = state.priceRound = (state.priceRound || 0) + 1;
     if (cartEmpty()) { state.priced = { items: [], grand_total: 0, net_total: 0, taxes: [], item_count: 0 }; render(); return; }
     const cart = state.cart;
     const priced = await call("retail_store.pos.register.price_cart", { cart: cartPayload() });
-    if (state.cart !== cart) return;
+    // A customer can join while the sale is being priced: only the newest answer counts.
+    if (state.cart !== cart || round !== state.priceRound) return;
     state.priced = priced;
     rememberStock(priced.items);
     // A successful re-price means the cart is valid, so drop any stale refusal.
     if (typeof window !== "undefined" && window.rsClearRegisterError) window.rsClearRegisterError();
     render();
+  }
+
+  // Customer display: a customer can add themselves to the sale there (customer_join.py).
+  async function callDisplay(method, args) {
+    const res = await fetch("/api/method/retail_store.pos.customer_join." + method, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": csrf },
+      body: JSON.stringify(args),
+    });
+    if (!res.ok) throw new Error("The customer display could not be reached.");
+    return (await res.json()).message;
+  }
+  // Pricing shows a sale with products there. One without products is shown from here.
+  let emptyShown = "";
+  function showEmptySale() {
+    if (!state.boot || !state.boot.shift || !["sell", "pay"].includes(state.page)) return;
+    if (!cartEmpty()) { emptyShown = ""; return; }
+    const args = { pos_profile: state.boot.pos_profile, sale_key: state.cart.sale_key, customer: state.cart.customer };
+    const wanted = JSON.stringify(args);
+    if (wanted === emptyShown) return;
+    emptyShown = wanted;
+    callDisplay("show_empty_sale", args).catch(() => { if (emptyShown === wanted) emptyShown = ""; });
+  }
+  function canTakeCustomer() {
+    const cart = state.cart;
+    if (!state.boot || !state.boot.shift || !["sell", "pay"].includes(state.page)) return false;
+    if (busy || state.modal || state.cardWait || state.cardStarting || openingLocked()) return false;
+    if (cart.exchange || (cart.payments || []).length) return false;
+    if (cart.customer && cart.customer !== state.boot.customer) return false;
+    if (document.querySelector("#rs-dialog-host .rs-modal")) return false;
+    // The page is drawn again with the customer, so wait until a field being typed in is done.
+    const field = document.activeElement;
+    return !(field && root.contains(field) && field.id !== "search" && field.matches("input, textarea") && field.value !== field.defaultValue);
+  }
+  let checkingDisplay = false;
+  async function takeJoinedCustomer() {
+    if (checkingDisplay || document.hidden || !canTakeCustomer()) return;
+    checkingDisplay = true;
+    const cart = state.cart;
+    try {
+      const found = await callDisplay("get_waiting_customer", { pos_profile: state.boot.pos_profile, sale_key: cart.sale_key });
+      if (found && state.cart === cart && canTakeCustomer()) await applyCustomer(found.customer, found.customer_name);
+    } catch (e) { /* asked again in a moment */ } finally { checkingDisplay = false; }
   }
 
   // The register chosen on this computer. It ends with the opening it was chosen for, so the
@@ -833,6 +880,7 @@
     const held = holdFocus();
     drawRegister();
     settleFocus(held);
+    showEmptySale();
   }
   // Every change redraws the page, so the field being used and its text are put back.
   let shownModal = null;
@@ -4001,5 +4049,6 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
     if (page === "cash") loadCash(); else loadOpenClose();
   });
 
+  setInterval(takeJoinedCustomer, 2000);
   boot().catch((e) => { root.innerHTML = "<p style='padding:24px'>" + esc(e.message) + "</p>"; });
 })();

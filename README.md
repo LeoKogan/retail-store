@@ -26,7 +26,7 @@ business data.
   Returned items pay for the new ones, and only the difference is paid or
   refunded, in cash, to the gift card it was paid with, or as store credit.
   Card refunds and sales on account are credited in the Desk.
-- **Customer display** at `/register-display` and customer lookup at `/customers`.
+- **Customer display** at `/register-display`, where customers can add themselves to the sale, and customer lookup at `/customers`.
 - **Catalog** at `/catalog`: products, promotions, price books, brands,
   suppliers, tags, categories and gift cards. **Add product** stays off
   until **Retail Store Settings > Allow Add Product** is turned on

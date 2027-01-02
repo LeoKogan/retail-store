@@ -102,6 +102,8 @@ run(
 
   const expected = run("emptyCart()");
   expected.taxes_and_charges = "GST";
+  assert(state.cart.sale_key && state.cart.sale_key !== expected.sale_key); // a sale of its own
+  expected.sale_key = state.cart.sale_key;
   assert.deepEqual(JSON.parse(JSON.stringify(state.cart)), JSON.parse(JSON.stringify(expected)));
   assert.equal(state.priced, null);
   assert.equal(state.cart.customer, null);
