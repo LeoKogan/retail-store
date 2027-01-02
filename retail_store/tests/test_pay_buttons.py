@@ -2,7 +2,7 @@
 
 import unittest
 
-from retail_store.pos.pay_buttons import arrange
+from retail_store.pos.pay_buttons import arrange, is_cheque
 
 PROFILE = [
 	"Cash", "Helcim", "Store Credit", "Gift Card", "Loyalty Points", "Online", "Stripe (Online)",
@@ -50,6 +50,12 @@ class PayButtonsTest(unittest.TestCase):
 	def test_an_accepted_method_keeps_its_button_and_a_hidden_one_stays_hidden(self):
 		rows = arrange(modes(card="Online Card", names=["Cash", "Online Card"], hidden=("Cash",)), "Online Card")
 		self.assertEqual(shown(rows), ["Online Card"])
+
+	def test_cheques_never_get_a_button(self):
+		names = ["Cash", "Cheque", "Checks"]
+		rows = [{"mode_of_payment": n, "accepted": True, "is_card": False, "hidden": False} for n in names]
+		self.assertEqual(shown(arrange(rows)), ["Cash"])
+		self.assertFalse(is_cheque("Checkout"))
 
 	def test_no_helcim_method_means_no_helcim_button(self):
 		self.assertEqual(shown(arrange(modes(names=["Cash", "Gift Card"]))), ["Cash", "Gift Card"])

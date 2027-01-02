@@ -30,13 +30,13 @@ function element(id) {
     blur() {}, focus() {},
   };
 }
-for (const id of ["search", "tile", "pay", "customer", "discard"]) elements[id] = element(id);
+for (const id of ["search", "tile", "pay", "customer", "discard-header"]) elements[id] = element(id);
 
 const root = {
   addEventListener(type, fn) { listeners["root-" + type] = fn; },
   prepend(el) { elements[el.id] = el; },
   querySelector(sel) { return elements[sel.slice(1)] || null; },
-  querySelectorAll() { return ["search","tile","pay","customer","discard"].map(id => elements[id]); },
+  querySelectorAll() { return ["search","tile","pay","customer","discard-header"].map(id => elements[id]); },
 };
 const document = {
   visibilityState: "visible", activeElement: null,
@@ -122,7 +122,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
     /This register was opened on 2026-12-29 and must be closed before selling. Close register, then open a new one/);
   assert.match(elements["rs-opening-banner"].innerHTML, /data-opening-action="close"/);
   for (const id of ["search","tile","pay","customer"]) assert(elements[id].disabled, id);
-  assert(!elements.discard.disabled);
+  assert(!elements["discard-header"].disabled);
 
   await c.addItem({item_code:"B",rate:5});
   await c.addItem({item_code:"MISC",rate:0,open_price:true});

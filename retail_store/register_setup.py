@@ -11,6 +11,7 @@ from frappe import _
 from frappe.utils import cint
 
 from retail_store.pos import walk_in
+from retail_store.pos.pay_buttons import is_cheque
 
 CARD = "Credit Card"
 
@@ -67,6 +68,7 @@ def get_payment_methods(company):
 	modes = frappe.get_all(
 		"Mode of Payment", filters={"enabled": 1, "type": ["!=", "Cash"]}, pluck="name", order_by="name"
 	)
+	modes = [mode for mode in modes if not is_cheque(mode)]
 	offered = [{"mode_of_payment": mode, "account": accounts[mode]} for mode in modes if accounts.get(mode)]
 	if not offered and CARD in modes:
 		offered = [{"mode_of_payment": CARD, "account": None}]

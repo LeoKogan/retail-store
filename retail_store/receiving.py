@@ -13,7 +13,7 @@ in boxes. Every save builds the rows again from those pieces: first what the Pur
 expects for this store, then a row without an order for anything extra.
 
 Consigned products belong to their consignor and come in through a drop-off, so they are refused
-here. The apps that own such products name them with the hook of the inventory counts
+here. So are products of other suppliers. The apps that own such products name them with the hook of the inventory counts
 (retail_inventory_count_handlers, see inventory_count.py).
 """
 
@@ -21,7 +21,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt, getdate, nowdate
 
-from retail_store.inventory_count import MAX_QTY, PAGE, _like, _read_qty, claim, find_items
+from retail_store.inventory_count import MAX_QTY, PAGE, _like, _read_qty, claim, find_exact
 from retail_store.pos.catalog_suppliers import CONSIGNOR_GROUP
 from retail_store.staff import can_count, has_any_role
 
@@ -164,25 +164,31 @@ def search_suppliers(text=None):
 
 
 @frappe.whitelist()
-def find_products(text, store=None, supplier=None):
-	"""{"exact", "pieces", "rows"}. `exact` is set for a barcode, a SKU or this supplier's own product number."""
+def find_products(text, supplier, store=None, order=None):
+	"""{"exact", "pieces", "rows"}: this supplier's products. `exact` is set for a barcode, a SKU or the supplier's own number.
+
+	A row with `unlinked` has no supplier at all. Only managers get those, to link them to the supplier.
+	"""
 	require_receiver()
-	items, pieces, exact = find_items(text)
-	if not exact and supplier and (text or "").strip():
+	_check_supplier(supplier)
+	text = (text or "").strip()
+	item, pieces = find_exact(text)
+	code = item.name if item else None
+	if text and not code:
 		codes = frappe.get_all(
 			"Item Supplier",
-			filters={"supplier": supplier, "supplier_part_no": text.strip(), "parenttype": "Item"},
+			filters={"supplier": supplier, "supplier_part_no": text, "parenttype": "Item"},
 			pluck="parent",
 			distinct=True,
 		)
-		if len(codes) == 1:
-			items, pieces, exact = find_items(codes[0])
-	rows = _describe([item.name for item in items])
-	if exact:
-		for row in rows:
-			_check_product(row)
+		code = codes[0] if len(codes) == 1 else None
+	if code:
+		rows = _describe([code])
+		_check_product(rows[0])
+		unlinked = _check_links(rows, supplier, order)
+		rows[0].unlinked = int(bool(unlinked))
 	else:
-		rows = [row for row in rows if not _refusal(row)]
+		rows = _search_products(text, supplier)
 	if can_manage():
 		warehouse = _get_warehouse(store)[0] if store else None
 		currency, conversion_rate = _get_currency(supplier, warehouse)
@@ -190,7 +196,108 @@ def find_products(text, store=None, supplier=None):
 		for row in rows:
 			row.rate = _convert(costs.get(row.item_code), conversion_rate)
 			row.currency = currency
-	return {"exact": exact, "pieces": pieces, "rows": rows}
+	return {"exact": bool(code), "pieces": pieces, "rows": rows}
+
+
+# The suppliers of a product: on its Item, as a supplier or as the default supplier. A size or
+# colour also has those of the product it is an option of.
+LINKS = """(
+	select row.parent as item_code, row.supplier from `tabItem Supplier` row where row.parenttype = 'Item'
+	union
+	select row.parent, row.default_supplier from `tabItem Default` row
+	where row.parenttype = 'Item' and ifnull(row.default_supplier, '') != ''
+)"""
+
+
+def _search_products(text, supplier):
+	if not text:
+		return []
+	own = f"(select link.item_code from {LINKS} link where link.supplier = %(supplier)s)"
+	match = f"(item.name in {own} or item.variant_of in {own})"
+	rows = _search(text, match, supplier)
+	if rows or not can_manage():
+		return rows
+	linked = f"(select link.item_code from {LINKS} link)"
+	rows = _search(text, f"item.name not in {linked} and ifnull(item.variant_of, '') not in {linked}", supplier)
+	for row in rows:
+		row.unlinked = 1
+	return rows
+
+
+def _search(text, condition, supplier):
+	codes = frappe.db.sql_list(
+		f"""select item.name from `tabItem` item
+		where item.disabled = 0 and item.has_variants = 0 and item.is_stock_item = 1
+			and (item.name like %(text)s or item.item_name like %(text)s) and {condition}
+		order by item.item_name, item.name limit 20""",
+		{"text": _like(text), "supplier": supplier},
+	)
+	return [row for row in _describe(codes) if not _refusal(row)]
+
+
+def _get_suppliers(item_codes):
+	"""{item_code: {supplier: name}}. Products without a supplier are left out."""
+	if not item_codes:
+		return {}
+	# {the product or the product it is an option of: the products}
+	members = {}
+	for code, template in frappe.db.sql("select name, variant_of from `tabItem` where name in %s", (list(item_codes),)):
+		members.setdefault(code, []).append(code)
+		if template:
+			members.setdefault(template, []).append(code)
+	if not members:
+		return {}
+	found = {}
+	for parent, supplier, name in frappe.db.sql(
+		f"""select link.item_code, link.supplier, ifnull(supplier.supplier_name, link.supplier)
+		from {LINKS} link left join `tabSupplier` supplier on supplier.name = link.supplier
+		where link.item_code in %s""",
+		(list(members),),
+	):
+		for code in members[parent]:
+			found.setdefault(code, {})[supplier] = name
+	return found
+
+
+def _check_links(products, supplier, order=None):
+	"""Refuse products of other suppliers. Returns the products without any supplier, for a manager to link.
+
+	What the supplier's own Purchase Order has is always accepted.
+	"""
+	products = {row.item_code: row for row in products}
+	ordered = set()
+	if order and frappe.db.get_value(ORDER, order, "supplier") == supplier:
+		ordered.update(frappe.get_all("Purchase Order Item", {"parent": order}, pluck="item_code", limit_page_length=0))
+	suppliers = _get_suppliers(products)
+	name = frappe.db.get_value("Supplier", supplier, "supplier_name") or supplier
+	unlinked = []
+	for code, row in products.items():
+		if code in ordered or supplier in suppliers.get(code, {}):
+			continue
+		if code in suppliers:
+			frappe.throw(
+				_("{0} is a product of {1}, not of {2}. If {2} supplies it too, add that supplier to the product in the catalog first.").format(
+					row.item_name, ", ".join(sorted(suppliers[code].values())), name
+				)
+			)
+		if not can_manage():
+			frappe.throw(_("{0} has no supplier yet. Ask a manager to link it to {1}.").format(row.item_name, name))
+		unlinked.append(row)
+	return unlinked
+
+
+@frappe.whitelist(methods=["POST"])
+def link_products(supplier, item_codes):
+	"""Make a supplier the supplier of products that don't have one yet."""
+	require_manager()
+	_check_supplier(supplier)
+	item_codes = list(dict.fromkeys(str(code) for code in frappe.parse_json(item_codes) or []))[:MAX_LINES]
+	for row in _check_links(_describe(item_codes), supplier):
+		_check_product(row)
+		item = frappe.get_doc("Item", row.item_code)
+		item.append("supplier_items", {"supplier": supplier})
+		item.flags.ignore_permissions = True  # store managers may not change Items in the Desk
+		item.save()
 
 
 def _describe(item_codes):
@@ -414,7 +521,7 @@ def get_delivery(name):
 
 
 def _read_lines(lines):
-	"""{item_code: {"qty", "rate"}} of the lines with a quantity. `rate` is None when the cost isn't known."""
+	"""{item_code: {"item_code", "qty", "rate"}} of the lines with a quantity. `rate` is None when the cost isn't known."""
 	lines = frappe.parse_json(lines) or []
 	if len(lines) > MAX_LINES:
 		frappe.throw(_("A delivery can have up to {0} products. Save the rest as a second delivery.").format(MAX_LINES))
@@ -439,7 +546,7 @@ def _read_lines(lines):
 		_check_product(products[code])
 		if line.qty != int(line.qty) and frappe.db.get_value("UOM", products[code].stock_uom, "must_be_whole_number", cache=True):
 			frappe.throw(_("{0} is received in whole numbers.").format(products[code].item_name))
-		line.update(item_name=products[code].item_name, stock_uom=products[code].stock_uom)
+		line.update(item_code=code, item_name=products[code].item_name, stock_uom=products[code].stock_uom)
 	return clean
 
 
@@ -449,6 +556,7 @@ def save_delivery(store, supplier, lines, receiving_id, name=None, modified=None
 
 	`receiving_id` is made by the page, once for each new delivery: a save that is sent again, because
 	its answer got lost, finds the delivery it already made. `modified` is the version the page loaded.
+	Returns {"unlinked"} or {"same_note"}, and saves nothing, when the person has to decide something first.
 	"""
 	require_receiver()
 	if cint(complete):
@@ -461,6 +569,9 @@ def save_delivery(store, supplier, lines, receiving_id, name=None, modified=None
 	lines = _read_lines(lines)
 	if not lines:
 		frappe.throw(_("Scan at least one product first."))
+	unlinked = _check_links(lines.values(), supplier, order)
+	if unlinked:
+		return {"unlinked": [{"item_code": row.item_code, "item_name": row.item_name} for row in unlinked]}
 
 	if not name:
 		name = frappe.db.get_value(RECEIPT, {"retail_receiving_id": receiving_id}, "name")

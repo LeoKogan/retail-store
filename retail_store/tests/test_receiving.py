@@ -43,8 +43,12 @@ class TestReceiving(IntegrationTestCase):
 		if not frappe.db.exists("UOM", "Receive Box"):
 			frappe.get_doc({"doctype": "UOM", "uom_name": "Receive Box", "must_be_whole_number": 1}).insert()
 		cls.mug = cls.make_item("RECEIVE-MUG", barcodes=[{"barcode": "RCV0001"}], supplier_items=[{"supplier": cls.supplier, "supplier_part_no": "MK-77"}])
-		cls.card = cls.make_item("RECEIVE-CARD", uoms=[{"uom": "Receive Box", "conversion_factor": 12}])
-		cls.soap = cls.make_item("RECEIVE-SOAP")
+		cls.card = cls.make_item("RECEIVE-CARD", uoms=[{"uom": "Receive Box", "conversion_factor": 12}], supplier_items=[{"supplier": cls.supplier}])
+		# Imported products have their supplier as the default supplier only.
+		cls.soap = cls.make_item("RECEIVE-SOAP", item_defaults=[{"company": cls.company, "default_supplier": cls.supplier}])
+		cls.other = cls.make_supplier("Receive Other", "Receive Wholesale")
+		cls.lamp = cls.make_item("RECEIVE-LAMP", barcodes=[{"barcode": "RCV0002"}], supplier_items=[{"supplier": cls.other}])
+		cls.vase = cls.make_item("RECEIVE-VASE", barcodes=[{"barcode": "RCV0003"}])
 
 	@classmethod
 	def make_supplier(cls, name, group):
@@ -108,7 +112,7 @@ class TestReceiving(IntegrationTestCase):
 	def test_associate_saves_and_manager_completes(self):
 		self.save((self.mug, 1, 3), complete=1)
 		frappe.set_user(ASSOCIATE)
-		found = self.api.find_products("RCV0001", self.stores[0], self.supplier)
+		found = self.api.find_products("RCV0001", self.supplier, self.stores[0])
 		self.assertTrue(found["exact"])
 		self.assertNotIn("rate", found["rows"][0])
 		with self.assertRaises(frappe.PermissionError):
@@ -242,15 +246,52 @@ class TestReceiving(IntegrationTestCase):
 			self.save((self.mug, 1, 1), supplier=self.consignor)
 		with unittest.mock.patch.object(self.api, "claim", lambda codes: {self.mug: ("app", "Someone")} if self.mug in codes else {}):
 			with self.assertRaisesRegex(frappe.ValidationError, "consignor drop-off"):
-				self.api.find_products("RCV0001", self.stores[0], self.supplier)
+				self.api.find_products("RCV0001", self.supplier, self.stores[0])
 			with self.assertRaisesRegex(frappe.ValidationError, "consignor drop-off"):
 				self.save((self.mug, 1, 1))
 
-	def test_finding_products(self):
-		self.assertEqual(self.api.find_products("MK-77", self.stores[0], self.supplier)["rows"][0].item_code, self.mug)
-		self.assertFalse(self.api.find_products("MK-77", self.stores[0])["exact"])
-		names = [r.item_code for r in self.api.find_products("receive-", self.stores[0], self.supplier)["rows"]]
-		self.assertLessEqual({self.mug, self.card, self.soap}, set(names))
+	def find(self, text, **values):
+		return self.api.find_products(text, self.supplier, self.stores[0], **values)
+
+	def test_only_the_suppliers_products_are_found(self):
+		self.assertEqual(self.find("MK-77")["rows"][0].item_code, self.mug)
+		self.assertFalse(self.api.find_products("MK-77", self.other)["exact"])
+		self.assertEqual({r.item_code for r in self.find("receive-")["rows"]}, {self.mug, self.card, self.soap})
+		self.assertEqual([r.item_code for r in self.api.find_products("receive-", self.other)["rows"]], [self.lamp])
+		self.assertFalse(self.find("receive-lamp-x")["rows"])
+		for text in ("RCV0002", self.lamp):
+			with self.assertRaisesRegex(frappe.ValidationError, "product of Receive Other, not of Receive Maker"):
+				self.find(text)
+		with self.assertRaisesRegex(frappe.ValidationError, "product of Receive Other"):
+			self.save((self.lamp, 1, 1))
+		with self.assertRaisesRegex(frappe.ValidationError, "product of Receive Other"):
+			self.api.link_products(self.supplier, [self.lamp])
+
+	def test_product_without_a_supplier(self):
+		self.assertEqual([(r.item_code, r.unlinked) for r in self.find("ive-vas")["rows"]], [(self.vase, 1)])
+		self.assertEqual(self.find("RCV0003")["rows"][0].unlinked, 1)
+		self.assertEqual(self.save((self.vase, 1, 1)), {"unlinked": [{"item_code": self.vase, "item_name": "Receive-Vase"}]})
+		self.assertFalse(self.api.list_deliveries("draft")["rows"])
+		frappe.set_user(ASSOCIATE)
+		self.assertFalse(self.find("ive-vas")["rows"])
+		for act in (lambda: self.find("RCV0003"), lambda: self.save((self.vase, 1))):
+			with self.assertRaisesRegex(frappe.ValidationError, "Ask a manager"):
+				act()
+		with self.assertRaises(frappe.PermissionError):
+			self.api.link_products(self.supplier, [self.vase])
+
+		frappe.set_user(MANAGER)
+		for _again in range(2):
+			self.api.link_products(self.supplier, [self.vase])
+		self.assertEqual(frappe.get_all("Item Supplier", {"parent": self.vase}, pluck="supplier"), [self.supplier])
+		self.save((self.vase, 1, 1), complete=1)
+		self.assertEqual(self.stock(self.vase), 1)
+
+	def test_what_the_order_has_is_accepted(self):
+		order = self.order((self.vase, 2, 3, {}))
+		frappe.set_user(ASSOCIATE)
+		self.assertFalse(self.find("RCV0003", order=order)["rows"][0].unlinked)
+		self.assertEqual(self.save((self.vase, 2), order=order)["lines"][0]["qty"], 2)
 
 	def test_wrong_quantities(self):
 		for qty, message in ((-1, "below zero"), ("abc", "as a number"), (1.5, "whole numbers"), (4006381333931, "too many")):

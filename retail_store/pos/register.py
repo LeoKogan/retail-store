@@ -34,7 +34,7 @@ from retail_store.pos.helcim import (
 )
 from retail_store.pos.line_pricing import require_item_prices
 from retail_store.pos.opening_status import opening_status, require_current_opening
-from retail_store.pos.pay_buttons import arrange
+from retail_store.pos.pay_buttons import arrange, is_cheque
 from retail_store.pos.payments import cap_non_cash, change_due, money, remaining
 from retail_store.pos.pictures import get_images
 from retail_store.pos.tenders import check_payments, is_accepted, is_drawer_cash, receive_cash
@@ -600,6 +600,8 @@ def _payment_modes(profile) -> list[dict]:
 
 def _mode_hidden(profile, mode_of_payment: str) -> bool:
 	"""Clover stays on the profile for historical sales but is hidden on the till."""
+	if is_cheque(mode_of_payment):
+		return True
 	hidden = (profile.get("retail_hidden_payment_modes") or "") if hasattr(profile, "get") else ""
 	if not hidden and frappe.get_meta("POS Profile").has_field("retail_hidden_payment_modes"):
 		hidden = frappe.db.get_value("POS Profile", profile.name, "retail_hidden_payment_modes") or ""

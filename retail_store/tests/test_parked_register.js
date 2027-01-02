@@ -133,7 +133,7 @@ run(
   assert.equal(state.cart.items.length, 0);
   assert(calls.some(x => x.name === "discard_sale" && x.args.name === "SINV-DRAFT"));
   assert.deepEqual(Array.from(run("readParked()"), p => p.name), ["park-other"]);
-  // The header offers Discard sale directly after Park sale; the summary link remains.
+  // The header offers Discard sale directly after Park sale, and nowhere else.
   const headerStart=src.indexOf('<div class="actions">');
   const header=src.slice(headerStart,src.indexOf("</div>",headerStart));
   assert(header.indexOf('id="park"') >= 0);
@@ -141,17 +141,16 @@ run(
   assert(header.includes('class="rs-link" id="discard-header"'));
   assert(!src.includes("More actions"));
   assert(!src.includes('type === "more"'));
-  assert(src.includes('class="rs-link" id="discard"'));
-  const headerButton={}, summaryButton={};
+  assert(!src.includes('id="discard"'));
+  const headerButton={};
   const previousRoot=c.root;
   c.root={querySelectorAll(sel){
-    assert.equal(sel,"#discard, #discard-header");
-    return [headerButton,summaryButton];
+    assert.equal(sel,"#discard-header");
+    return [headerButton];
   }};
   c.discardSale=run("discardSale");
-  run(extract('    root.querySelectorAll("#discard', '    const goOpen ='));
+  run(extract('    root.querySelectorAll("#discard-header', '    const goOpen ='));
   assert.equal(headerButton.onclick,c.discardSale);
-  assert.equal(summaryButton.onclick,c.discardSale);
   c.root=previousRoot;
   state.cart=Object.assign(run("emptyCart")(),{name:"SINV-HEADER",items:[{item_code:"TOTE"}]});
   const previousConfirm=c.rsConfirm;
