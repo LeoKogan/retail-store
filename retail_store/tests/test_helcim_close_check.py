@@ -233,9 +233,9 @@ class TestHelcimCloseCheck(unittest.TestCase):
 		self.closing.insert = Mock()
 		self.closing.submit = Mock(side_effect=lambda: self.c.before_closing_submit(self.closing))
 		self.closing.add_comment = Mock()
-		modname = "erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry"
+		modname = "retail_store.pos.shared_closing"
 		closing_mod = types.ModuleType(modname)
-		closing_mod.make_closing_entry_from_opening = Mock(return_value=self.closing)
+		closing_mod.make_closing_entry = Mock(return_value=self.closing)
 		put(patch.dict(sys.modules, {modname: closing_mod}))
 		put(patch.object(cash, "_load_open_entry", return_value=self.opening))
 		put(patch.object(cash, "_profile_modes", return_value=[]))

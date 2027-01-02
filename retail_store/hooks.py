@@ -342,10 +342,13 @@ override_whitelisted_methods = {
     # Till staff can't read Address, and don't need to. See retail_store/pos/address.py.
     "frappe.contacts.doctype.address.address.get_address_display": "retail_store.pos.address.get_address_display",
     "erpnext.accounts.party.get_party_details": "retail_store.pos.address.get_party_details",
+    # A closing counts every cashier on the register. See retail_store/pos/shared_closing.py.
+    "erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry.get_invoices": "retail_store.pos.shared_closing.get_invoices",
 }
 
 extend_doctype_class = {
     "Item": ["retail_store.webshop.item.ItemPreviousVersionMixin"],
+    "POS Closing Entry": ["retail_store.pos.shared_closing.SharedRegisterMixin"],
     "POS Invoice": ["retail_store.pos.address.TillAddressMixin"],
     "Sales Invoice": ["retail_store.pos.address.TillAddressMixin"],
 }

@@ -258,9 +258,7 @@ def close_register(
 	other_amounts: {mode_of_payment: amount} for card etc. A mode left out
 	(or blank) closes at the system's expected figure, i.e. no difference.
 	"""
-	from erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry import (
-		make_closing_entry_from_opening,
-	)
+	from retail_store.pos.shared_closing import make_closing_entry
 
 	opening = _load_open_entry(pos_opening_entry)
 	from retail_store.pos.helcim_close_check import enforce_close
@@ -272,9 +270,9 @@ def close_register(
 	other_amounts = frappe.parse_json(other_amounts) or {}
 	notes = (notes or "").strip() or None
 
-	closing = make_closing_entry_from_opening(opening)
+	closing = make_closing_entry(opening)
 
-	# make_closing_entry_from_opening gives sales per mode with opening 0.
+	# make_closing_entry gives sales per mode with opening 0.
 	# Add the float, as the POS Closing Entry form does when it loads.
 	rows = {row.mode_of_payment: row for row in closing.payment_reconciliation}
 	for detail in opening.balance_details:
