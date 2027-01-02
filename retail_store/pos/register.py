@@ -341,12 +341,9 @@ def _build_invoice(data: dict, draft_name: str | None = None):
 	if not doc.items:
 		frappe.throw(_("Add at least one item."))
 
-	# Cart can override the profile template (Tax link on the footer), including
-	# a blank value for tax-exempt. Missing key keeps the POS Profile default.
-	if "taxes_and_charges" in data:
-		doc.taxes_and_charges = data.get("taxes_and_charges") or None
-	elif profile.taxes_and_charges:
-		doc.taxes_and_charges = profile.taxes_and_charges
+	# The cart can name another template (Tax link on the footer). There are no tax-exempt
+	# sales: a blank value, as in a sale parked by an older version, keeps the register's tax.
+	doc.taxes_and_charges = data.get("taxes_and_charges") or profile.taxes_and_charges or None
 
 	# The price list gives an item's price. A line the cashier changed, or an item without a
 	# price, uses the cart's values, checked in line_pricing.
@@ -583,7 +580,7 @@ def get_boot(pos_profile: str | None = None, opening: str | None = None) -> dict
 
 
 def list_tax_templates(company: str | None = None) -> list[dict]:
-	"""Sales Taxes and Charges Templates the cashier can pick, plus tax-exempt."""
+	"""Sales Taxes and Charges Templates the cashier can pick."""
 	filters = {"disabled": 0} if frappe.get_meta("Sales Taxes and Charges Template").has_field("disabled") else {}
 	if company:
 		filters["company"] = company

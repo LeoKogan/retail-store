@@ -70,6 +70,11 @@
   }
   const money = (v) => (Number(v) || 0).toLocaleString("en-CA", { style: "currency", currency: (state.boot && state.boot.currency) || "CAD" });
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function taxTemplates() { return state.boot.tax_templates || []; }
+  // There is no tax-exempt choice, so with a single tax there is nothing to pick.
+  function taxName(label) {
+    return taxTemplates().length > 1 ? `<button class="link" id="tax-pick">${esc(label)}</button>` : `<span>${esc(label)}</span>`;
+  }
   function taxLabel(t) {
     const description = String(t.description || "").trim();
     if (t.charge_type === "Actual") return description;
@@ -1266,7 +1271,7 @@
             ${discountLine(p)}
             ${savingsLine(p)}
             <div class="rs-total-row"><span>Subtotal</span><span>${money(p.discount_amount ? preDiscountSubtotal(p) : (p.net_total || 0))}</span></div>
-            ${(p.taxes || []).map((t) => `<div class="rs-total-row"><button class="link" id="tax-pick">${esc(taxLabel(t))}</button><span>${money(t.tax_amount)}</span></div>`).join("") || `<div class="rs-total-row"><button class="link" id="tax-pick">Tax</button><span>${money(0)}</span></div>`}
+            ${(p.taxes || []).map((t) => `<div class="rs-total-row">${taxName(taxLabel(t))}<span>${money(t.tax_amount)}</span></div>`).join("") || `<div class="rs-total-row">${taxName("Tax")}<span>${money(0)}</span></div>`}
             ${cashRoundingLine(p)}
             ${exchangeLines(p)}
             <button class="rs-pay" id="pay" ${cartEmpty() || !registerIsOpen() || openingLocked() || hasZeroPrice() ? "disabled" : ""}><span>${esc(payButton(p).label)}</span><span>${money(payButton(p).amount || 0)}</span></button>
@@ -1556,8 +1561,8 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       <div class="rs-error" id="promo-err"></div>
       <div class="row"><button class="rs-btn" id="modal-close">Cancel</button><button class="rs-btn primary" id="promo-add" disabled>Add</button></div>`);
     if (m.type === "tax") return overlay(`<h2>Sales tax</h2>
-      <select id="tax-template"><option value="">Tax exempt</option>
-        ${(state.boot.tax_templates || []).map((t) => `<option value="${esc(t.name)}" ${state.cart.taxes_and_charges === t.name ? "selected" : ""}>${esc(t.title || t.name)}</option>`).join("")}
+      <select id="tax-template">${taxTemplates().some((t) => t.name === state.cart.taxes_and_charges) ? "" : `<option value="" disabled selected>Choose a tax</option>`}
+        ${taxTemplates().map((t) => `<option value="${esc(t.name)}" ${state.cart.taxes_and_charges === t.name ? "selected" : ""}>${esc(t.title || t.name)}</option>`).join("")}
       </select>
       <div class="row"><button class="rs-btn" id="modal-close">Cancel</button><button class="rs-btn primary" id="tax-apply">Apply</button></div>`);
     if (m.type === "cash") return overlay(`<h2>Cash</h2>
@@ -1758,7 +1763,7 @@ ${state.cart.name && (state.cart.payments || []).length && Number(p.remaining) <
       promoInput.oninput = () => { promoAdd.disabled = !promoInput.value.trim(); };
       promoAdd.onclick = applyPromo;
     }
-    const taxApply = root.querySelector("#tax-apply"); if (taxApply) taxApply.onclick = () => { state.cart.taxes_and_charges = root.querySelector("#tax-template").value; state.modal = null; price(); };
+    const taxApply = root.querySelector("#tax-apply"); if (taxApply) taxApply.onclick = () => { const tax = root.querySelector("#tax-template").value; if (!tax) return; state.cart.taxes_and_charges = tax; state.modal = null; price(); };
     root.querySelectorAll("[data-given]").forEach((b) => b.onclick = () => { root.querySelector("#cash-given").value = b.dataset.given; updateChange(); });
     const cashGiven = root.querySelector("#cash-given"); if (cashGiven) cashGiven.oninput = updateChange;
     const cashConfirm = root.querySelector("#cash-confirm"); if (cashConfirm) cashConfirm.onclick = confirmCash;
